@@ -4,8 +4,8 @@ Flower Ribbon is a native Windows (`x86_64`) steganography utility and empirical
 
 ## Current Status
 
-**v1.1 + Phase 6 Experimental Backlog Complete — Audited PNG v1/v2/v3, Baseline JPEG, and Opt-In Phase 6 Cascade Features.**  
-Flower Ribbon supports 8-bit non-interlaced RGB/RGBA PNGs (`png-v1` ±1 LSB, `png-v2` HILL + STC `h = 7`, and `png-v3` HILL + STC `h = 10`) and Baseline (`SOF0`) JPEGs (`dct-io` + UERD + Wet-Paper STC `h = 7` with EXIF/APP preservation), wrapped in `ribbon-cli` and the native Slint `1.19` desktop UI. Opt-in Cargo features gate `experimental-cascade` (`AEGIS-256` ↔ `XChaCha20-Poly1305`) and quarantined `research-ascon` (`ascon-aead`) without affecting default production builds (see [`docs/plans/README.md`](./docs/plans/README.md) and [`docs/benchmarks-phase6.md`](./docs/benchmarks-phase6.md)).
+**Alpha 1 (`v0.1.0-alpha.1`) — Early Prototype (Phases 0–6 Complete)** | Maintainer: `PastelSalt`  
+Flower Ribbon is an early alpha prototype covering Phases 0–6: it supports 8-bit non-interlaced RGB/RGBA PNGs (`png-v1` ±1 LSB, `png-v2` HILL + STC `h = 7`, and `png-v3` HILL + STC `h = 10`) and Baseline (`SOF0`) JPEGs (`dct-io` + UERD + Wet-Paper STC `h = 7` with EXIF/APP preservation), wrapped in `ribbon-cli` and the native Slint `1.19` desktop UI. Opt-in Cargo features gate `experimental-cascade` (`AEGIS-256` ↔ `XChaCha20-Poly1305`) and quarantined `research-ascon` (`ascon-aead`) without affecting default builds. Expect CLI/GUI UX and experimental features to evolve across alpha releases (see [`docs/plans/README.md`](./docs/plans/README.md) and [`docs/benchmarks-phase6.md`](./docs/benchmarks-phase6.md)).
 
 ## Building, Running & Checking
 

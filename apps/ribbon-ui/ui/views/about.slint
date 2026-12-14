@@ -4,7 +4,7 @@ import { FlowerMark } from "../components/flower_mark.slint";
 import { RibbonCard } from "../components/widgets.slint";
 
 export component AboutView inherits ScrollView {
-    in property <string> version-text: "Flower Ribbon v0.1.0 (Binary Format v1)";
+    in property <string> version-text: "Flower Ribbon v0.1.0-alpha.1 (Binary Format v1)";
 
     VerticalLayout {
         padding: 24px;
@@ -34,7 +34,7 @@ export component AboutView inherits ScrollView {
                             color: RibbonTheme.text-primary;
                         }
                         Text {
-                            text: "Argon2id (128 MiB) • BLAKE3 • XChaCha20-Poly1305 • Zstd • PNG ±1 LSB • oxipng";
+                            text: "Argon2id (128 MiB) • BLAKE3 • XChaCha20-Poly1305 • Zstd • PNG v1–v3 • Baseline JPEG • oxipng";
                             font-size: 12px;
                             color: RibbonTheme.text-secondary;
                         }

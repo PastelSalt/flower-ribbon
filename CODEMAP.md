@@ -1,6 +1,6 @@
 # Codebase Map
 
-> Describes the **current** repository contents (v1.1 + Phase 6 Experimental Backlog complete: PNG v1/v2/v3, Baseline JPEG, opt-in `AEGIS-256` cascade, CLI, GUI, `ribbon-eval`, and research benchmarks).
+> Describes the **current** repository contents (**Alpha 1 `v0.1.0-alpha.1` early prototype** — Phases 0–6 complete: PNG v1/v2/v3, Baseline JPEG, opt-in `AEGIS-256` cascade, CLI, GUI, `ribbon-eval`, and research benchmarks).
 
 ## Repository Structure
 

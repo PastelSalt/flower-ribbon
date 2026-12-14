@@ -17,7 +17,7 @@
 ## Entries
 
 ### `[2026-12-14 18:01 PHT]` — Initial Codebase Audit & Documentation Cleanup
-* **Author / Contributor:** Antigravity
+* **Author / Contributor:** PastelSalt
 * **Category:** `Docs`
 * **Summary:** Audited the initial repository contents and cleaned up copy-pasted Markdown formatting in `PROJECT-SPECS.md` (restoring tables, lists, delimiters, slashes, and aligning Section 7.B's JPEG carrier phase label with Section 12 Phase 5), while populating `README.md`, `CODEMAP.md`, and `LOG.md` to reflect the current pre-implementation state per `INSTRUCTIONS.md`. Verified `rustc`/`cargo` are not yet installed on `PATH` and no Git repository is initialized yet.
 * **Files Changed:**
@@ -29,7 +29,7 @@
 
 
 ### `[2026-12-14 18:09 PHT]` — Deep Research Report & Specification Refinement
-* **Author / Contributor:** Antigravity
+* **Author / Contributor:** PastelSalt
 * **Category:** `Docs`
 * **Summary:** Conducted deep research on verified Rust crates (MSRV/Edition 2024), deterministic `ChaCha20` Fisher-Yates scattering, steganographic desynchronization failure modes (Region 1 invariant geometry ordering, HILL + STC, JPEG outward-only header + UERD Wet-Paper STC), classical steganalysis metrics, and Windows security hygiene; documented findings in `docs/RESEARCH.md` and updated `PROJECT-SPECS.md`, `CODEMAP.md`, and `README.md`.
 * **Files Changed:**
@@ -41,7 +41,7 @@
 
 
 ### `[2026-12-14 18:20 PHT]` — Modularized Phase Plans (v1) & Environment Audit
-* **Author / Contributor:** Antigravity
+* **Author / Contributor:** PastelSalt
 * **Category:** `Docs`
 * **Summary:** Created modularized v1 implementation plans (`docs/plans/README.md` and `phase-0` through `phase-6`), audited the local Windows environment (`winget` and `git 2.56.1` present; `rustc`/`cargo` and Visual Studio C++ Build Tools missing), and updated `CODEMAP.md` and `README.md`.
 * **Files Changed:**
@@ -59,7 +59,7 @@
 
 
 ### `[2026-12-14 18:56 PHT]` — Stage Local Test Samples & Secret Payload
-* **Author / Contributor:** Antigravity
+* **Author / Contributor:** PastelSalt
 * **Category:** `Chore`
 * **Summary:** Staged user-supplied Baseline (`SOF0`) JPEG cover images (`sample-1..3.jpg`), lossless 24bpp RGB PNG conversions (`sample-1..3.png`), and UTF-8 CJK test payload (`艦上LOYALTY.txt`, 1,827 bytes) under `samples/` for upcoming PNG and JPEG benchmark/integration testing, and updated `CODEMAP.md`.
 * **Files Changed:**
@@ -71,7 +71,7 @@
 
 
 ### `[2026-12-14 18:59 PHT]` — Pre-Phase-0 Final Audit & Documentation Sync
-* **Author / Contributor:** Antigravity
+* **Author / Contributor:** PastelSalt
 * **Category:** `Docs`
 * **Summary:** Completed a full pre-Phase-0 audit across all 13 Markdown documents (`0` broken relative links), verified exact 256-byte contiguous manifest offsets in `PROJECT-SPECS.md`, confirmed `windows-sys` `0.101.0`, Rust `1.100.1`, and VS Build Tools `2026` readiness, and applied final polish updates to `README.md`, `phase-0-feasibility.md`, and `phase-2-png-v1-eval.md`.
 * **Files Changed:**
@@ -82,7 +82,7 @@
 
 
 ### `[2026-12-14 19:20 PHT]` — Phase 0: Workspace Scaffold, Dependency Verification & Baseline Docs
-* **Author / Contributor:** Antigravity
+* **Author / Contributor:** PastelSalt
 * **Category:** `Feat`
 * **Summary:** Initialized the Git repository on `main` (initial docs commit `aad8119`), scaffolded the 4-member Cargo workspace (`ribbon-core`, `ribbon-eval`, `ribbon-cli`, `ribbon-ui`) with pinned Rust 1.88+ dependencies and hardened release settings, authored `docs/{architecture,threat-model,limitations}.md`, and verified clean builds, zero clippy warnings, passing smoke tests, zero UI dependencies in `ribbon-core`, and `renderer-femtovg` in `ribbon-ui`.
 * **Files Changed:**
@@ -98,7 +98,7 @@
 
 
 ### `[2026-12-14 19:27 PHT]` — Phase 1: Core Engine (`ribbon-core`)
-* **Author / Contributor:** Antigravity
+* **Author / Contributor:** PastelSalt
 * **Category:** `Feat`
 * **Summary:** Implemented the complete `ribbon-core` foundational engine (`error.rs`, `crypto/{mem,kdf,scatter,aead}.rs`, `codec/mod.rs`, `format/{mod,sanitize}.rs`), verified all 15 `ribbon-core` unit tests and full workspace lint/test suite, and updated maintained documentation.
 * **Files Changed:**
@@ -112,7 +112,7 @@
 
 
 ### `[2026-12-14 19:39 PHT]` — Phase 2: PNG v1 Carrier, Pipeline & Quantitative Evaluation
-* **Author / Contributor:** Antigravity
+* **Author / Contributor:** PastelSalt
 * **Category:** `Feat`
 * **Summary:** Implemented the PNG v1 carrier (`carrier/{mod,png}.rs`), end-to-end atomic pipeline (`pipeline.rs`), and full `ribbon-eval` metrics suite (`psnr.rs`, `ssim.rs`, `steganalysis.rs`, `report.rs`), verified bit-exact BLAKE3 round-trips and zero pixel drift across `oxipng`, and benchmarked `samples/sample-1..3.png` with `samples/payload/艦上LOYALTY.txt`.
 * **Files Changed:**
@@ -125,7 +125,7 @@
 
 
 ### `[2026-12-14 19:49 PHT]` — Phase 3: Headless CLI (`ribbon-cli`) & Automated Fault Suite
-* **Author / Contributor:** Antigravity
+* **Author / Contributor:** PastelSalt
 * **Category:** `Feat`
 * **Summary:** Implemented the full `apps/ribbon-cli` binary (`inspect`, `hide`, `extract`, `eval` with JSON support and non-echo/env/file password acquisition) and the cross-crate integration & negative fault matrix (`tests/roundtrip_png.rs`, `tests/fault_matrix.rs`), plus added `[profile.dev.package.*]` optimization for fast Argon2id/crypto test runs.
 * **Files Changed:**
@@ -137,7 +137,7 @@
 
 
 ### `[2026-12-14 20:11 PHT]` — Phase 4: Native Windows GUI (`ribbon-ui`, v1.0 Core Milestone)
-* **Author / Contributor:** Antigravity
+* **Author / Contributor:** PastelSalt
 * **Category:** `Feat`
 * **Summary:** Built the native Windows `x86_64` desktop application in `apps/ribbon-ui` using Slint `1.19` (`renderer-femtovg` + `backdrop-blur`) and `rfd` `0.17.2`, featuring 5 modular views (`Hide`, `Extract`, `Analyze`, `Settings`, `About` with `AboutSlint`), live Stealth Budget Meter, password strength indicator, and non-blocking background worker threads; verified full release build (`13,025,280` bytes) and `39` passing workspace tests.
 * **Files Changed:**
@@ -150,7 +150,7 @@
 
 
 ### `[2026-12-14 20:30 PHT]` — Phase 5: Shared STC Solver, Adaptive PNG v2 (HILL) & Baseline JPEG Carrier
-* **Author / Contributor:** Antigravity
+* **Author / Contributor:** PastelSalt
 * **Category:** `Feat`
 * **Summary:** Implemented the shared pure-Rust Syndrome-Trellis Codes (`h = 7`) Viterbi solver (`carrier/stc.rs`), pure-Rust HILL spatial distortion cost engine (`carrier/hill.rs`) for PNG v2 (`PngV2HillStc7`), and Baseline (`SOF0`) JPEG carrier (`carrier/jpeg.rs`) using `dct-io 0.1.1` with outward-only `K_boot` header + UERD + Wet-Paper STC `h = 7` and same-category non-shrinkage AC flips; wired auto-detection, CLI `--mode png-v1|png-v2`, Slint GUI toggles/`bpnzAC` budget meter, `ribbon-eval` JPEG reporting, and benchmark/integration tests.
 * **Files Changed:**
@@ -177,7 +177,7 @@
 
 
 ### `[2026-12-14 21:08 PHT]` — Phase 6: Experimental Backlog (`PNG v3 h=10`, Opt-In `AEGIS-256` Cascade, Quarantined `Ascon`, Benchmarks)
-* **Author / Contributor:** Antigravity
+* **Author / Contributor:** PastelSalt
 * **Category:** `Feat`
 * **Summary:** Implemented Phase 6 strictly behind opt-in modes and Cargo feature flags without impacting default v1.0/v1.1 builds: extended `carrier/stc.rs` with constraint height `h = 10` (`stc_embed_h10`/`stc_extract_h10`, PNG v3 `PngV3HillStc10`) and double-layered ternary `±1` STC (`stc_embed_ternary_pm1_h7`), added feature-gated `aegis 0.9.8` (`pure-rust`, resolved `0.9.22`) two-pass randomized cascade AEAD (`0x02` XChaCha20→AEGIS-256, `0x03` AEGIS-256→XChaCha20), isolated quarantined `research-ascon` (`ascon-aead 0.6.1`) benchmark wrapper, wired CLI/GUI settings, and documented release benchmarks and MSVC toolchain findings in `docs/benchmarks-phase6.md`.
 * **Toolchain Findings Recorded:**
@@ -197,3 +197,16 @@
   * `Ternary ±1 STC (h=7 core)`: `PSNR=79.39dB`, `SSIM=1.000000`, `mod=0.075% (1,215)`, `enc=2577.1ms`
   * `AEAD 1MiB`: `XChaCha20` (`2.560ms / 3.058ms`), `Cascade 0x02` (`25.972ms / 23.453ms`), `Cascade 0x03` (`24.677ms / 19.238ms`), `Ascon-AEAD128` (`6.261ms / 5.254ms`)
 * **Branch / Commit Ref:** `main` (`Phase 6 commit`)
+
+
+
+### `[2026-12-14 21:24 PHT]` — Alpha 1 (`v0.1.0-alpha.1`) Attribution Update & Public GitHub Publish
+* **Author / Contributor:** PastelSalt
+* **Category:** `Chore`
+* **Summary:** Bumped workspace package version to `0.1.0-alpha.1` (early prototype encompassing Phases 0–6), updated all author/contributor attributions in `Cargo.toml`, `LOG.md`, `README.md`, `CODEMAP.md`, `docs/plans/README.md`, and Slint UI metadata to `PastelSalt`, tagged `v0.1.0-alpha.1`, and published the repository publicly under `PastelSalt/flower-ribbon`.
+* **Files Changed:**
+  * `MODIFIED`: `Cargo.toml`, `Cargo.lock` — Set workspace `version = "0.1.0-alpha.1"` and `authors = ["PastelSalt"]`.
+  * `MODIFIED`: `apps/ribbon-ui/ui/{app.slint,views/about.slint}` — Updated UI sidebar subtitle, default version string, and tech stack summary for `v0.1.0-alpha.1`.
+  * `MODIFIED`: `LOG.md`, `README.md`, `CODEMAP.md`, `docs/plans/README.md` — Updated contributor attributions to `PastelSalt` and labeled the repository as Alpha 1 (`v0.1.0-alpha.1`).
+* **Validation:** `rg -i -n "antigravity"` (`0` matches in tracked files), `cargo clippy --workspace --all-targets -- -D warnings` (`0` warnings), `cargo test -p ribbon-ui` (`3 passed; 0 failed`), `cargo test -p ribbon-cli --bin ribbon-cli` (`1 passed; 0 failed`).
+* **Branch / Commit Ref:** `main` (`v0.1.0-alpha.1` tag)

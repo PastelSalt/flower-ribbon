@@ -2,7 +2,7 @@
 
 - **Plan Version:** `v1` (Creation Baseline)
 - **Last Updated:** `2026-12-14`
-- **Status:** `Phases 0–6 Complete`
+- **Status:** `Phases 0–6 Complete (Alpha 1 / v0.1.0-alpha.1 Early Prototype)`
 - **Authoritative References:** [`PROJECT-SPECS.md`](../../PROJECT-SPECS.md), [`docs/RESEARCH.md`](../RESEARCH.md), [`INSTRUCTIONS.md`](../../INSTRUCTIONS.md)
 
 ## Versioning Convention
