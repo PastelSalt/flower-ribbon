@@ -1,21 +1,24 @@
 //! Background worker threads keeping the Slint UI responsive during Argon2id,
-//! Zstandard, `oxipng`, and `ribbon-eval` computations.
+//! Zstandard, HILL/UERD STC, `oxipng`, and `ribbon-eval` computations.
 
 use std::fs;
 use std::path::PathBuf;
 
 use ribbon_core::codec::CompressionId;
+use ribbon_core::format::{CarrierTypeId, EmbeddingMode};
 use ribbon_core::pipeline::{
-    ExtractOptions, HideOptions, extract_png_to_dir, hide_png_to_file,
+    ExtractOptions, HideOptions, detect_carrier_type, extract_auto_to_dir, hide_auto_to_file,
+    hide_png_in_memory,
 };
-use ribbon_eval::report::evaluate_png_roundtrip;
+use ribbon_eval::report::{EvalReport, JpegEvalReport, evaluate_jpeg_roundtrip, evaluate_png_roundtrip};
 use slint::Weak;
 use zeroize::Zeroizing;
 
 use crate::AppWindow;
 use crate::state::load_png_preview_from_bytes;
 
-/// Spawns a background thread to run PNG embedding and marshal UI updates safely.
+/// Spawns a background thread to run PNG or Baseline JPEG embedding safely.
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_hide_job(
     weak_app: Weak<AppWindow>,
     cover_path: PathBuf,
@@ -24,13 +27,19 @@ pub fn spawn_hide_job(
     password: Zeroizing<String>,
     compression_level: i32,
     oxipng_preset: u8,
+    use_png_v2: bool,
 ) {
     std::thread::spawn(move || {
         let mut opts = HideOptions::default();
         opts.compression_level = compression_level;
         opts.oxipng_preset = oxipng_preset;
+        opts.embedding_mode = if use_png_v2 {
+            EmbeddingMode::PngV2HillStc7
+        } else {
+            EmbeddingMode::PngV1Lsb
+        };
 
-        let res = hide_png_to_file(
+        let res = hide_auto_to_file(
             &cover_path,
             &payload_path,
             &output_path,
@@ -50,16 +59,20 @@ pub fn spawn_hide_job(
                         CompressionId::Raw => "RAW",
                         CompressionId::Zstd => "Zstd",
                     };
+                    let unit = match out.carrier_type {
+                        CarrierTypeId::Png => "bpp",
+                        CarrierTypeId::Jpeg => "bpnzAC",
+                    };
                     app.set_hide_status_kind(1);
                     app.set_hide_status_message(
                         format!(
-                            "Embedded successfully into {} (codec={codec}, {:.4} bpp, {} -> {} bytes post-oxipng, {}/{} channels modified).",
-                            output_path.display(),
+                            "Embedded ({:?}, codec={codec}, {:.4} {unit}, {} B final, {}/{} slots modified) -> {}",
+                            out.embedding_mode,
                             out.stats.bpp,
-                            out.stats.pre_oxipng_bytes,
                             out.stats.post_oxipng_bytes,
                             out.stats.modified_channels,
-                            out.stats.eligible_channels
+                            out.stats.eligible_channels,
+                            output_path.display()
                         )
                         .into(),
                     );
@@ -85,7 +98,7 @@ pub fn spawn_extract_job(
         let mut opts = ExtractOptions::default();
         opts.max_decompressed_bytes = max_decompressed_mb.saturating_mul(1024 * 1024);
 
-        let res = extract_png_to_dir(&stego_path, &out_dir, password.as_bytes(), &opts);
+        let res = extract_auto_to_dir(&stego_path, &out_dir, password.as_bytes(), &opts);
         drop(password);
 
         let _ = slint::invoke_from_event_loop(move || {
@@ -99,7 +112,8 @@ pub fn spawn_extract_job(
                     app.set_extract_status_kind(1);
                     app.set_extract_status_message(
                         format!(
-                            "Verified and extracted {} bytes to {}",
+                            "Verified ({:?}) and extracted {} bytes to {}",
+                            extracted.embedding_mode,
                             extracted.data.len(),
                             dest_path.display()
                         )
@@ -118,7 +132,12 @@ pub fn spawn_extract_job(
     });
 }
 
-/// Spawns a background thread running a full `ribbon-eval` round-trip and preview update.
+enum EvalOutcome {
+    Png(EvalReport, Vec<u8>),
+    Jpeg(JpegEvalReport),
+}
+
+/// Spawns a background thread running a full `ribbon-eval` round-trip (PNG or Baseline JPEG).
 pub fn spawn_eval_job(
     weak_app: Weak<AppWindow>,
     cover_path: PathBuf,
@@ -126,9 +145,10 @@ pub fn spawn_eval_job(
     password: Zeroizing<String>,
     compression_level: i32,
     oxipng_preset: u8,
+    use_png_v2: bool,
 ) {
     std::thread::spawn(move || {
-        let work = (|| -> Result<(ribbon_eval::report::EvalReport, Vec<u8>), String> {
+        let work = (|| -> Result<EvalOutcome, String> {
             let cover_bytes =
                 fs::read(&cover_path).map_err(|e| format!("failed to read cover: {e}"))?;
             let payload_bytes = Zeroizing::new(
@@ -142,28 +162,46 @@ pub fn spawn_eval_job(
             let mut hide_opts = HideOptions::default();
             hide_opts.compression_level = compression_level;
             hide_opts.oxipng_preset = oxipng_preset;
+            hide_opts.embedding_mode = if use_png_v2 {
+                EmbeddingMode::PngV2HillStc7
+            } else {
+                EmbeddingMode::PngV1Lsb
+            };
 
-            // Compute stego bytes once for preview while evaluate_png_roundtrip measures full pipeline.
-            let report = evaluate_png_roundtrip(
-                &cover_bytes,
-                &payload_bytes,
-                filename,
-                password.as_bytes(),
-                &hide_opts,
-                &ExtractOptions::default(),
-            )
-            .map_err(|e| e.to_string())?;
-
-            let hidden = ribbon_core::pipeline::hide_png_in_memory(
-                &cover_bytes,
-                &payload_bytes,
-                filename,
-                password.as_bytes(),
-                &hide_opts,
-            )
-            .map_err(|e| e.to_string())?;
-
-            Ok((report, hidden.stego_png))
+            match detect_carrier_type(&cover_bytes).map_err(|e| e.to_string())? {
+                CarrierTypeId::Png => {
+                    let report = evaluate_png_roundtrip(
+                        &cover_bytes,
+                        &payload_bytes,
+                        filename,
+                        password.as_bytes(),
+                        &hide_opts,
+                        &ExtractOptions::default(),
+                    )
+                    .map_err(|e| e.to_string())?;
+                    let hidden = hide_png_in_memory(
+                        &cover_bytes,
+                        &payload_bytes,
+                        filename,
+                        password.as_bytes(),
+                        &hide_opts,
+                    )
+                    .map_err(|e| e.to_string())?;
+                    Ok(EvalOutcome::Png(report, hidden.stego_png))
+                }
+                CarrierTypeId::Jpeg => {
+                    let report = evaluate_jpeg_roundtrip(
+                        &cover_bytes,
+                        &payload_bytes,
+                        filename,
+                        password.as_bytes(),
+                        &hide_opts,
+                        &ExtractOptions::default(),
+                    )
+                    .map_err(|e| e.to_string())?;
+                    Ok(EvalOutcome::Jpeg(report))
+                }
+            }
         })();
         drop(password);
 
@@ -173,7 +211,7 @@ pub fn spawn_eval_job(
             };
             app.set_busy(false);
             match work {
-                Ok((r, stego_bytes)) => {
+                Ok(EvalOutcome::Png(r, stego_bytes)) => {
                     if let Some(stego_img) = load_png_preview_from_bytes(&stego_bytes) {
                         app.set_analyze_stego_preview(stego_img);
                         app.set_analyze_has_stego_preview(true);
@@ -215,7 +253,47 @@ pub fn spawn_eval_job(
                     );
                     app.set_analyze_status_kind(1);
                     app.set_analyze_status_message(
-                        "Evaluation completed with verified BLAKE3 round-trip integrity.".into(),
+                        "PNG evaluation completed with verified BLAKE3 round-trip integrity.".into(),
+                    );
+                }
+                Ok(EvalOutcome::Jpeg(r)) => {
+                    app.set_analyze_has_stego_preview(false);
+                    app.set_analyze_psnr("DCT-domain".into());
+                    app.set_analyze_ssim("Lossless DCT".into());
+                    app.set_analyze_bpp(
+                        format!("{:.4} bpnzAC ({:?})", r.bpnzac, r.budget_tier).into(),
+                    );
+                    app.set_analyze_mod_rate(
+                        format!(
+                            "{:.3}% ({}/{} dry AC)",
+                            r.modification_rate_percent, r.modified_ac_coeffs, r.dry_ac_coeffs
+                        )
+                        .into(),
+                    );
+                    app.set_analyze_size_delta(
+                        format!("{:+} B ({:+.2}%)", r.size_delta_bytes, r.size_delta_percent).into(),
+                    );
+                    app.set_analyze_steganalysis(
+                        format!("EXIF/APP preserved: {}", r.app_segments_preserved).into(),
+                    );
+                    let rss_text = r
+                        .peak_rss_bytes
+                        .map(|b| format!("{:.1} MiB", b as f64 / (1024.0 * 1024.0)))
+                        .unwrap_or_else(|| "N/A".to_owned());
+                    app.set_analyze_timing(
+                        format!("{:.0}ms / {:.0}ms | {rss_text}", r.encode_ms, r.decode_ms).into(),
+                    );
+                    app.set_analyze_integrity(
+                        format!(
+                            "JPEG={} | BLAKE3={}",
+                            r.format_compliant, r.roundtrip_blake3_match
+                        )
+                        .into(),
+                    );
+                    app.set_analyze_status_kind(1);
+                    app.set_analyze_status_message(
+                        "Baseline JPEG evaluation completed (EXIF/APP preserved, BLAKE3 verified)."
+                            .into(),
                     );
                 }
                 Err(err) => {

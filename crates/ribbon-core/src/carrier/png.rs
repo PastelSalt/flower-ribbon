@@ -7,6 +7,8 @@ use oxipng::{Options as OxiOptions, StripChunks, optimize_from_memory};
 use png::{BitDepth, ColorType, Decoder, Encoder, Transformations};
 use zeroize::Zeroizing;
 
+use crate::carrier::hill::compute_hill_costs;
+use crate::carrier::stc::{bytes_to_bits_lsb, stc_embed_h7};
 use crate::carrier::{CapacityInfo, HEADER_OVERHEAD_BITS};
 use crate::crypto::kdf::{derive_bootstrap_key, fill_random};
 use crate::crypto::scatter::shuffle_prefix;
@@ -254,6 +256,51 @@ pub fn embed_bytes_pm1(pixels: &mut [u8], coords: &[usize], data: &[u8]) -> Resu
                 pixels[coord] = (i16::from(cur) + delta) as u8;
                 modified += 1;
             }
+        }
+    }
+
+    Ok(modified)
+}
+
+/// Embeds `data` into `coords` (all remaining shuffled Region 3 coordinates) using
+/// HILL distortion costs paired with Syndrome-Trellis Codes (`h = 7`) and ±1 LSB steps.
+pub fn embed_bytes_hill_stc(
+    img: &mut PngImage,
+    coords: &[usize],
+    data: &[u8],
+) -> Result<u64> {
+    let msg_bits = bytes_to_bits_lsb(data);
+    let hill_costs = compute_hill_costs(img);
+
+    let cover_bits: Vec<u8> = coords.iter().map(|&c| img.pixels[c] & 1).collect();
+    let coord_costs: Vec<f64> = coords.iter().map(|&c| hill_costs[c]).collect();
+
+    let stego_bits = stc_embed_h7(&cover_bits, &coord_costs, &msg_bits)?;
+
+    let mut rand_buf = Zeroizing::new([0u8; 64]);
+    let mut rand_bit_pos = rand_buf.len() * 8;
+    let mut modified: u64 = 0;
+
+    for (&coord, (&orig_bit, &target_bit)) in
+        coords.iter().zip(cover_bits.iter().zip(stego_bits.iter()))
+    {
+        if orig_bit != target_bit {
+            let cur = img.pixels[coord];
+            let delta: i16 = if cur == 0 {
+                1
+            } else if cur == u8::MAX {
+                -1
+            } else {
+                if rand_bit_pos >= rand_buf.len() * 8 {
+                    fill_random(rand_buf.as_mut_slice())?;
+                    rand_bit_pos = 0;
+                }
+                let dir_bit = (rand_buf[rand_bit_pos / 8] >> (rand_bit_pos % 8)) & 1;
+                rand_bit_pos += 1;
+                if dir_bit == 0 { 1 } else { -1 }
+            };
+            img.pixels[coord] = (i16::from(cur) + delta) as u8;
+            modified += 1;
         }
     }
 

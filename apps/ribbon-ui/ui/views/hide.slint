@@ -5,7 +5,7 @@ import { RibbonButton, RibbonCard, StatusBanner, StealthBudgetMeter } from "../c
 export component HideView inherits ScrollView {
     in property <bool> busy: false;
     in property <string> cover-path;
-    in property <string> cover-info: "8-bit non-interlaced RGB/RGBA PNG";
+    in property <string> cover-info: "8-bit RGB/RGBA PNG or Baseline JPEG";
     in property <image> cover-preview;
     in property <bool> has-cover-preview: false;
     in property <string> payload-path;
@@ -50,7 +50,7 @@ export component HideView inherits ScrollView {
                     padding: 16px;
                     spacing: 10px;
                     Text {
-                        text: "1. Cover Image (PNG)";
+                        text: "1. Cover Image (PNG / Baseline JPEG)";
                         font-size: 14px;
                         font-weight: 700;
                         color: RibbonTheme.text-primary;
@@ -89,7 +89,7 @@ export component HideView inherits ScrollView {
                         color: RibbonTheme.text-primary;
                     }
                     RibbonButton {
-                        label: "Browse Cover PNG";
+                        label: "Browse Cover Image";
                         primary: false;
                         enabled: !root.busy;
                         clicked => { root.pick-cover(); }

@@ -7,7 +7,8 @@ mod worker;
 use std::fs;
 use std::path::PathBuf;
 
-use ribbon_core::carrier::png::inspect_png_capacity;
+use ribbon_core::format::CarrierTypeId;
+use ribbon_core::pipeline::inspect_carrier_capacity;
 use rfd::FileDialog;
 use zeroize::Zeroizing;
 
@@ -67,29 +68,38 @@ fn main() -> Result<(), slint::PlatformError> {
         app.on_pick_hide_cover(move || {
             let Some(app) = weak.upgrade() else { return };
             let Some(path) = FileDialog::new()
-                .add_filter("PNG Image", &["png"])
+                .add_filter("Supported Images (PNG, JPEG)", &["png", "jpg", "jpeg"])
                 .pick_file()
             else {
                 return;
             };
             match fs::read(&path) {
-                Ok(bytes) => match inspect_png_capacity(&bytes) {
+                Ok(bytes) => match inspect_carrier_capacity(&bytes) {
                     Ok(cap) => {
                         if let Some(img) = load_png_preview_from_bytes(&bytes) {
                             app.set_hide_cover_preview(img);
                             app.set_hide_has_cover_preview(true);
+                        } else {
+                            app.set_hide_has_cover_preview(false);
                         }
                         app.set_hide_cover_path(path.display().to_string().into());
-                        app.set_hide_cover_info(
-                            format!(
-                                "{}x{} • {} eligible px • max {} cipher B",
+                        let desc = match cap.carrier_type {
+                            CarrierTypeId::Png => format!(
+                                "PNG {}x{} • {} eligible px • max {} cipher B",
                                 cap.width,
                                 cap.height,
                                 cap.eligible_units,
                                 cap.max_payload_cipher_bytes
-                            )
-                            .into(),
-                        );
+                            ),
+                            CarrierTypeId::Jpeg => format!(
+                                "JPEG {}x{} • {} nzAC • max {} dry cipher B",
+                                cap.width,
+                                cap.height,
+                                cap.eligible_units,
+                                cap.max_payload_cipher_bytes
+                            ),
+                        };
+                        app.set_hide_cover_info(desc.into());
                         app.set_hide_status_kind(0);
                         update_hide_budget_ui(&app);
                     }
@@ -132,9 +142,12 @@ fn main() -> Result<(), slint::PlatformError> {
         let weak = app.as_weak();
         app.on_pick_hide_output(move || {
             let Some(app) = weak.upgrade() else { return };
+            let cover = app.get_hide_cover_path().to_lowercase();
+            let is_jpg = cover.ends_with(".jpg") || cover.ends_with(".jpeg");
+            let default_name = if is_jpg { "stego.jpg" } else { "stego.png" };
             let Some(path) = FileDialog::new()
-                .add_filter("PNG Image", &["png"])
-                .set_file_name("stego.png")
+                .add_filter("Supported Images (PNG, JPEG)", &["png", "jpg", "jpeg"])
+                .set_file_name(default_name)
                 .save_file()
             else {
                 return;
@@ -182,6 +195,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let output = PathBuf::from(app.get_hide_output_path().to_string());
             let compression_level = app.get_compression_level();
             let oxipng_preset = app.get_oxipng_preset().clamp(0, 6) as u8;
+            let use_png_v2 = app.get_use_png_v2();
 
             app.set_busy(true);
             app.set_hide_status_kind(0);
@@ -193,6 +207,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 password,
                 compression_level,
                 oxipng_preset,
+                use_png_v2,
             );
         });
     }
@@ -203,7 +218,7 @@ fn main() -> Result<(), slint::PlatformError> {
         app.on_pick_extract_stego(move || {
             let Some(app) = weak.upgrade() else { return };
             let Some(path) = FileDialog::new()
-                .add_filter("PNG Image", &["png"])
+                .add_filter("Supported Images (PNG, JPEG)", &["png", "jpg", "jpeg"])
                 .pick_file()
             else {
                 return;
@@ -221,7 +236,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
                 Err(err) => {
                     app.set_extract_status_kind(2);
-                    app.set_extract_status_message(format!("Failed to read stego PNG: {err}").into());
+                    app.set_extract_status_message(format!("Failed to read stego image: {err}").into());
                 }
             }
         });
@@ -266,7 +281,7 @@ fn main() -> Result<(), slint::PlatformError> {
         app.on_pick_analyze_cover(move || {
             let Some(app) = weak.upgrade() else { return };
             let Some(path) = FileDialog::new()
-                .add_filter("PNG Image", &["png"])
+                .add_filter("Supported Images (PNG, JPEG)", &["png", "jpg", "jpeg"])
                 .pick_file()
             else {
                 return;
@@ -276,6 +291,8 @@ fn main() -> Result<(), slint::PlatformError> {
             {
                 app.set_analyze_cover_preview(img);
                 app.set_analyze_has_cover_preview(true);
+            } else {
+                app.set_analyze_has_cover_preview(false);
             }
             app.set_analyze_cover_path(path.display().to_string().into());
             app.set_analyze_has_stego_preview(false);
@@ -311,6 +328,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let payload = PathBuf::from(app.get_analyze_payload_path().to_string());
             let compression_level = app.get_compression_level();
             let oxipng_preset = app.get_oxipng_preset().clamp(0, 6) as u8;
+            let use_png_v2 = app.get_use_png_v2();
 
             app.set_busy(true);
             app.set_analyze_status_kind(0);
@@ -321,6 +339,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 password,
                 compression_level,
                 oxipng_preset,
+                use_png_v2,
             );
         });
     }

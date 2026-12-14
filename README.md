@@ -4,8 +4,8 @@ Flower Ribbon is a native Windows (`x86_64`) steganography utility and empirical
 
 ## Current Status
 
-**v1.0 Core Milestone Complete (Phases 0–4) — Engine, Evaluation, CLI, Fault Suite & Native Windows GUI Ready.**  
-Flower Ribbon builds a standalone native Windows `x86_64` desktop executable (`ribbon-ui.exe`, Slint `1.19` `renderer-femtovg` with `AboutSlint` attribution under the Slint Royalty-Free Desktop License) alongside the headless `ribbon-cli` binary (`39` workspace tests passing, zero clippy warnings). Phase 5 (shared STC, PNG v2 HILL, Baseline JPEG) and Phase 6 (experimental backlog) proceed next (see [`docs/plans/README.md`](./docs/plans/README.md)).
+**v1.1 Carrier Expansion Complete (Phases 0–5) — PNG v1/v2 (HILL+STC), Baseline JPEG (UERD+Wet-Paper STC), CLI, Evaluation & Native Windows GUI Ready.**  
+Flower Ribbon supports 8-bit non-interlaced RGB/RGBA PNGs (`png-v1` ±1 LSB and `png-v2` HILL + Syndrome-Trellis Codes `h = 7`) and Baseline (`SOF0`) JPEGs (`dct-io` + UERD + Wet-Paper STC `h = 7` with EXIF/APP preservation), wrapped in `ribbon-cli` and the native Slint `1.19` desktop UI (`48` workspace tests passing, zero clippy warnings). Phase 6 covers optional post-v1.x experimental extensions (see [`docs/plans/README.md`](./docs/plans/README.md)).
 
 ## Building, Running & Checking
 
@@ -20,15 +20,16 @@ cargo run -p ribbon-ui
 # Build hardened standalone release binary (strip + fat LTO + panic=abort)
 cargo build -p ribbon-ui --release
 
-# Inspect cover capacity & stealth budget preview
+# Inspect cover capacity & stealth budget preview (PNG or Baseline JPEG)
 cargo run -p ribbon-cli -- inspect --cover samples\sample-1.png --payload samples\payload\艦上LOYALTY.txt
 
-# Hide & extract (prompts interactively without echo, or use --password-env / --password-file)
-cargo run -p ribbon-cli -- hide --cover cover.png --payload secret.txt --out stego.png
-cargo run -p ribbon-cli -- extract --stego stego.png --out-dir .\extracted
+# Hide & extract (auto-detects PNG/JPEG; optional --mode png-v2 enables HILL + STC)
+cargo run -p ribbon-cli -- hide --cover cover.png --payload secret.txt --out stego.png --mode png-v2
+cargo run -p ribbon-cli -- hide --cover cover.jpg --payload secret.txt --out stego.jpg
+cargo run -p ribbon-cli -- extract --stego stego.jpg --out-dir .\extracted
 
-# Quantitative round-trip evaluation (PSNR, SSIM, Chi-Square PoV, RS Steganalysis)
-cargo run -p ribbon-cli -- eval --cover samples\sample-1.png --payload samples\payload\艦上LOYALTY.txt --json
+# Quantitative round-trip evaluation
+cargo run -p ribbon-cli -- eval --cover samples\sample-1.png --payload samples\payload\艦上LOYALTY.txt --mode png-v2 --json
 ```
 
 **Supported Image Formats (v1.0 Scope):** 8-bit/channel non-interlaced RGB and RGBA PNGs (indexed, grayscale, 16-bit, interlaced, and APNG files are explicitly rejected; Baseline `SOF0` JPEG support is planned for Phase 5). See [`docs/limitations.md`](./docs/limitations.md) for the full variant matrix.

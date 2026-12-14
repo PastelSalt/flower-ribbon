@@ -17,6 +17,7 @@ zeroize.workspace = true
 
 [dev-dependencies]
 blake3.workspace = true
+dct-io.workspace = true
 oxipng.workspace = true
 png.workspace = true
 tempfile.workspace = true
@@ -28,3 +29,11 @@ path = "../../tests/roundtrip_png.rs"
 [[test]]
 name = "fault_matrix"
 path = "../../tests/fault_matrix.rs"
+
+[[test]]
+name = "roundtrip_jpeg"
+path = "../../tests/roundtrip_jpeg.rs"
+
+[[test]]
+name = "bench_v1_vs_v2"
+path = "../../tests/bench_v1_vs_v2.rs"

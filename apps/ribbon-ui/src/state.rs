@@ -1,13 +1,15 @@
-//! Pure GUI state helpers: password strength meter, live Stealth Budget calculation,
-//! and PNG thumbnail preview decoding.
+//! Pure GUI state helpers: password strength meter, live Stealth Budget calculation
+//! (PNG bpp & JPEG bpnzAC), and PNG thumbnail preview decoding.
 
 use std::fs;
 use std::path::Path;
 
 use ribbon_core::carrier::StealthBudgetTier;
-use ribbon_core::carrier::png::{PngImage, decode_validated_png, inspect_png_capacity};
+use ribbon_core::carrier::png::{PngImage, decode_validated_png};
 use ribbon_core::codec::compress_adaptive;
 use ribbon_core::crypto::aead::AEAD_TAG_LEN;
+use ribbon_core::format::CarrierTypeId;
+use ribbon_core::pipeline::inspect_carrier_capacity;
 use slint::{Image, Rgb8Pixel, Rgba8Pixel, SharedPixelBuffer};
 use zeroize::Zeroizing;
 
@@ -16,9 +18,9 @@ use zeroize::Zeroizing;
 pub struct BudgetPreview {
     /// UI tier code (`0=Idle, 1=Green, 2=Yellow, 3=Red, 4=OverCapacity`).
     pub tier_code: i32,
-    /// Bar fill ratio (`0.0..=1.0`, normalized so `0.35 bpp` fills `100%`).
+    /// Bar fill ratio (`0.0..=1.0`).
     pub fill_ratio: f32,
-    /// Formatted density string (e.g., `"0.0326 bpp"`).
+    /// Formatted density string (e.g., `"0.0326 bpp"` or `"0.0210 bpnzAC"`).
     pub bpp_text: String,
     /// Human-readable tier label.
     pub tier_label: &'static str,
@@ -52,14 +54,14 @@ pub fn estimate_password_strength(pw: &str) -> (i32, &'static str) {
     }
 }
 
-/// Computes live Stealth Budget preview for a cover PNG and payload file.
+/// Computes live Stealth Budget preview for a PNG or Baseline JPEG cover and payload file.
 pub fn compute_hide_budget(
     cover_path: &Path,
     payload_path: &Path,
     compression_level: i32,
 ) -> Result<BudgetPreview, String> {
     let cover_bytes = fs::read(cover_path).map_err(|e| format!("failed to read cover: {e}"))?;
-    let cap = inspect_png_capacity(&cover_bytes).map_err(|e| e.to_string())?;
+    let cap = inspect_carrier_capacity(&cover_bytes).map_err(|e| e.to_string())?;
 
     let payload_bytes =
         Zeroizing::new(fs::read(payload_path).map_err(|e| format!("failed to read payload: {e}"))?);
@@ -67,7 +69,7 @@ pub fn compute_hide_budget(
         compress_adaptive(&payload_bytes, compression_level).map_err(|e| e.to_string())?;
     let cipher_len = (compressed.len() + AEAD_TAG_LEN) as u64;
 
-    let (bpp, tier) = cap.evaluate_png_budget(cipher_len);
+    let (density, tier) = cap.evaluate_budget(cipher_len);
     let (tier_code, tier_label) = match tier {
         StealthBudgetTier::Green => (1, "Green (Low Distortion)"),
         StealthBudgetTier::Yellow => (2, "Yellow (Moderate Density)"),
@@ -75,14 +77,22 @@ pub fn compute_hide_budget(
         StealthBudgetTier::OverCapacity => (4, "Over Capacity"),
     };
 
-    let fill_ratio = if bpp.is_finite() {
-        (bpp / 0.35).clamp(0.03, 1.0) as f32
+    let scale_max = match cap.carrier_type {
+        CarrierTypeId::Png => 0.35,
+        CarrierTypeId::Jpeg => 0.22,
+    };
+    let fill_ratio = if density.is_finite() {
+        (density / scale_max).clamp(0.03, 1.0) as f32
     } else {
         1.0
     };
 
-    let bpp_text = if bpp.is_finite() {
-        format!("{bpp:.4} bpp ({cipher_len} cipher B)")
+    let unit = match cap.carrier_type {
+        CarrierTypeId::Png => "bpp",
+        CarrierTypeId::Jpeg => "bpnzAC",
+    };
+    let bpp_text = if density.is_finite() {
+        format!("{density:.4} {unit} ({cipher_len} cipher B)")
     } else {
         "N/A".to_owned()
     };
@@ -119,7 +129,7 @@ pub fn png_to_slint_image(img: &PngImage) -> Option<Image> {
     }
 }
 
-/// Decodes raw PNG bytes into a Slint thumbnail [`Image`] when valid.
+/// Decodes raw PNG bytes into a Slint thumbnail [`Image`] when valid (returns `None` for JPEG).
 #[must_use]
 pub fn load_png_preview_from_bytes(bytes: &[u8]) -> Option<Image> {
     let img = decode_validated_png(bytes).ok()?;

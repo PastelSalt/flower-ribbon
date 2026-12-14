@@ -1150,6 +1150,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
+name = "dct-io"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5aa783e53cf5500edb663764e888a4755665fdb0a320aff05ef7fec7508aa409"
+
+[[package]]
 name = "derive_more"
 version = "2.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4055,6 +4061,7 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "clap",
+ "dct-io",
  "oxipng",
  "png",
  "ribbon-core",
@@ -4074,6 +4081,7 @@ dependencies = [
  "blake3",
  "chacha20",
  "chacha20poly1305",
+ "dct-io",
  "getrandom",
  "oxipng",
  "png",

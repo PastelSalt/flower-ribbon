@@ -18,6 +18,7 @@ zstd.workspace = true
 tempfile.workspace = true
 png.workspace = true
 oxipng.workspace = true
+dct-io.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true

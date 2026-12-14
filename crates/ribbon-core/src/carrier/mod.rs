@@ -1,6 +1,9 @@
 //! Independent carrier engines, capacity inspection, and stealth-budget thresholds.
 
+pub mod hill;
+pub mod jpeg;
 pub mod png;
+pub mod stc;
 
 use crate::crypto::aead::MANIFEST_CIPHERTEXT_LEN;
 use crate::format::{BOOTSTRAP_LEN, CarrierTypeId};
@@ -42,21 +45,31 @@ pub struct CapacityInfo {
     pub width: u32,
     /// Image height in pixels.
     pub height: u32,
-    /// Count of eligible cover units (non-transparent pixels for PNG).
+    /// Count of eligible cover units (non-transparent pixels for PNG, non-zero Y AC coeffs for JPEG).
     pub eligible_units: u64,
-    /// Total raw steganographic capacity in bits.
+    /// Total dry steganographic capacity in bits (`|AC| >= 2` for JPEG, `pixels * 3` for PNG).
     pub eligible_bits: u64,
     /// Maximum Region 3 ciphertext bytes that fit after Region 1 + Region 2 overhead.
     pub max_payload_cipher_bytes: u64,
 }
 
 impl CapacityInfo {
-    /// Evaluates embedding density (`bpp`) and [`StealthBudgetTier`] for a PNG payload
-    /// given `payload_cipher_bytes` (ciphertext + AEAD tag bytes).
+    /// Evaluates embedding density (`bpp` for PNG, `bpnzAC` for JPEG) and [`StealthBudgetTier`]
+    /// for `payload_cipher_bytes` (ciphertext + AEAD tag bytes).
+    #[must_use]
+    pub fn evaluate_budget(&self, payload_cipher_bytes: u64) -> (f64, StealthBudgetTier) {
+        match self.carrier_type {
+            CarrierTypeId::Png => self.evaluate_png_budget(payload_cipher_bytes),
+            CarrierTypeId::Jpeg => self.evaluate_jpeg_budget(payload_cipher_bytes),
+        }
+    }
+
+    /// Evaluates embedding density (`bpp`) and [`StealthBudgetTier`] for a PNG payload.
     #[must_use]
     pub fn evaluate_png_budget(&self, payload_cipher_bytes: u64) -> (f64, StealthBudgetTier) {
         if self.eligible_units == 0 || payload_cipher_bytes > self.max_payload_cipher_bytes {
-            let total_bits = HEADER_OVERHEAD_BITS.saturating_add(payload_cipher_bytes.saturating_mul(8));
+            let total_bits =
+                HEADER_OVERHEAD_BITS.saturating_add(payload_cipher_bytes.saturating_mul(8));
             let bpp = if self.eligible_units == 0 {
                 f64::INFINITY
             } else {
@@ -76,6 +89,32 @@ impl CapacityInfo {
         };
         (bpp, tier)
     }
+
+    /// Evaluates embedding density (`bpnzAC`) and [`StealthBudgetTier`] for a Baseline JPEG payload.
+    #[must_use]
+    pub fn evaluate_jpeg_budget(&self, payload_cipher_bytes: u64) -> (f64, StealthBudgetTier) {
+        if self.eligible_units == 0 || payload_cipher_bytes > self.max_payload_cipher_bytes {
+            let total_bits =
+                HEADER_OVERHEAD_BITS.saturating_add(payload_cipher_bytes.saturating_mul(8));
+            let bpnzac = if self.eligible_units == 0 {
+                f64::INFINITY
+            } else {
+                total_bits as f64 / self.eligible_units as f64
+            };
+            return (bpnzac, StealthBudgetTier::OverCapacity);
+        }
+
+        let total_bits = HEADER_OVERHEAD_BITS.saturating_add(payload_cipher_bytes.saturating_mul(8));
+        let bpnzac = total_bits as f64 / self.eligible_units as f64;
+        let tier = if bpnzac < JPEG_BPNZAC_GREEN_MAX {
+            StealthBudgetTier::Green
+        } else if bpnzac <= JPEG_BPNZAC_YELLOW_MAX {
+            StealthBudgetTier::Yellow
+        } else {
+            StealthBudgetTier::Red
+        };
+        (bpnzac, tier)
+    }
 }
 
 /// Per-encode carrier statistics returned alongside the finalized stego image.
@@ -85,20 +124,20 @@ pub struct EmbedStats {
     pub width: u32,
     /// Image height in pixels.
     pub height: u32,
-    /// Eligible non-transparent pixels in the cover image.
+    /// Eligible units (`non-transparent pixels` for PNG, `non-zero Y AC coeffs` for JPEG).
     pub eligible_pixels: u64,
-    /// Total eligible RGB sub-channels (`eligible_pixels * 3`).
+    /// Total eligible embedding slots (`pixels * 3` for PNG, `|AC| >= 2` count for JPEG).
     pub eligible_channels: u64,
     /// Total bits embedded (Region 1 + Region 2 + Region 3).
     pub total_bits_embedded: u64,
-    /// Actual channels whose value changed by `±1`.
+    /// Actual channels or AC coefficients whose value changed.
     pub modified_channels: u64,
-    /// Embedding rate (`total_bits_embedded / eligible_pixels`).
+    /// Embedding rate (`bpp` for PNG, `bpnzAC` for JPEG).
     pub bpp: f64,
     /// Computed stealth budget tier.
     pub budget_tier: StealthBudgetTier,
-    /// PNG byte length prior to `oxipng` re-compression.
+    /// Byte length prior to lossless re-compression (PNG `pre-oxipng`; equal to final for JPEG).
     pub pre_oxipng_bytes: usize,
-    /// PNG byte length after `oxipng` re-compression.
+    /// Final serialized image byte length.
     pub post_oxipng_bytes: usize,
 }

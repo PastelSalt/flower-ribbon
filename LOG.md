@@ -146,3 +146,30 @@
   * `MODIFIED`: `docs/plans/{README,phase-4-native-gui}.md`, `CODEMAP.md`, `README.md` — Marked v1.0 Core Milestone (Phases 0–4) complete and updated codebase index/README.
 * **Validation:** `cargo clippy --workspace --all-targets -- -D warnings` (`0` warnings, `16.87s`), `cargo test --workspace` (`39 passed; 0 failed`: `1` `ribbon-cli`, `5` `fault_matrix`, `3` `roundtrip_png`, `20` `ribbon-core`, `7` `ribbon-eval`, `3` `ribbon-ui`), `cargo build -p ribbon-ui --release` (exit `0`, `target\release\ribbon-ui.exe` = `13,025,280` bytes).
 * **Branch / Commit Ref:** `main` (`Phase 4 commit`)
+
+
+
+### `[2026-12-14 20:30 PHT]` — Phase 5: Shared STC Solver, Adaptive PNG v2 (HILL) & Baseline JPEG Carrier
+* **Author / Contributor:** Antigravity
+* **Category:** `Feat`
+* **Summary:** Implemented the shared pure-Rust Syndrome-Trellis Codes (`h = 7`) Viterbi solver (`carrier/stc.rs`), pure-Rust HILL spatial distortion cost engine (`carrier/hill.rs`) for PNG v2 (`PngV2HillStc7`), and Baseline (`SOF0`) JPEG carrier (`carrier/jpeg.rs`) using `dct-io 0.1.1` with outward-only `K_boot` header + UERD + Wet-Paper STC `h = 7` and same-category non-shrinkage AC flips; wired auto-detection, CLI `--mode png-v1|png-v2`, Slint GUI toggles/`bpnzAC` budget meter, `ribbon-eval` JPEG reporting, and benchmark/integration tests.
+* **Files Changed:**
+  * `ADDED`: `crates/ribbon-core/src/carrier/stc.rs` — Pure-Rust Syndrome-Trellis Codes (`h = 7`, wet-paper `f64::INFINITY` aware, LSB bit helpers).
+  * `ADDED`: `crates/ribbon-core/src/carrier/hill.rs` — Pure-Rust HILL spatial distortion cost map (`3x3` high-pass, `3x3`/`15x15` low-pass).
+  * `ADDED`: `crates/ribbon-core/src/carrier/jpeg.rs` — Baseline (`SOF0`) JPEG carrier (`dct-io 0.1.1`) rejecting `SOF2`/non-baseline, `K_boot` header + UERD + Wet-Paper STC `h = 7` over the 63-AC luminance lattice with same-category non-shrinkage flips (`|AC| >= 2`).
+  * `ADDED`: `tests/roundtrip_jpeg.rs`, `tests/bench_v1_vs_v2.rs` — Baseline JPEG round-trip/SOF2-rejection integration tests and side-by-side PNG v1 vs. PNG v2 + JPEG real-sample benchmark suite.
+  * `MODIFIED`: `Cargo.toml`, `Cargo.lock`, `crates/ribbon-core/Cargo.toml` — Added `dct-io = "0.1.1"`.
+  * `MODIFIED`: `crates/ribbon-core/src/carrier/{mod,png}.rs`, `crates/ribbon-core/src/pipeline.rs` — Added PNG v2 (`embed_bytes_hill_stc`), `evaluate_budget`, `evaluate_jpeg_budget` (`bpnzAC`), JPEG hide/extract pipelines, and format auto-detection.
+  * `MODIFIED`: `crates/ribbon-eval/src/report.rs` — Added `JpegEvalReport`, `evaluate_jpeg_roundtrip`, and `extract_app_segments`.
+  * `MODIFIED`: `apps/ribbon-cli/{Cargo.toml,src/commands.rs}` — Added `--mode png-v1|png-v2`, PNG/JPEG auto-detection in `inspect`/`hide`/`extract`/`eval`, and `roundtrip_jpeg` / `bench_v1_vs_v2` `[[test]]` entries.
+  * `MODIFIED`: `apps/ribbon-ui/{ui/{app,components/widgets,views/{hide,extract,analyze,settings}}.slint,src/{state,worker,main}.rs}` — Integrated PNG v2 Settings toggle, Baseline JPEG file pickers, `bpnzAC` budget meter, and background evaluation.
+  * `MODIFIED`: `docs/plans/{README,phase-5-jpeg-adaptive-png}.md`, `CODEMAP.md`, `README.md`, `LOG.md` — Marked Phase 5 complete and synced documentation and benchmarks.
+* **Validation:** `cargo clippy --workspace --all-targets -- -D warnings` (`0` warnings, `30.49s`), `cargo test --workspace -- --nocapture` (`48 passed; 0 failed`: `1` `ribbon-cli`, `1` `bench_v1_vs_v2`, `5` `fault_matrix`, `2` `roundtrip_jpeg`, `3` `roundtrip_png`, `26` `ribbon-core`, `7` `ribbon-eval`, `3` `ribbon-ui`), `cargo tree -p ribbon-core --depth 1` (zero UI deps, `dct-io v0.1.1` linked).
+* **Benchmarks (`samples/payload/艦上LOYALTY.txt`, `1,827` B):**
+  * `sample-1.png (466x659)`: `v1 [PSNR=70.74dB SSIM=0.999976 mod=0.548% RS=0.0042 enc=3969ms] vs v2 [PSNR=72.96dB SSIM=0.999993 mod=0.329% RS=0.0043 enc=13739ms]`
+  * `sample-2.png (736x736)`: `v1 [PSNR=73.29dB SSIM=0.999985 mod=0.305% RS=0.0046 enc=7879ms] vs v2 [PSNR=76.28dB SSIM=0.999996 mod=0.153% RS=0.0043 enc=29746ms]`
+  * `sample-3.png (736x736)`: `v1 [PSNR=73.21dB SSIM=0.999986 mod=0.310% RS=0.1317 enc=6526ms] vs v2 [PSNR=75.80dB SSIM=0.999996 mod=0.171% RS=0.1331 enc=25544ms]`
+  * `sample-1.jpg (466x659)`: `cover=48433B stego=48427B (-0.01%), bpnzAC=0.2915 (Red), mod=9.851% (3275/33245 dry ACs), APP_ok=true, enc=3499ms dec=1834ms`
+  * `sample-2.jpg (736x736)`: `cover=60591B stego=60594B (+0.00%), bpnzAC=0.2323 (Red), mod=7.517% (3107/41331 dry ACs), APP_ok=true, enc=6200ms dec=4040ms`
+  * `sample-3.jpg (736x736)`: `cover=105305B stego=105306B (+0.00%), bpnzAC=0.1237 (Yellow), mod=4.297% (3051/71007 dry ACs), APP_ok=true, enc=7681ms dec=3042ms`
+* **Branch / Commit Ref:** `main` (`Phase 5 commit`)

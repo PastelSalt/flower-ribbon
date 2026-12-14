@@ -1,4 +1,4 @@
-//! End-to-end PNG v1 encode/decode pipeline with atomic NTFS disk writes.
+//! End-to-end PNG (v1/v2) and Baseline JPEG encode/decode pipelines with atomic disk writes.
 
 use std::fs;
 use std::io::Write;
@@ -8,11 +8,18 @@ use tempfile::NamedTempFile;
 use zeroize::Zeroizing;
 
 use crate::FORMAT_VERSION;
-use crate::carrier::png::{
-    PngImage, capacity_of_image, decode_validated_png, embed_bytes_pm1,
-    encode_and_optimize_png, extract_bytes_lsb, partition_bootstrap_and_remaining,
+use crate::carrier::jpeg::{
+    ac_lsb, build_shuffled_ac_lattice, capacity_of_jpeg, decode_validated_jpeg,
+    embed_jpeg_header_bytes, embed_jpeg_payload_uerd_stc, extract_jpeg_bytes,
+    inspect_jpeg_capacity, partition_jpeg_header_pool, read_y_ac_at, serialize_and_verify_jpeg,
 };
-use crate::carrier::{EmbedStats, HEADER_OVERHEAD_BITS, StealthBudgetTier};
+use crate::carrier::png::{
+    PngImage, capacity_of_image, decode_validated_png, embed_bytes_hill_stc, embed_bytes_pm1,
+    encode_and_optimize_png, extract_bytes_lsb, inspect_png_capacity,
+    partition_bootstrap_and_remaining,
+};
+use crate::carrier::stc::{bits_to_bytes_lsb, stc_extract_h7};
+use crate::carrier::{CapacityInfo, EmbedStats, HEADER_OVERHEAD_BITS, StealthBudgetTier};
 use crate::codec::{
     CompressionId, DEFAULT_MAX_DECOMPRESSED_BYTES, DEFAULT_ZSTD_LEVEL, compress_adaptive,
     decompress_bounded,
@@ -35,14 +42,18 @@ use crate::format::{
 };
 
 const MANIFEST_BITS: usize = MANIFEST_CIPHERTEXT_LEN * 8;
+const PNG_MAGIC: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
-/// Configuration options for hiding a payload into a PNG carrier.
+/// Configuration options for hiding a payload into a PNG or Baseline JPEG carrier.
 #[derive(Debug, Clone, Copy)]
 pub struct HideOptions {
     /// Zstandard compression effort (`0..=19`, default `9`).
     pub compression_level: i32,
     /// `oxipng` lossless filter/DEFLATE optimization preset (`0..=6`, default `2`).
     pub oxipng_preset: u8,
+    /// Embedding mode for PNG carriers (`PngV1Lsb` default, or `PngV2HillStc7`).
+    /// Ignored for JPEG carriers (which always use `JpegUerdStc7`).
+    pub embedding_mode: EmbeddingMode,
     pub(crate) kdf_params: KdfParams,
 }
 
@@ -51,12 +62,13 @@ impl Default for HideOptions {
         Self {
             compression_level: DEFAULT_ZSTD_LEVEL,
             oxipng_preset: 2,
+            embedding_mode: EmbeddingMode::PngV1Lsb,
             kdf_params: KdfParams::production(),
         }
     }
 }
 
-/// Configuration options for extracting a payload from a stego PNG.
+/// Configuration options for extracting a payload from a stego carrier.
 #[derive(Debug, Clone, Copy)]
 pub struct ExtractOptions {
     /// Maximum allowed decompressed payload size in bytes (default `256 MiB`).
@@ -73,12 +85,29 @@ impl Default for ExtractOptions {
     }
 }
 
-/// Output produced by [`hide_png_in_memory`] / [`hide_png_to_file`].
+/// Output produced by PNG hide operations.
 #[derive(Debug, Clone)]
 pub struct HideOutput {
     /// Finalized, pixel-verified stego PNG bytes.
     pub stego_png: Vec<u8>,
     /// Embedding statistics (modified channels, `bpp`, stealth tier, sizes).
+    pub stats: EmbedStats,
+    /// Compression algorithm selected by the exact-size rule.
+    pub compression: CompressionId,
+    /// Byte length of Region 3 ciphertext (including AEAD tag).
+    pub payload_cipher_len: u64,
+}
+
+/// Format-agnostic output produced by auto-detecting hide operations (PNG or JPEG).
+#[derive(Debug, Clone)]
+pub struct HideAnyOutput {
+    /// Carrier format that was produced.
+    pub carrier_type: CarrierTypeId,
+    /// Embedding mode recorded in the encrypted Manifest.
+    pub embedding_mode: EmbeddingMode,
+    /// Finalized stego image bytes (PNG or Baseline JPEG).
+    pub stego_bytes: Vec<u8>,
+    /// Embedding statistics (`bpp` for PNG, `bpnzAC` for JPEG).
     pub stats: EmbedStats,
     /// Compression algorithm selected by the exact-size rule.
     pub compression: CompressionId,
@@ -100,7 +129,28 @@ pub struct ExtractedPayload {
     pub embedding_mode: EmbeddingMode,
 }
 
-/// Embeds `payload` (labeled `filename`) into `cover_png` in memory.
+/// Detects carrier format from magic bytes (`PNG` vs `JPEG SOI`).
+pub fn detect_carrier_type(bytes: &[u8]) -> Result<CarrierTypeId> {
+    if bytes.starts_with(&PNG_MAGIC) {
+        Ok(CarrierTypeId::Png)
+    } else if bytes.len() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8 {
+        Ok(CarrierTypeId::Jpeg)
+    } else {
+        Err(RibbonError::UnsupportedCarrier(
+            "unrecognized image format; expected 8-bit RGB/RGBA PNG or Baseline JPEG".into(),
+        ))
+    }
+}
+
+/// Inspects capacity of either a PNG or Baseline JPEG carrier by magic bytes.
+pub fn inspect_carrier_capacity(bytes: &[u8]) -> Result<CapacityInfo> {
+    match detect_carrier_type(bytes)? {
+        CarrierTypeId::Png => inspect_png_capacity(bytes),
+        CarrierTypeId::Jpeg => inspect_jpeg_capacity(bytes),
+    }
+}
+
+/// Embeds `payload` (labeled `filename`) into `cover_png` in memory (`PngV1Lsb` or `PngV2HillStc7`).
 pub fn hide_png_in_memory(
     cover_png: &[u8],
     payload: &[u8],
@@ -108,6 +158,16 @@ pub fn hide_png_in_memory(
     password: &[u8],
     options: &HideOptions,
 ) -> Result<HideOutput> {
+    if !matches!(
+        options.embedding_mode,
+        EmbeddingMode::PngV1Lsb | EmbeddingMode::PngV2HillStc7
+    ) {
+        return Err(RibbonError::InvalidInput(format!(
+            "embedding mode {:?} is not supported for PNG encoding",
+            options.embedding_mode
+        )));
+    }
+
     let mut img: PngImage = decode_validated_png(cover_png)?;
     let (compression, compressed_payload) = compress_adaptive(payload, options.compression_level)?;
 
@@ -154,7 +214,7 @@ pub fn hide_png_in_memory(
         payload_nonce_inner: [0u8; 32],
         payload_master_key: *master_key.as_bytes(),
         filename: filename.to_owned(),
-        embedding_mode: EmbeddingMode::PngV1Lsb,
+        embedding_mode: options.embedding_mode,
     };
     let manifest_pt = manifest.to_bytes()?;
     let m_aad = manifest_aad(&salt, CarrierTypeId::Png);
@@ -178,16 +238,28 @@ pub fn hide_png_in_memory(
     let (boot_coords, mut remaining_coords) = partition_bootstrap_and_remaining(&img)?;
     let mut shuffler = CoordinateShuffler::new(k_scatter.as_bytes());
     let manifest_coords = shuffler.take_n(&mut remaining_coords, MANIFEST_BITS);
-    let payload_bits = usize::try_from(payload_cipher_len)
-        .ok()
-        .and_then(|b| b.checked_mul(8))
-        .ok_or_else(|| RibbonError::InvalidInput("payload bit count overflow".into()))?;
-    let payload_coords = shuffler.take_n(&mut remaining_coords, payload_bits);
 
     let mut modified_channels = 0u64;
     modified_channels += embed_bytes_pm1(&mut img.pixels, &boot_coords, &boot.to_bytes())?;
     modified_channels += embed_bytes_pm1(&mut img.pixels, &manifest_coords, &sealed_manifest)?;
-    modified_channels += embed_bytes_pm1(&mut img.pixels, &payload_coords, &payload_ciphertext)?;
+
+    match options.embedding_mode {
+        EmbeddingMode::PngV1Lsb => {
+            let payload_bits = usize::try_from(payload_cipher_len)
+                .ok()
+                .and_then(|b| b.checked_mul(8))
+                .ok_or_else(|| RibbonError::InvalidInput("payload bit count overflow".into()))?;
+            let payload_coords = shuffler.take_n(&mut remaining_coords, payload_bits);
+            modified_channels +=
+                embed_bytes_pm1(&mut img.pixels, &payload_coords, &payload_ciphertext)?;
+        }
+        EmbeddingMode::PngV2HillStc7 => {
+            let rest_len = remaining_coords.len().saturating_sub(shuffler.cursor());
+            let stc_coords = shuffler.take_n(&mut remaining_coords, rest_len);
+            modified_channels += embed_bytes_hill_stc(&mut img, &stc_coords, &payload_ciphertext)?;
+        }
+        _ => unreachable!(),
+    }
 
     let (stego_png, pre_oxipng_bytes) = encode_and_optimize_png(&img, options.oxipng_preset)?;
     let post_oxipng_bytes = stego_png.len();
@@ -214,7 +286,7 @@ pub fn hide_png_in_memory(
     })
 }
 
-/// Extracts and authenticates a payload from `stego_png` in memory.
+/// Extracts and authenticates a payload from `stego_png` in memory (`PngV1Lsb` or `PngV2HillStc7`).
 pub fn extract_png_from_memory(
     stego_png: &[u8],
     password: &[u8],
@@ -254,7 +326,10 @@ pub fn extract_png_from_memory(
         decrypt_manifest(&k_manifest, &boot.manifest_nonce, &sealed_manifest, &m_aad)?;
     let manifest = Manifest::from_bytes(&manifest_pt)?;
 
-    if manifest.embedding_mode != EmbeddingMode::PngV1Lsb {
+    if !matches!(
+        manifest.embedding_mode,
+        EmbeddingMode::PngV1Lsb | EmbeddingMode::PngV2HillStc7
+    ) {
         return Err(RibbonError::UnsupportedCarrier(format!(
             "embedding mode {:?} is not supported in this decoder version",
             manifest.embedding_mode
@@ -266,7 +341,6 @@ pub fn extract_png_from_memory(
         return Err(RibbonError::AuthenticationFailed);
     }
 
-    // Defensive capacity check prior to allocating Region 3 ciphertext buffer.
     let cipher_bits = usize::try_from(manifest.payload_cipher_len)
         .ok()
         .and_then(|b| b.checked_mul(8))
@@ -276,12 +350,23 @@ pub fn extract_png_from_memory(
         return Err(RibbonError::AuthenticationFailed);
     }
 
-    let payload_coords = shuffler.take_n(&mut remaining_coords, cipher_bits);
-    let payload_ct = extract_bytes_lsb(
-        &img.pixels,
-        &payload_coords,
-        manifest.payload_cipher_len as usize,
-    )?;
+    let payload_ct = match manifest.embedding_mode {
+        EmbeddingMode::PngV1Lsb => {
+            let payload_coords = shuffler.take_n(&mut remaining_coords, cipher_bits);
+            extract_bytes_lsb(
+                &img.pixels,
+                &payload_coords,
+                manifest.payload_cipher_len as usize,
+            )?
+        }
+        EmbeddingMode::PngV2HillStc7 => {
+            let stc_coords = shuffler.take_n(&mut remaining_coords, available_remaining);
+            let stego_bits: Vec<u8> = stc_coords.iter().map(|&c| img.pixels[c] & 1).collect();
+            let msg_bits = stc_extract_h7(&stego_bits, cipher_bits);
+            bits_to_bytes_lsb(&msg_bits)
+        }
+        _ => unreachable!(),
+    };
 
     let manifest_tag: [u8; AEAD_TAG_LEN] = sealed_manifest[MANIFEST_PLAINTEXT_LEN..]
         .try_into()
@@ -316,6 +401,259 @@ pub fn extract_png_from_memory(
     })
 }
 
+/// Embeds `payload` into a Baseline JPEG in memory using closed outward-only header steps
+/// and UERD + Wet-Paper STC (`h = 7`) over luminance AC coefficients.
+pub fn hide_jpeg_in_memory(
+    cover_jpeg: &[u8],
+    payload: &[u8],
+    filename: &str,
+    password: &[u8],
+    options: &HideOptions,
+) -> Result<HideAnyOutput> {
+    let (meta, mut coeffs) = decode_validated_jpeg(cover_jpeg)?;
+    let (compression, compressed_payload) = compress_adaptive(payload, options.compression_level)?;
+
+    let suite = XChaCha20Suite;
+    let payload_cipher_len = compressed_payload
+        .len()
+        .checked_add(suite.tag_overhead())
+        .ok_or_else(|| RibbonError::InvalidInput("payload size overflow".into()))?
+        as u64;
+
+    let cap = capacity_of_jpeg(&meta, &coeffs);
+    let (bpnzac, budget_tier) = cap.evaluate_jpeg_budget(payload_cipher_len);
+    if budget_tier == StealthBudgetTier::OverCapacity {
+        let required_bits = HEADER_OVERHEAD_BITS.saturating_add(payload_cipher_len.saturating_mul(8));
+        return Err(RibbonError::InsufficientCapacity {
+            required_bits,
+            available_bits: cap.eligible_bits,
+        });
+    }
+
+    let salt: [u8; 16] = random_array()?;
+    let manifest_nonce: [u8; 24] = random_array()?;
+    let boot = BootstrapBlock {
+        salt,
+        manifest_nonce,
+    };
+
+    let master_key: LockedKey<32> = random_locked_key()?;
+    let nonce_outer_24: [u8; XCHACHA20_NONCE_LEN] = random_array()?;
+    let mut payload_nonce_outer = [0u8; 32];
+    payload_nonce_outer[..XCHACHA20_NONCE_LEN].copy_from_slice(&nonce_outer_24);
+
+    let root_key = derive_root_key_with_params(password, &salt, options.kdf_params)?;
+    let k_scatter = derive_scatter_key(&root_key);
+    let k_manifest = derive_manifest_key(&root_key);
+
+    let manifest = Manifest {
+        format_version: FORMAT_VERSION,
+        cipher_suite: CipherSuiteId::XChaCha20Poly1305,
+        compression,
+        payload_cipher_len,
+        payload_raw_len: payload.len() as u64,
+        payload_nonce_outer,
+        payload_nonce_inner: [0u8; 32],
+        payload_master_key: *master_key.as_bytes(),
+        filename: filename.to_owned(),
+        embedding_mode: EmbeddingMode::JpegUerdStc7,
+    };
+    let manifest_pt = manifest.to_bytes()?;
+    let m_aad = manifest_aad(&salt, CarrierTypeId::Jpeg);
+    let sealed_manifest = encrypt_manifest(&k_manifest, &manifest_nonce, &manifest_pt, &m_aad)?;
+
+    let manifest_tag: [u8; AEAD_TAG_LEN] = sealed_manifest[MANIFEST_PLAINTEXT_LEN..]
+        .try_into()
+        .map_err(|_| RibbonError::Crypto("invalid manifest tag slice".into()))?;
+    let p_aad = payload_aad(&manifest_tag, FORMAT_VERSION);
+    let payload_ciphertext = suite.encrypt(
+        &master_key,
+        &payload_nonce_outer,
+        &[0u8; 32],
+        &compressed_payload,
+        &p_aad,
+    )?;
+
+    let (boot_coords, mut remaining_dry) = partition_jpeg_header_pool(&meta, &coeffs)?;
+    let mut shuffler = CoordinateShuffler::new(k_scatter.as_bytes());
+    let manifest_coords = shuffler.take_n(&mut remaining_dry, MANIFEST_BITS);
+
+    let y_blocks = coeffs.components[0].blocks.len();
+    let lattice =
+        build_shuffled_ac_lattice(y_blocks, k_scatter.as_bytes(), &boot_coords, &manifest_coords);
+
+    let mut modified_ac = 0u64;
+    modified_ac += embed_jpeg_header_bytes(&mut coeffs, &boot_coords, &boot.to_bytes())?;
+    modified_ac += embed_jpeg_header_bytes(&mut coeffs, &manifest_coords, &sealed_manifest)?;
+    modified_ac += embed_jpeg_payload_uerd_stc(&meta, &mut coeffs, &lattice, &payload_ciphertext)?;
+
+    let stego_jpeg = serialize_and_verify_jpeg(cover_jpeg, &coeffs)?;
+    let stego_len = stego_jpeg.len();
+    let total_bits_embedded = HEADER_OVERHEAD_BITS.saturating_add(payload_cipher_len * 8);
+
+    let stats = EmbedStats {
+        width: u32::from(meta.width),
+        height: u32::from(meta.height),
+        eligible_pixels: cap.eligible_units,
+        eligible_channels: cap.eligible_bits,
+        total_bits_embedded,
+        modified_channels: modified_ac,
+        bpp: bpnzac,
+        budget_tier,
+        pre_oxipng_bytes: stego_len,
+        post_oxipng_bytes: stego_len,
+    };
+
+    Ok(HideAnyOutput {
+        carrier_type: CarrierTypeId::Jpeg,
+        embedding_mode: EmbeddingMode::JpegUerdStc7,
+        stego_bytes: stego_jpeg,
+        stats,
+        compression,
+        payload_cipher_len,
+    })
+}
+
+/// Extracts and authenticates a payload from a Baseline stego JPEG in memory.
+pub fn extract_jpeg_from_memory(
+    stego_jpeg: &[u8],
+    password: &[u8],
+    options: &ExtractOptions,
+) -> Result<ExtractedPayload> {
+    let (meta, coeffs) = decode_validated_jpeg(stego_jpeg)?;
+    let (boot_coords, mut remaining_dry) = partition_jpeg_header_pool(&meta, &coeffs).map_err(
+        |err| match err {
+            RibbonError::InsufficientCapacity { .. } => RibbonError::AuthenticationFailed,
+            other => other,
+        },
+    )?;
+
+    let boot_raw = extract_jpeg_bytes(&coeffs, &boot_coords, BOOTSTRAP_LEN)?;
+    let boot_arr: [u8; BOOTSTRAP_LEN] = boot_raw
+        .try_into()
+        .map_err(|_| RibbonError::AuthenticationFailed)?;
+    let boot = BootstrapBlock::from_bytes(&boot_arr);
+
+    let root_key = derive_root_key_with_params(password, &boot.salt, options.kdf_params)?;
+    let k_scatter = derive_scatter_key(&root_key);
+    let k_manifest = derive_manifest_key(&root_key);
+
+    let mut shuffler = CoordinateShuffler::new(k_scatter.as_bytes());
+    let manifest_coords = shuffler.take_n(&mut remaining_dry, MANIFEST_BITS);
+    if manifest_coords.len() != MANIFEST_BITS {
+        return Err(RibbonError::AuthenticationFailed);
+    }
+
+    let sealed_manifest_vec = extract_jpeg_bytes(&coeffs, &manifest_coords, MANIFEST_CIPHERTEXT_LEN)?;
+    let sealed_manifest: [u8; MANIFEST_CIPHERTEXT_LEN] = sealed_manifest_vec
+        .try_into()
+        .map_err(|_| RibbonError::AuthenticationFailed)?;
+
+    let m_aad = manifest_aad(&boot.salt, CarrierTypeId::Jpeg);
+    let manifest_pt =
+        decrypt_manifest(&k_manifest, &boot.manifest_nonce, &sealed_manifest, &m_aad)?;
+    let manifest = Manifest::from_bytes(&manifest_pt)?;
+
+    if manifest.embedding_mode != EmbeddingMode::JpegUerdStc7 {
+        return Err(RibbonError::UnsupportedCarrier(format!(
+            "embedding mode {:?} is invalid for JPEG carrier",
+            manifest.embedding_mode
+        )));
+    }
+
+    let suite = suite_for_id(manifest.cipher_suite)?;
+    if manifest.payload_cipher_len < suite.tag_overhead() as u64 {
+        return Err(RibbonError::AuthenticationFailed);
+    }
+
+    let cipher_bits = usize::try_from(manifest.payload_cipher_len)
+        .ok()
+        .and_then(|b| b.checked_mul(8))
+        .ok_or(RibbonError::AuthenticationFailed)?;
+
+    let y_blocks = coeffs.components[0].blocks.len();
+    let lattice =
+        build_shuffled_ac_lattice(y_blocks, k_scatter.as_bytes(), &boot_coords, &manifest_coords);
+    if cipher_bits > lattice.len() {
+        return Err(RibbonError::AuthenticationFailed);
+    }
+
+    let stego_bits: Vec<u8> = lattice
+        .iter()
+        .map(|&coord| ac_lsb(read_y_ac_at(&coeffs, coord)))
+        .collect();
+    let msg_bits = stc_extract_h7(&stego_bits, cipher_bits);
+    let payload_ct = bits_to_bytes_lsb(&msg_bits);
+
+    let manifest_tag: [u8; AEAD_TAG_LEN] = sealed_manifest[MANIFEST_PLAINTEXT_LEN..]
+        .try_into()
+        .map_err(|_| RibbonError::AuthenticationFailed)?;
+    let p_aad = payload_aad(&manifest_tag, manifest.format_version);
+
+    let master_key = LockedKey::from_bytes(manifest.payload_master_key);
+    let compressed_pt = suite.decrypt(
+        &master_key,
+        &manifest.payload_nonce_outer,
+        &manifest.payload_nonce_inner,
+        &payload_ct,
+        &p_aad,
+    )?;
+
+    let raw_data = decompress_bounded(
+        &compressed_pt,
+        manifest.compression,
+        manifest.payload_raw_len,
+        options.max_decompressed_bytes,
+    )?;
+
+    let raw_filename = manifest.filename.clone();
+    let sanitized_filename = sanitize_filename(&raw_filename);
+
+    Ok(ExtractedPayload {
+        raw_filename,
+        sanitized_filename,
+        data: raw_data,
+        compression: manifest.compression,
+        embedding_mode: manifest.embedding_mode,
+    })
+}
+
+/// Auto-detects PNG vs Baseline JPEG and embeds `payload` into `cover_bytes`.
+pub fn hide_auto_in_memory(
+    cover_bytes: &[u8],
+    payload: &[u8],
+    filename: &str,
+    password: &[u8],
+    options: &HideOptions,
+) -> Result<HideAnyOutput> {
+    match detect_carrier_type(cover_bytes)? {
+        CarrierTypeId::Png => {
+            let out = hide_png_in_memory(cover_bytes, payload, filename, password, options)?;
+            Ok(HideAnyOutput {
+                carrier_type: CarrierTypeId::Png,
+                embedding_mode: options.embedding_mode,
+                stego_bytes: out.stego_png,
+                stats: out.stats,
+                compression: out.compression,
+                payload_cipher_len: out.payload_cipher_len,
+            })
+        }
+        CarrierTypeId::Jpeg => hide_jpeg_in_memory(cover_bytes, payload, filename, password, options),
+    }
+}
+
+/// Auto-detects PNG vs Baseline JPEG and extracts an authenticated payload.
+pub fn extract_auto_from_memory(
+    stego_bytes: &[u8],
+    password: &[u8],
+    options: &ExtractOptions,
+) -> Result<ExtractedPayload> {
+    match detect_carrier_type(stego_bytes)? {
+        CarrierTypeId::Png => extract_png_from_memory(stego_bytes, password, options),
+        CarrierTypeId::Jpeg => extract_jpeg_from_memory(stego_bytes, password, options),
+    }
+}
+
 /// Reads `cover_path` and `payload_path`, embeds into PNG, and writes `output_path` atomically.
 pub fn hide_png_to_file(
     cover_path: &Path,
@@ -336,17 +674,47 @@ pub fn hide_png_to_file(
     Ok(out)
 }
 
-/// Extracts and authenticates `stego_path`, writing the sanitized file atomically into `output_dir`.
-///
-/// Guarantees zero files are created if authentication, decompression, or validation fails.
+/// Auto-detects PNG or Baseline JPEG cover, embeds payload, and writes `output_path` atomically.
+pub fn hide_auto_to_file(
+    cover_path: &Path,
+    payload_path: &Path,
+    output_path: &Path,
+    password: &[u8],
+    options: &HideOptions,
+) -> Result<HideAnyOutput> {
+    let cover_bytes = fs::read(cover_path)?;
+    let payload_bytes = Zeroizing::new(fs::read(payload_path)?);
+    let filename = payload_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| RibbonError::InvalidInput("payload filename must be valid UTF-8".into()))?;
+
+    let out = hide_auto_in_memory(&cover_bytes, &payload_bytes, filename, password, options)?;
+    write_atomic(output_path, &out.stego_bytes)?;
+    Ok(out)
+}
+
+/// Extracts and authenticates `stego_path` (PNG), writing the sanitized file atomically into `output_dir`.
 pub fn extract_png_to_dir(
     stego_path: &Path,
     output_dir: &Path,
     password: &[u8],
     options: &ExtractOptions,
 ) -> Result<(PathBuf, ExtractedPayload)> {
+    extract_auto_to_dir(stego_path, output_dir, password, options)
+}
+
+/// Auto-detects PNG or Baseline JPEG stego file, extracts & authenticates, and writes atomically.
+///
+/// Guarantees zero files are created if authentication, decompression, or validation fails.
+pub fn extract_auto_to_dir(
+    stego_path: &Path,
+    output_dir: &Path,
+    password: &[u8],
+    options: &ExtractOptions,
+) -> Result<(PathBuf, ExtractedPayload)> {
     let stego_bytes = fs::read(stego_path)?;
-    let extracted = extract_png_from_memory(&stego_bytes, password, options)?;
+    let extracted = extract_auto_from_memory(&stego_bytes, password, options)?;
     fs::create_dir_all(output_dir)?;
     let dest_path = output_dir.join(&extracted.sanitized_filename);
     write_atomic(&dest_path, &extracted.data)?;
@@ -383,9 +751,11 @@ mod tests {
     use crate::codec::CompressionId;
     use crate::crypto::kdf::KdfParams;
     use crate::error::RibbonError;
+    use crate::format::EmbeddingMode;
 
-    fn fast_hide_opts() -> HideOptions {
+    fn fast_hide_opts(mode: EmbeddingMode) -> HideOptions {
         HideOptions {
+            embedding_mode: mode,
             kdf_params: KdfParams::fast_test(),
             ..HideOptions::default()
         }
@@ -399,40 +769,42 @@ mod tests {
     }
 
     #[test]
-    fn roundtrip_rgb_and_rgba_png_with_blake3_verification() {
+    fn roundtrip_rgb_and_rgba_png_v1_and_v2_hill_stc() {
         let payload = b"Flower Ribbon test payload! ".repeat(40);
         let expected_hash = blake3::hash(&payload);
 
-        for color_type in [ColorType::Rgb, ColorType::Rgba] {
-            let cover = make_synthetic_png(120, 120, color_type, BitDepth::Eight, false);
-            let hidden = hide_png_in_memory(
-                &cover,
-                &payload,
-                "艦上LOYALTY.txt",
-                b"strong-passphrase",
-                &fast_hide_opts(),
-            )
-            .unwrap();
-            assert_eq!(hidden.compression, CompressionId::Zstd);
+        for mode in [EmbeddingMode::PngV1Lsb, EmbeddingMode::PngV2HillStc7] {
+            for color_type in [ColorType::Rgb, ColorType::Rgba] {
+                let cover = make_synthetic_png(120, 120, color_type, BitDepth::Eight, false);
+                let hidden = hide_png_in_memory(
+                    &cover,
+                    &payload,
+                    "艦上LOYALTY.txt",
+                    b"strong-passphrase",
+                    &fast_hide_opts(mode),
+                )
+                .unwrap();
+                assert_eq!(hidden.compression, CompressionId::Zstd);
 
-            let extracted = extract_png_from_memory(
-                &hidden.stego_png,
-                b"strong-passphrase",
-                &fast_extract_opts(),
-            )
-            .unwrap();
-            assert_eq!(blake3::hash(&extracted.data), expected_hash);
-            assert_eq!(extracted.sanitized_filename, "艦上LOYALTY.txt");
-
-            // Wrong password fails uniformly
-            assert!(matches!(
-                extract_png_from_memory(
+                let extracted = extract_png_from_memory(
                     &hidden.stego_png,
-                    b"wrong-passphrase",
-                    &fast_extract_opts()
-                ),
-                Err(RibbonError::AuthenticationFailed)
-            ));
+                    b"strong-passphrase",
+                    &fast_extract_opts(),
+                )
+                .unwrap();
+                assert_eq!(blake3::hash(&extracted.data), expected_hash);
+                assert_eq!(extracted.sanitized_filename, "艦上LOYALTY.txt");
+                assert_eq!(extracted.embedding_mode, mode);
+
+                assert!(matches!(
+                    extract_png_from_memory(
+                        &hidden.stego_png,
+                        b"wrong-passphrase",
+                        &fast_extract_opts()
+                    ),
+                    Err(RibbonError::AuthenticationFailed)
+                ));
+            }
         }
     }
 
@@ -454,18 +826,16 @@ mod tests {
             &payload_path,
             &stego_path,
             b"disk-pass",
-            &fast_hide_opts(),
+            &fast_hide_opts(EmbeddingMode::PngV1Lsb),
         )
         .unwrap();
 
-        // Wrong password must write zero files into out_dir
         assert!(matches!(
             extract_png_to_dir(&stego_path, &out_dir, b"bad-pass", &fast_extract_opts()),
             Err(RibbonError::AuthenticationFailed)
         ));
         assert!(!out_dir.exists());
 
-        // Correct password writes sanitized file
         let (written_path, extracted) =
             extract_png_to_dir(&stego_path, &out_dir, b"disk-pass", &fast_extract_opts()).unwrap();
         assert_eq!(written_path, out_dir.join("艦上LOYALTY.txt"));
@@ -476,13 +846,12 @@ mod tests {
     #[test]
     fn rejects_insufficient_capacity_cover() {
         let tiny_cover = make_synthetic_png(20, 20, ColorType::Rgb, BitDepth::Eight, false);
-        // 20*20*3 = 1200 bits < 2496 header bits
         let res = hide_png_in_memory(
             &tiny_cover,
             b"abc",
             "a.txt",
             b"pw",
-            &fast_hide_opts(),
+            &fast_hide_opts(EmbeddingMode::PngV1Lsb),
         );
         assert!(matches!(res, Err(RibbonError::InsufficientCapacity { .. })));
     }

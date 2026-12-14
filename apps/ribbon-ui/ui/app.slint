@@ -70,6 +70,7 @@ export component AppWindow inherits Window {
     in-out property <int> compression-level: 9;
     in-out property <int> max-decompressed-mb: 256;
     in-out property <int> oxipng-preset: 2;
+    in-out property <bool> use-png-v2: false;
     in-out property <bool> experimental-cascade: false;
     in-out property <string> app-version-text: "Flower Ribbon v0.1.0 (Binary Format v1)";
 
@@ -115,7 +116,7 @@ export component AppWindow inherits Window {
                             color: RibbonTheme.text-primary;
                         }
                         Text {
-                            text: "v1.0 • PNG Stego";
+                            text: "v1.1 • PNG + JPEG";
                             font-size: 11px;
                             color: RibbonTheme.text-secondary;
                         }
@@ -220,6 +221,7 @@ export component AppWindow inherits Window {
                 compression-level <=> root.compression-level;
                 max-decompressed-mb <=> root.max-decompressed-mb;
                 oxipng-preset <=> root.oxipng-preset;
+                use-png-v2 <=> root.use-png-v2;
                 experimental-cascade <=> root.experimental-cascade;
                 settings-changed => { root.refresh-hide-budget(); }
             }

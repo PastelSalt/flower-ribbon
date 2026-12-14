@@ -34,7 +34,7 @@ export component ExtractView inherits ScrollView {
                 padding: 16px;
                 spacing: 12px;
                 Text {
-                    text: "1. Stego PNG Image";
+                    text: "1. Stego Image (PNG / Baseline JPEG)";
                     font-size: 14px;
                     font-weight: 700;
                     color: RibbonTheme.text-primary;
@@ -74,7 +74,7 @@ export component ExtractView inherits ScrollView {
                             overflow: elide;
                         }
                         RibbonButton {
-                            label: "Browse Stego PNG";
+                            label: "Browse Stego Image";
                             primary: false;
                             enabled: !root.busy;
                             clicked => { root.pick-stego(); }

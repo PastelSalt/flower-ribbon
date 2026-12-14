@@ -1,6 +1,6 @@
 # Codebase Map
 
-> Describes the **current** repository contents (v1.0 Core Milestone complete: `ribbon-core`, `ribbon-eval`, `ribbon-cli`, `ribbon-ui`, and `tests/`).
+> Describes the **current** repository contents (v1.1 Carrier Expansion complete: PNG v1/v2 HILL+STC, Baseline JPEG UERD+Wet-Paper STC, CLI, GUI, and `ribbon-eval`).
 
 ## Repository Structure
 
@@ -48,10 +48,13 @@ flower-ribbon/
 │   │   └── src/
 │   │       ├── lib.rs         # Crate root exports (`FORMAT_VERSION`, modules)
 │   │       ├── error.rs       # Typed, non-leaking `RibbonError` enum
-│   │       ├── pipeline.rs    # End-to-end PNG hide/extract pipeline + atomic NTFS output
+│   │       ├── pipeline.rs    # End-to-end PNG v1/v2 & JPEG hide/extract pipelines + auto-detect
 │   │       ├── carrier/
-│   │       │   ├── mod.rs     # Capacity inspection, overhead constants, `StealthBudgetTier`
-│   │       │   └── png.rs     # PNG v1 ±1 LSB engine, strict validation, safe `oxipng`
+│   │       │   ├── mod.rs     # Capacity inspection, `EmbeddingMode`, `StealthBudgetTier`, `bpnzAC`
+│   │       │   ├── hill.rs    # Pure-Rust HILL spatial distortion cost map (`3x3` HP + `3x3`/`15x15` LP)
+│   │       │   ├── jpeg.rs    # Baseline JPEG (`dct-io`) UERD + Wet-Paper STC `h=7` same-category engine
+│   │       │   ├── png.rs     # PNG v1 ±1 LSB & v2 HILL+STC `h=7` engines, strict validation, `oxipng`
+│   │       │   └── stc.rs     # Shared Syndrome-Trellis Codes (`h=7`) Viterbi solver (wet-paper aware)
 │   │       ├── codec/
 │   │       │   └── mod.rs     # Adaptive Zstd compression + bomb-safe decompression
 │   │       ├── crypto/
@@ -90,8 +93,10 @@ flower-ribbon/
     ├── sample-{1..3}.png
     └── payload/
         └── 艦上LOYALTY.txt
-└── tests/                     # Cross-crate integration & security fault matrix
+└── tests/                     # Cross-crate integration, benchmark & security fault matrix
+    ├── bench_v1_vs_v2.rs      # Side-by-side PNG v1 vs. PNG v2 (HILL+STC) & JPEG benchmarks
     ├── fault_matrix.rs        # Wrong password, 3-region bit flips, traversal, bombs, bad PNGs
+    ├── roundtrip_jpeg.rs      # Baseline JPEG round-trips, zero shrinkage, EXIF & SOF2 checks
     └── roundtrip_png.rs       # End-to-end CLI round-trips, JSON eval, real-sample checks
 ```
 
@@ -101,8 +106,8 @@ flower-ribbon/
 | --- | --- |
 | `Cargo.toml` / `Cargo.lock` | Workspace manifest (`resolver = "3"`, `edition = "2024"`, MSRV `1.88`), pinned v1.0 dependencies, and hardened `[profile.release]`. |
 | `.cargo/config.toml` | Strips local workspace path prefixes during Windows `x86_64` MSVC builds. |
-| `crates/ribbon-core/` | Core library implementing `error.rs`, `crypto/` (Argon2id, BLAKE3 key tree, `ChaCha20` scattering, XChaCha20-Poly1305 AEAD, `VirtualLock` + `zeroize`), `codec/` (adaptive Zstd + bomb caps), `format/` (40B bootstrap, 256B LE manifest, AAD builders, Windows filename sanitizer), `carrier/png.rs` (PNG v1 ±1 LSB + safe `oxipng`), and `pipeline.rs` (atomic hide/extract) with zero UI dependencies. |
-| `crates/ribbon-eval/` | Quantitative evaluation library implementing RGB PSNR, 11×11 Gaussian SSIM, Chi-Square PoV, RS Steganalysis, peak RSS tracking, file-size deltas, and BLAKE3 round-trip reporting. |
+| `crates/ribbon-core/` | Core library implementing `error.rs`, `crypto/` (Argon2id, BLAKE3 key tree, `ChaCha20` scattering, XChaCha20-Poly1305 AEAD, `VirtualLock` + `zeroize`), `codec/` (adaptive Zstd + bomb caps), `format/` (40B bootstrap, 256B LE manifest, AAD builders, Windows filename sanitizer), `carrier/{stc,hill,png,jpeg}.rs` (PNG v1/v2 + Baseline JPEG), and `pipeline.rs` (atomic hide/extract) with zero UI dependencies. |
+| `crates/ribbon-eval/` | Quantitative evaluation library implementing RGB PSNR, 11×11 Gaussian SSIM, Chi-Square PoV, RS Steganalysis, JPEG `bpnzAC` + APP segment preservation checks, peak RSS tracking, file-size deltas, and BLAKE3 round-trip reporting. |
 | `apps/ribbon-cli/` | Headless CLI (`inspect`, `hide`, `extract`, `eval`) with secure password acquisition and JSON reporting. |
 | `tests/` | Cross-crate CLI integration tests (`roundtrip_png.rs`) and 6-category security/robustness fault matrix (`fault_matrix.rs`). |
 | `apps/ribbon-ui/` | Native Windows `x86_64` Slint `1.19` (`renderer-femtovg`) desktop app with 5 views, live Stealth Budget Meter, and background worker threads. |

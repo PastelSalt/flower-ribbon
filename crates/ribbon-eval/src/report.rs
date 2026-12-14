@@ -4,11 +4,13 @@
 use std::time::Instant;
 
 use ribbon_core::carrier::StealthBudgetTier;
+use ribbon_core::carrier::jpeg::decode_validated_jpeg;
 use ribbon_core::carrier::png::decode_validated_png;
 use ribbon_core::codec::CompressionId;
 use ribbon_core::error::{Result, RibbonError};
 use ribbon_core::pipeline::{
-    ExtractOptions, HideOptions, extract_png_from_memory, hide_png_in_memory,
+    ExtractOptions, HideOptions, extract_jpeg_from_memory, extract_png_from_memory,
+    hide_jpeg_in_memory, hide_png_in_memory,
 };
 
 use crate::psnr::compute_psnr_rgb;
@@ -153,6 +155,161 @@ pub fn evaluate_png_roundtrip(
         format_compliant: true,
         roundtrip_blake3_match,
     })
+}
+
+/// Quantitative evaluation report for a Baseline JPEG round-trip.
+#[derive(Debug, Clone, PartialEq)]
+pub struct JpegEvalReport {
+    /// Image width in pixels.
+    pub width: u32,
+    /// Image height in pixels.
+    pub height: u32,
+    /// Cover JPEG file size in bytes.
+    pub cover_file_bytes: usize,
+    /// Stego JPEG file size in bytes.
+    pub stego_file_bytes: usize,
+    /// Signed file-size delta (`stego - cover`).
+    pub size_delta_bytes: i64,
+    /// Percentage file-size delta.
+    pub size_delta_percent: f64,
+    /// Original uncompressed payload size in bytes.
+    pub payload_raw_bytes: usize,
+    /// Encrypted Region 3 ciphertext size in bytes.
+    pub payload_cipher_bytes: u64,
+    /// Compression algorithm used.
+    pub compression: CompressionId,
+    /// Embedding rate in bits per non-zero luminance AC coefficient (`bpnzAC`).
+    pub bpnzac: f64,
+    /// Stealth budget tier.
+    pub budget_tier: StealthBudgetTier,
+    /// Count of modified luminance AC coefficients.
+    pub modified_ac_coeffs: u64,
+    /// Count of dry (`|AC| >= 2`) luminance AC coefficients.
+    pub dry_ac_coeffs: u64,
+    /// Percentage of dry AC coefficients altered.
+    pub modification_rate_percent: f64,
+    /// Confirms all `APP0`–`APP15` (JFIF/EXIF/ICC) segments were preserved verbatim.
+    pub app_segments_preserved: bool,
+    /// End-to-end encode latency in milliseconds.
+    pub encode_ms: f64,
+    /// End-to-end decode latency in milliseconds.
+    pub decode_ms: f64,
+    /// Peak working-set RSS in bytes (when supported by OS).
+    pub peak_rss_bytes: Option<u64>,
+    /// Confirms the stego JPEG re-parses as a valid Baseline JPEG.
+    pub format_compliant: bool,
+    /// Confirms byte-for-byte BLAKE3 equality between input and extracted payload.
+    pub roundtrip_blake3_match: bool,
+}
+
+/// Runs a full encode → re-parse → decode evaluation on a Baseline JPEG cover.
+pub fn evaluate_jpeg_roundtrip(
+    cover_jpeg: &[u8],
+    payload: &[u8],
+    filename: &str,
+    password: &[u8],
+    hide_opts: &HideOptions,
+    extract_opts: &ExtractOptions,
+) -> Result<JpegEvalReport> {
+    let expected_hash = blake3::hash(payload);
+
+    let enc_start = Instant::now();
+    let hidden = hide_jpeg_in_memory(cover_jpeg, payload, filename, password, hide_opts)?;
+    let encode_ms = enc_start.elapsed().as_secs_f64() * 1000.0;
+
+    let _ = decode_validated_jpeg(&hidden.stego_bytes)?;
+
+    let dec_start = Instant::now();
+    let extracted = extract_jpeg_from_memory(&hidden.stego_bytes, password, extract_opts)?;
+    let decode_ms = dec_start.elapsed().as_secs_f64() * 1000.0;
+
+    let roundtrip_blake3_match = blake3::hash(&extracted.data) == expected_hash;
+    if !roundtrip_blake3_match {
+        return Err(RibbonError::Crypto(
+            "JPEG round-trip BLAKE3 mismatch during evaluation".into(),
+        ));
+    }
+
+    let cover_file_bytes = cover_jpeg.len();
+    let stego_file_bytes = hidden.stego_bytes.len();
+    let size_delta_bytes = stego_file_bytes as i64 - cover_file_bytes as i64;
+    let size_delta_percent = if cover_file_bytes == 0 {
+        0.0
+    } else {
+        (size_delta_bytes as f64 / cover_file_bytes as f64) * 100.0
+    };
+    let modification_rate_percent = if hidden.stats.eligible_channels == 0 {
+        0.0
+    } else {
+        (hidden.stats.modified_channels as f64 / hidden.stats.eligible_channels as f64) * 100.0
+    };
+    let app_segments_preserved =
+        extract_app_segments(cover_jpeg) == extract_app_segments(&hidden.stego_bytes);
+
+    Ok(JpegEvalReport {
+        width: hidden.stats.width,
+        height: hidden.stats.height,
+        cover_file_bytes,
+        stego_file_bytes,
+        size_delta_bytes,
+        size_delta_percent,
+        payload_raw_bytes: payload.len(),
+        payload_cipher_bytes: hidden.payload_cipher_len,
+        compression: hidden.compression,
+        bpnzac: hidden.stats.bpp,
+        budget_tier: hidden.stats.budget_tier,
+        modified_ac_coeffs: hidden.stats.modified_channels,
+        dry_ac_coeffs: hidden.stats.eligible_channels,
+        modification_rate_percent,
+        app_segments_preserved,
+        encode_ms,
+        decode_ms,
+        peak_rss_bytes: current_peak_rss_bytes(),
+        format_compliant: true,
+        roundtrip_blake3_match,
+    })
+}
+
+/// Extracts all JPEG `APP0`–`APP15` (`0xFFE0`–`0xFFEF`) marker payloads for verbatim comparison.
+#[must_use]
+pub fn extract_app_segments(bytes: &[u8]) -> Vec<(u8, Vec<u8>)> {
+    let mut segments = Vec::new();
+    if bytes.len() < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
+        return segments;
+    }
+    let mut pos = 2usize;
+    while pos + 1 < bytes.len() {
+        if bytes[pos] != 0xFF {
+            pos += 1;
+            continue;
+        }
+        while pos < bytes.len() && bytes[pos] == 0xFF {
+            pos += 1;
+        }
+        if pos >= bytes.len() {
+            break;
+        }
+        let marker = bytes[pos];
+        pos += 1;
+        if marker == 0x00 || marker == 0x01 || (0xD0..=0xD9).contains(&marker) {
+            if marker == 0xD9 {
+                break;
+            }
+            continue;
+        }
+        if marker == 0xDA || pos + 2 > bytes.len() {
+            break;
+        }
+        let seg_len = usize::from(u16::from_be_bytes([bytes[pos], bytes[pos + 1]]));
+        if seg_len < 2 || pos + seg_len > bytes.len() {
+            break;
+        }
+        if (0xE0..=0xEF).contains(&marker) {
+            segments.push((marker, bytes[pos + 2..pos + seg_len].to_vec()));
+        }
+        pos += seg_len;
+    }
+    segments
 }
 
 #[cfg(windows)]
