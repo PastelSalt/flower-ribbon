@@ -9,3 +9,22 @@ authors.workspace = true
 [dependencies]
 ribbon-core = { path = "../../crates/ribbon-core" }
 ribbon-eval = { path = "../../crates/ribbon-eval" }
+clap.workspace = true
+rpassword.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+blake3.workspace = true
+oxipng.workspace = true
+png.workspace = true
+tempfile.workspace = true
+
+[[test]]
+name = "roundtrip_png"
+path = "../../tests/roundtrip_png.rs"
+
+[[test]]
+name = "fault_matrix"
+path = "../../tests/fault_matrix.rs"

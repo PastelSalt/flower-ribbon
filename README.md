@@ -4,15 +4,25 @@ Flower Ribbon is a native Windows (`x86_64`) steganography utility and empirical
 
 ## Current Status
 
-**Phase 2 Complete — PNG v1 Carrier, End-to-End Pipeline & Quantitative Evaluation Implemented.**  
-`ribbon-core` now provides the full PNG v1 ±1 LSB carrier (`K_boot` invariant bootstrap + `K_scatter` payload + pixel-preserving `oxipng` + atomic NTFS writes), and `ribbon-eval` measures PSNR, SSIM, Chi-Square PoV, RS Steganalysis, file-size deltas, peak RSS, and BLAKE3 round-trip integrity (`29` workspace tests passing, zero clippy warnings). Headless CLI (`apps/ribbon-cli`), negative fault suite (`tests/`), and Slint GUI (`apps/ribbon-ui`) proceed in Phases 3–6 (see [`docs/plans/README.md`](./docs/plans/README.md)).
+**Phase 3 Complete — Headless CLI (`ribbon-cli`) & Automated Security Fault Matrix Implemented.**  
+The workspace includes the full `ribbon-cli` binary (`inspect`, `hide`, `extract`, `eval`) and cross-crate integration + negative security suites (`37` workspace tests passing, zero clippy warnings). Native Windows Slint GUI (`apps/ribbon-ui`) and Phase 5–6 extensions proceed next (see [`docs/plans/README.md`](./docs/plans/README.md)).
 
-## Building & Checking (Current Workspace)
+## Building, Checking & CLI Usage
 
 ```powershell
 cargo check --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+
+# Inspect cover capacity & stealth budget preview
+cargo run -p ribbon-cli -- inspect --cover samples\sample-1.png --payload samples\payload\艦上LOYALTY.txt
+
+# Hide & extract (prompts interactively without echo, or use --password-env / --password-file)
+cargo run -p ribbon-cli -- hide --cover cover.png --payload secret.txt --out stego.png
+cargo run -p ribbon-cli -- extract --stego stego.png --out-dir .\extracted
+
+# Quantitative round-trip evaluation (PSNR, SSIM, Chi-Square PoV, RS Steganalysis)
+cargo run -p ribbon-cli -- eval --cover samples\sample-1.png --payload samples\payload\艦上LOYALTY.txt --json
 ```
 
 **Supported Image Formats (v1.0 Scope):** 8-bit/channel non-interlaced RGB and RGBA PNGs (indexed, grayscale, 16-bit, interlaced, and APNG files are explicitly rejected; Baseline `SOF0` JPEG support is planned for Phase 5). See [`docs/limitations.md`](./docs/limitations.md) for the full variant matrix.

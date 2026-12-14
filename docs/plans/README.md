@@ -16,7 +16,7 @@ This directory contains modularized, per-phase execution plans. This initial cre
 | Phase 0 | [`phase-0-feasibility.md`](./phase-0-feasibility.md) | `v1.0 Core` | `Completed` | Rust `1.88+`, MSVC Build Tools | Cargo workspace skeleton, pinned `Cargo.toml`, `docs/{architecture,threat-model,limitations}.md` |
 | Phase 1 | [`phase-1-core-engine.md`](./phase-1-core-engine.md) | `v1.0 Core` | `Completed` | Phase 0 | `ribbon-core` (`crypto`, `codec`, `format`, `error.rs`, Windows filename sanitizer) |
 | Phase 2 | [`phase-2-png-v1-eval.md`](./phase-2-png-v1-eval.md) | `v1.0 Core` | `Completed` | Phase 1 | `carrier/png` (PNG v1 ±1 LSB + safe `oxipng`) + `ribbon-eval` (PSNR, SSIM, Chi-Square/RS) |
-| Phase 3 | [`phase-3-cli-fault-suite.md`](./phase-3-cli-fault-suite.md) | `v1.0 Core` | `Pending` | Phase 2 | `apps/ribbon-cli` (`hide`, `extract`, `eval`, `inspect`) + `tests/` negative fault matrix |
+| Phase 3 | [`phase-3-cli-fault-suite.md`](./phase-3-cli-fault-suite.md) | `v1.0 Core` | `Completed` | Phase 2 | `apps/ribbon-cli` (`hide`, `extract`, `eval`, `inspect`) + `tests/` negative fault matrix |
 | Phase 4 | [`phase-4-native-gui.md`](./phase-4-native-gui.md) | `v1.0 Core` | `Pending` | Phase 3 | `apps/ribbon-ui` in Slint `1.19` (5 views, Stealth Budget Meter, background threads) |
 | Phase 5 | [`phase-5-jpeg-adaptive-png.md`](./phase-5-jpeg-adaptive-png.md) | `v1.1 Carrier Expansion` | `Pending` | Phase 4 | Shared `carrier/stc.rs`, PNG v2 (HILL + Binary STC $h=7$), `carrier/jpeg` (Baseline DCT + UERD + Wet-Paper STC) |
 | Phase 6 | [`phase-6-experimental-backlog.md`](./phase-6-experimental-backlog.md) | `Experimental / Backlog` | `Pending` | Phase 5 | PNG v3 (STC $h=10$/ternary), `aegis` randomized cascade, quarantined `ascon`, OpenZL/Dual-Ribbon R&D |

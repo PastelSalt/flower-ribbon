@@ -122,3 +122,15 @@
   * `MODIFIED`: `Cargo.toml`, `Cargo.lock`, `crates/ribbon-core/src/lib.rs`, `crates/ribbon-eval/{Cargo.toml,src/lib.rs}`, `docs/plans/{README,phase-2-png-v1-eval}.md`, `CODEMAP.md`, `README.md` — Wired modules, cleaned `image` workspace dep, and updated Phase 2 status/docs.
 * **Validation:** `cargo clippy --workspace --all-targets -- -D warnings` (`0` warnings), `cargo test --workspace` (`29 passed; 0 failed`). Real-sample benchmarks (`艦上LOYALTY.txt`, `1,827` B): `sample-1.png` (`466×659`, `bpp=0.0326`, `mod=0.544%`, `PSNR=70.78 dB`, `SSIM=0.999975`, `RS_p=0.0042->0.0041`, `-33.34%` size via `oxipng`); `sample-2.png` (`736×736`, `bpp=0.0185`, `mod=0.303%`, `PSNR=73.32 dB`, `SSIM=0.999985`, `RS_p=0.0046->0.0043`, `-41.29%` size); `sample-3.png` (`736×736`, `bpp=0.0185`, `mod=0.302%`, `PSNR=73.34 dB`, `SSIM=0.999987`, `RS_p=0.1337->0.1316`, `-31.48%` size).
 * **Branch / Commit Ref:** `main` (`Phase 2 commit`)
+
+
+### `[2026-12-14 19:49 PHT]` — Phase 3: Headless CLI (`ribbon-cli`) & Automated Fault Suite
+* **Author / Contributor:** Antigravity
+* **Category:** `Feat`
+* **Summary:** Implemented the full `apps/ribbon-cli` binary (`inspect`, `hide`, `extract`, `eval` with JSON support and non-echo/env/file password acquisition) and the cross-crate integration & negative fault matrix (`tests/roundtrip_png.rs`, `tests/fault_matrix.rs`), plus added `[profile.dev.package.*]` optimization for fast Argon2id/crypto test runs.
+* **Files Changed:**
+  * `ADDED`: `apps/ribbon-cli/src/{commands,password}.rs`, `tests/{roundtrip_png,fault_matrix}.rs` — CLI subcommands, secure password prompts, end-to-end round-trips, and 6-category negative fault tests.
+  * `MODIFIED`: `Cargo.toml`, `Cargo.lock`, `apps/ribbon-cli/{Cargo.toml,src/main.rs}` — Added `clap 4.6`, `rpassword 7.5`, `serde`, `serde_json`, dev crypto `opt-level = 3`, and `[[test]]` mappings.
+  * `MODIFIED`: `docs/plans/{README,phase-3-cli-fault-suite}.md`, `CODEMAP.md`, `README.md` — Documented CLI usage, `tests/` suites, and Phase 3 completion.
+* **Validation:** `cargo clippy --workspace --all-targets -- -D warnings` (`0` warnings, `20.41s`), `cargo test --workspace` (`37 passed; 0 failed`: `1` `ribbon-cli`, `5` `fault_matrix`, `3` `roundtrip_png`, `20` `ribbon-core`, `7` `ribbon-eval`, `1` `ribbon-ui`), `cargo run -p ribbon-cli -- --help` (exit `0`).
+* **Branch / Commit Ref:** `main` (`Phase 3 commit`)

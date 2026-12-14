@@ -1,6 +1,6 @@
 # Codebase Map
 
-> Describes the **current** repository contents (Phase 0 workspace skeleton + documentation baseline). Core logic modules (`crypto`, `codec`, `format`, `carrier`) are scheduled for Phases 1–5.
+> Describes the **current** repository contents (Phase 3 complete: `ribbon-core`, `ribbon-eval`, `ribbon-cli`, `tests/`, and `ribbon-ui` Phase 0 stub).
 
 ## Repository Structure
 
@@ -17,10 +17,12 @@ flower-ribbon/
 ├── PROJECT-SPECS.md           # Technical specification and phased implementation roadmap
 ├── README.md                  # Project overview, workspace status, and build/test commands
 ├── apps/
-│   ├── ribbon-cli/            # Headless CLI binary crate (Phase 0 stub)
+│   ├── ribbon-cli/            # Headless CLI binary crate (`inspect`, `hide`, `extract`, `eval`)
 │   │   ├── Cargo.toml
 │   │   └── src/
-│   │       └── main.rs
+│   │       ├── commands.rs    # Subcommands, JSON/text reporting, stealth budget warnings
+│   │       ├── main.rs        # CLI entrypoint (`clap` Parser)
+│   │       └── password.rs    # Non-echo TTY prompt, `--password-env`, `--password-file`
 │   └── ribbon-ui/             # Native Windows Slint 1.19 GUI app (Phase 0 stub)
 │       ├── Cargo.toml
 │       ├── build.rs
@@ -76,6 +78,9 @@ flower-ribbon/
     ├── sample-{1..3}.png
     └── payload/
         └── 艦上LOYALTY.txt
+└── tests/                     # Cross-crate integration & security fault matrix
+    ├── fault_matrix.rs        # Wrong password, 3-region bit flips, traversal, bombs, bad PNGs
+    └── roundtrip_png.rs       # End-to-end CLI round-trips, JSON eval, real-sample checks
 ```
 
 ## Module & File Responsibilities
@@ -86,7 +91,8 @@ flower-ribbon/
 | `.cargo/config.toml` | Strips local workspace path prefixes during Windows `x86_64` MSVC builds. |
 | `crates/ribbon-core/` | Core library implementing `error.rs`, `crypto/` (Argon2id, BLAKE3 key tree, `ChaCha20` scattering, XChaCha20-Poly1305 AEAD, `VirtualLock` + `zeroize`), `codec/` (adaptive Zstd + bomb caps), `format/` (40B bootstrap, 256B LE manifest, AAD builders, Windows filename sanitizer), `carrier/png.rs` (PNG v1 ±1 LSB + safe `oxipng`), and `pipeline.rs` (atomic hide/extract) with zero UI dependencies. |
 | `crates/ribbon-eval/` | Quantitative evaluation library implementing RGB PSNR, 11×11 Gaussian SSIM, Chi-Square PoV, RS Steganalysis, peak RSS tracking, file-size deltas, and BLAKE3 round-trip reporting. |
-| `apps/ribbon-cli/` | CLI application stub linking `ribbon-core` and `ribbon-eval`. |
+| `apps/ribbon-cli/` | Headless CLI (`inspect`, `hide`, `extract`, `eval`) with secure password acquisition and JSON reporting. |
+| `tests/` | Cross-crate CLI integration tests (`roundtrip_png.rs`) and 6-category security/robustness fault matrix (`fault_matrix.rs`). |
 | `apps/ribbon-ui/` | Native Slint `1.19` (`renderer-femtovg`) Windows GUI stub with `backdrop-blur` window smoke test. |
 | `docs/architecture.md` | Crate dependency boundaries, 6-stage pipeline diagram, and 3-region bitstream contract. |
 | `docs/threat-model.md` | Protected assets, adversary mitigations, and non-goals. |
