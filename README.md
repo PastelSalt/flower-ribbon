@@ -4,15 +4,21 @@ Flower Ribbon is a native Windows (`x86_64`) steganography utility and empirical
 
 ## Current Status
 
-**Phase 3 Complete — Headless CLI (`ribbon-cli`) & Automated Security Fault Matrix Implemented.**  
-The workspace includes the full `ribbon-cli` binary (`inspect`, `hide`, `extract`, `eval`) and cross-crate integration + negative security suites (`37` workspace tests passing, zero clippy warnings). Native Windows Slint GUI (`apps/ribbon-ui`) and Phase 5–6 extensions proceed next (see [`docs/plans/README.md`](./docs/plans/README.md)).
+**v1.0 Core Milestone Complete (Phases 0–4) — Engine, Evaluation, CLI, Fault Suite & Native Windows GUI Ready.**  
+Flower Ribbon builds a standalone native Windows `x86_64` desktop executable (`ribbon-ui.exe`, Slint `1.19` `renderer-femtovg` with `AboutSlint` attribution under the Slint Royalty-Free Desktop License) alongside the headless `ribbon-cli` binary (`39` workspace tests passing, zero clippy warnings). Phase 5 (shared STC, PNG v2 HILL, Baseline JPEG) and Phase 6 (experimental backlog) proceed next (see [`docs/plans/README.md`](./docs/plans/README.md)).
 
-## Building, Checking & CLI Usage
+## Building, Running & Checking
 
 ```powershell
 cargo check --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+
+# Launch the native Windows GUI
+cargo run -p ribbon-ui
+
+# Build hardened standalone release binary (strip + fat LTO + panic=abort)
+cargo build -p ribbon-ui --release
 
 # Inspect cover capacity & stealth budget preview
 cargo run -p ribbon-cli -- inspect --cover samples\sample-1.png --payload samples\payload\艦上LOYALTY.txt

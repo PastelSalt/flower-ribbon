@@ -1,0 +1,80 @@
+import { AboutSlint, ScrollView } from "std-widgets.slint";
+import { RibbonTheme } from "../theme.slint";
+import { FlowerMark } from "../components/flower_mark.slint";
+import { RibbonCard } from "../components/widgets.slint";
+
+export component AboutView inherits ScrollView {
+    in property <string> version-text: "Flower Ribbon v0.1.0 (Binary Format v1)";
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+
+        Text {
+            text: "About Flower Ribbon";
+            font-size: 22px;
+            font-weight: 700;
+            color: RibbonTheme.text-primary;
+        }
+
+        RibbonCard {
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    FlowerMark { size: 42px; }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: root.version-text;
+                            font-size: 15px;
+                            font-weight: 700;
+                            color: RibbonTheme.text-primary;
+                        }
+                        Text {
+                            text: "Argon2id (128 MiB) • BLAKE3 • XChaCha20-Poly1305 • Zstd • PNG ±1 LSB • oxipng";
+                            font-size: 12px;
+                            color: RibbonTheme.text-secondary;
+                        }
+                    }
+                }
+                Text {
+                    text: "A native Windows x86_64 steganography utility and empirical evaluation workbench written in Rust (Edition 2024). Licensed under MIT OR Apache-2.0.";
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    color: RibbonTheme.text-primary;
+                }
+            }
+        }
+
+        RibbonCard {
+            VerticalLayout {
+                padding: 18px;
+                spacing: 8px;
+                Text {
+                    text: "Honest Security Scope & Limitations";
+                    font-size: 14px;
+                    font-weight: 700;
+                    color: RibbonTheme.text-primary;
+                }
+                Text {
+                    text: "• Lossy platform re-encoding (WhatsApp, Messenger, Discord, X/Instagram) destroys embedded payloads. Always transfer stego images as unmodified files/documents.\n• Known-original diffing reveals every modified pixel immediately—never reuse public cover images.\n• Passing Chi-Square/RS or metadata checks proves resistance to classical/shallow inspection, not mathematical undetectability against modern ML steganalysis.\n• zeroize + best-effort Win32 VirtualLock reduce application RAM residue, not OS crash dumps, hibernation, or UI text buffers.";
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    color: RibbonTheme.text-secondary;
+                }
+            }
+        }
+
+        RibbonCard {
+            VerticalLayout {
+                padding: 12px;
+                AboutSlint {
+                    preferred-height: 92px;
+                }
+            }
+        }
+    }
+}

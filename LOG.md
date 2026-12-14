@@ -134,3 +134,15 @@
   * `MODIFIED`: `docs/plans/{README,phase-3-cli-fault-suite}.md`, `CODEMAP.md`, `README.md` — Documented CLI usage, `tests/` suites, and Phase 3 completion.
 * **Validation:** `cargo clippy --workspace --all-targets -- -D warnings` (`0` warnings, `20.41s`), `cargo test --workspace` (`37 passed; 0 failed`: `1` `ribbon-cli`, `5` `fault_matrix`, `3` `roundtrip_png`, `20` `ribbon-core`, `7` `ribbon-eval`, `1` `ribbon-ui`), `cargo run -p ribbon-cli -- --help` (exit `0`).
 * **Branch / Commit Ref:** `main` (`Phase 3 commit`)
+
+
+### `[2026-12-14 20:11 PHT]` — Phase 4: Native Windows GUI (`ribbon-ui`, v1.0 Core Milestone)
+* **Author / Contributor:** Antigravity
+* **Category:** `Feat`
+* **Summary:** Built the native Windows `x86_64` desktop application in `apps/ribbon-ui` using Slint `1.19` (`renderer-femtovg` + `backdrop-blur`) and `rfd` `0.17.2`, featuring 5 modular views (`Hide`, `Extract`, `Analyze`, `Settings`, `About` with `AboutSlint`), live Stealth Budget Meter, password strength indicator, and non-blocking background worker threads; verified full release build (`13,025,280` bytes) and `39` passing workspace tests.
+* **Files Changed:**
+  * `ADDED`: `apps/ribbon-ui/src/{state,worker}.rs`, `apps/ribbon-ui/ui/{theme.slint,components/{flower_mark,widgets}.slint,views/{hide,extract,analyze,settings,about}.slint}` — UI theme, components, 5 views, live budget/preview state, and background workers.
+  * `MODIFIED`: `Cargo.toml`, `Cargo.lock`, `apps/ribbon-ui/{Cargo.toml,src/main.rs,ui/app.slint}` — Added `rfd 0.17.2`, wired Slint callbacks, file dialogs, and zeroizing password handling.
+  * `MODIFIED`: `docs/plans/{README,phase-4-native-gui}.md`, `CODEMAP.md`, `README.md` — Marked v1.0 Core Milestone (Phases 0–4) complete and updated codebase index/README.
+* **Validation:** `cargo clippy --workspace --all-targets -- -D warnings` (`0` warnings, `16.87s`), `cargo test --workspace` (`39 passed; 0 failed`: `1` `ribbon-cli`, `5` `fault_matrix`, `3` `roundtrip_png`, `20` `ribbon-core`, `7` `ribbon-eval`, `3` `ribbon-ui`), `cargo build -p ribbon-ui --release` (exit `0`, `target\release\ribbon-ui.exe` = `13,025,280` bytes).
+* **Branch / Commit Ref:** `main` (`Phase 4 commit`)

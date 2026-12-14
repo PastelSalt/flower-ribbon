@@ -1,6 +1,6 @@
 # Codebase Map
 
-> Describes the **current** repository contents (Phase 3 complete: `ribbon-core`, `ribbon-eval`, `ribbon-cli`, `tests/`, and `ribbon-ui` Phase 0 stub).
+> Describes the **current** repository contents (v1.0 Core Milestone complete: `ribbon-core`, `ribbon-eval`, `ribbon-cli`, `ribbon-ui`, and `tests/`).
 
 ## Repository Structure
 
@@ -23,13 +23,25 @@ flower-ribbon/
 │   │       ├── commands.rs    # Subcommands, JSON/text reporting, stealth budget warnings
 │   │       ├── main.rs        # CLI entrypoint (`clap` Parser)
 │   │       └── password.rs    # Non-echo TTY prompt, `--password-env`, `--password-file`
-│   └── ribbon-ui/             # Native Windows Slint 1.19 GUI app (Phase 0 stub)
+│   └── ribbon-ui/             # Native Windows Slint 1.19 GUI application
 │       ├── Cargo.toml
 │       ├── build.rs
 │       ├── src/
-│       │   └── main.rs
+│       │   ├── main.rs        # Win32 GUI entrypoint, file pickers (`rfd`), callback wiring
+│       │   ├── state.rs       # Password strength meter, live Stealth Budget, PNG previews
+│       │   └── worker.rs      # Non-blocking background threads + `invoke_from_event_loop`
 │       └── ui/
-│           └── app.slint
+│           ├── app.slint      # Root `AppWindow` shell & sidebar navigation
+│           ├── theme.slint    # Pastel-pink/cream tokens & Stealth Budget colors
+│           ├── components/
+│           │   ├── flower_mark.slint # Vector 4-petal flower emblem
+│           │   └── widgets.slint     # `RibbonCard` (`backdrop-blur`), `StealthBudgetMeter`, buttons
+│           └── views/
+│               ├── about.slint       # Overview, honest limitations & `AboutSlint`
+│               ├── analyze.slint     # Side-by-side previews + `ribbon-eval` report grid
+│               ├── extract.slint     # Stego picker, sanitized preview & extraction
+│               ├── hide.slint        # Cover/payload pickers, strength bar & budget meter
+│               └── settings.slint    # Zstd level, bomb cap, `oxipng` preset & Phase 6 toggle
 ├── crates/
 │   ├── ribbon-core/           # Core engine crate (zero UI dependencies)
 │   │   ├── Cargo.toml
@@ -93,7 +105,7 @@ flower-ribbon/
 | `crates/ribbon-eval/` | Quantitative evaluation library implementing RGB PSNR, 11×11 Gaussian SSIM, Chi-Square PoV, RS Steganalysis, peak RSS tracking, file-size deltas, and BLAKE3 round-trip reporting. |
 | `apps/ribbon-cli/` | Headless CLI (`inspect`, `hide`, `extract`, `eval`) with secure password acquisition and JSON reporting. |
 | `tests/` | Cross-crate CLI integration tests (`roundtrip_png.rs`) and 6-category security/robustness fault matrix (`fault_matrix.rs`). |
-| `apps/ribbon-ui/` | Native Slint `1.19` (`renderer-femtovg`) Windows GUI stub with `backdrop-blur` window smoke test. |
+| `apps/ribbon-ui/` | Native Windows `x86_64` Slint `1.19` (`renderer-femtovg`) desktop app with 5 views, live Stealth Budget Meter, and background worker threads. |
 | `docs/architecture.md` | Crate dependency boundaries, 6-stage pipeline diagram, and 3-region bitstream contract. |
 | `docs/threat-model.md` | Protected assets, adversary mitigations, and non-goals. |
 | `docs/limitations.md` | Supported/rejected PNG and JPEG variants plus operational caveats. |

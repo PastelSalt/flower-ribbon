@@ -1,0 +1,177 @@
+import { RibbonTheme } from "../theme.slint";
+
+export component RibbonCard inherits Rectangle {
+    border-radius: RibbonTheme.radius-card;
+    background: RibbonTheme.bg-card;
+    backdrop-blur: 12px;
+    border-width: 1px;
+    border-color: RibbonTheme.border-soft;
+}
+
+export component RibbonButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: true;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 36px;
+    min-width: 112px;
+    border-radius: RibbonTheme.radius-control;
+    background: !root.enabled ? RibbonTheme.meter-track
+        : root.primary ? (touch.has-hover ? RibbonTheme.accent-pink-hover : RibbonTheme.accent-pink)
+        : (touch.has-hover ? RibbonTheme.accent-pink-soft : RibbonTheme.bg-input);
+    border-width: root.primary ? 0px : 1px;
+    border-color: RibbonTheme.border-soft;
+    animate background { duration: 140ms; }
+
+    Text {
+        text: root.label;
+        font-size: 13px;
+        font-weight: 600;
+        color: !root.enabled ? RibbonTheme.text-secondary
+            : root.primary ? RibbonTheme.text-on-accent : RibbonTheme.text-primary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component NavButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 40px;
+    border-radius: RibbonTheme.radius-control;
+    background: root.active ? RibbonTheme.accent-pink-soft
+        : (touch.has-hover ? #ffffff88 : transparent);
+    border-width: root.active ? 1px : 0px;
+    border-color: RibbonTheme.border-soft;
+    animate background { duration: 120ms; }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: start;
+
+        Text {
+            text: root.label;
+            font-size: 14px;
+            font-weight: root.active ? 700 : 500;
+            color: root.active ? RibbonTheme.text-primary : RibbonTheme.text-secondary;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component StealthBudgetMeter inherits RibbonCard {
+    // tier: 0 = Idle, 1 = Green, 2 = Yellow, 3 = Red, 4 = OverCapacity
+    in property <int> tier: 0;
+    in property <float> fill-ratio: 0.0;
+    in property <string> bpp-text: "--";
+    in property <string> tier-label: "Select cover & payload";
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            alignment: space-between;
+            Text {
+                text: "Stealth Budget Meter";
+                font-size: 13px;
+                font-weight: 700;
+                color: RibbonTheme.text-primary;
+            }
+            Rectangle {
+                border-radius: RibbonTheme.radius-pill;
+                height: 22px;
+                background: root.tier == 1 ? RibbonTheme.status-green-bg
+                    : root.tier == 2 ? RibbonTheme.status-yellow-bg
+                    : (root.tier == 3 || root.tier == 4) ? RibbonTheme.status-red-bg
+                    : RibbonTheme.meter-track;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text {
+                        text: root.tier-label;
+                        font-size: 11px;
+                        font-weight: 700;
+                        color: root.tier == 1 ? RibbonTheme.status-green
+                            : root.tier == 2 ? RibbonTheme.status-yellow
+                            : (root.tier == 3 || root.tier == 4) ? RibbonTheme.status-red
+                            : RibbonTheme.text-secondary;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 10px;
+            border-radius: 5px;
+            background: RibbonTheme.meter-track;
+            clip: true;
+
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                height: 10px;
+                width: parent.width * Math.clamp(root.fill-ratio, 0.0, 1.0);
+                border-radius: 5px;
+                background: root.tier == 1 ? RibbonTheme.status-green
+                    : root.tier == 2 ? RibbonTheme.status-yellow
+                    : (root.tier == 3 || root.tier == 4) ? RibbonTheme.status-red
+                    : RibbonTheme.border-soft;
+                animate width { duration: 160ms; }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: space-between;
+            Text {
+                text: "Density: " + root.bpp-text;
+                font-size: 12px;
+                color: RibbonTheme.text-secondary;
+            }
+            Text {
+                text: "PNG targets: < 0.10 Green | 0.10–0.25 Yellow | > 0.25 Red";
+                font-size: 11px;
+                color: RibbonTheme.text-secondary;
+            }
+        }
+    }
+}
+
+export component StatusBanner inherits Rectangle {
+    // kind: 0 = hidden, 1 = info/success, 2 = error
+    in property <int> kind: 0;
+    in property <string> message;
+
+    visible: root.kind != 0 && root.message != "";
+    height: root.visible ? self.preferred-height : 0px;
+    border-radius: RibbonTheme.radius-control;
+    background: root.kind == 2 ? RibbonTheme.status-red-bg : RibbonTheme.status-green-bg;
+    border-width: 1px;
+    border-color: root.kind == 2 ? RibbonTheme.status-red : RibbonTheme.status-green;
+
+    HorizontalLayout {
+        padding: 12px;
+        Text {
+            text: root.message;
+            font-size: 12px;
+            wrap: word-wrap;
+            color: root.kind == 2 ? RibbonTheme.status-red : RibbonTheme.status-green;
+        }
+    }
+}

@@ -1,0 +1,226 @@
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { RibbonTheme } from "../theme.slint";
+import { RibbonButton, RibbonCard, StatusBanner, StealthBudgetMeter } from "../components/widgets.slint";
+
+export component HideView inherits ScrollView {
+    in property <bool> busy: false;
+    in property <string> cover-path;
+    in property <string> cover-info: "8-bit non-interlaced RGB/RGBA PNG";
+    in property <image> cover-preview;
+    in property <bool> has-cover-preview: false;
+    in property <string> payload-path;
+    in property <string> payload-info: "Any binary or text file";
+    in property <string> output-path;
+    in-out property <string> password;
+    in property <int> password-strength: 0; // 0..=4
+    in property <string> password-label: "Enter passphrase";
+
+    in property <int> budget-tier: 0;
+    in property <float> budget-ratio: 0.0;
+    in property <string> budget-bpp: "--";
+    in property <string> budget-label: "Select cover & payload";
+
+    in property <int> status-kind: 0;
+    in property <string> status-message;
+
+    callback pick-cover();
+    callback pick-payload();
+    callback pick-output();
+    callback password-edited(string);
+    callback run-hide();
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+
+        Text {
+            text: "Hide Payload";
+            font-size: 22px;
+            font-weight: 700;
+            color: RibbonTheme.text-primary;
+        }
+
+        // Cover + Payload Cards
+        HorizontalLayout {
+            spacing: 14px;
+
+            RibbonCard {
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    Text {
+                        text: "1. Cover Image (PNG)";
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: RibbonTheme.text-primary;
+                    }
+                    Rectangle {
+                        height: 112px;
+                        border-radius: RibbonTheme.radius-control;
+                        background: RibbonTheme.bg-card-soft;
+                        border-width: 1px;
+                        border-color: RibbonTheme.border-soft;
+                        if root.has-cover-preview : Image {
+                            source: root.cover-preview;
+                            image-fit: contain;
+                            width: parent.width - 12px;
+                            height: parent.height - 12px;
+                            x: 6px;
+                            y: 6px;
+                        }
+                        if !root.has-cover-preview : Text {
+                            text: "No cover PNG selected";
+                            font-size: 12px;
+                            color: RibbonTheme.text-secondary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        text: root.cover-path == "" ? "No file selected" : root.cover-path;
+                        font-size: 11px;
+                        color: RibbonTheme.text-secondary;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: root.cover-info;
+                        font-size: 11px;
+                        color: RibbonTheme.text-primary;
+                    }
+                    RibbonButton {
+                        label: "Browse Cover PNG";
+                        primary: false;
+                        enabled: !root.busy;
+                        clicked => { root.pick-cover(); }
+                    }
+                }
+            }
+
+            RibbonCard {
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    Text {
+                        text: "2. Secret Payload & Destination";
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: RibbonTheme.text-primary;
+                    }
+                    Text {
+                        text: root.payload-path == "" ? "No payload selected" : root.payload-path;
+                        font-size: 11px;
+                        color: RibbonTheme.text-secondary;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: root.payload-info;
+                        font-size: 11px;
+                        color: RibbonTheme.text-primary;
+                    }
+                    RibbonButton {
+                        label: "Browse Payload File";
+                        primary: false;
+                        enabled: !root.busy;
+                        clicked => { root.pick-payload(); }
+                    }
+                    Rectangle { height: 4px; background: transparent; }
+                    Text {
+                        text: "Output Stego PNG:";
+                        font-size: 12px;
+                        font-weight: 600;
+                        color: RibbonTheme.text-primary;
+                    }
+                    Text {
+                        text: root.output-path == "" ? "Choose output PNG path" : root.output-path;
+                        font-size: 11px;
+                        color: RibbonTheme.text-secondary;
+                        overflow: elide;
+                    }
+                    RibbonButton {
+                        label: "Choose Output PNG";
+                        primary: false;
+                        enabled: !root.busy;
+                        clicked => { root.pick-output(); }
+                    }
+                }
+            }
+        }
+
+        // Passphrase Card
+        RibbonCard {
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "3. Encryption Passphrase";
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: RibbonTheme.text-primary;
+                    }
+                    Text {
+                        text: root.password-label;
+                        font-size: 12px;
+                        font-weight: 600;
+                        color: root.password-strength >= 3 ? RibbonTheme.status-green
+                            : root.password-strength == 2 ? RibbonTheme.status-yellow
+                            : RibbonTheme.text-secondary;
+                    }
+                }
+                LineEdit {
+                    placeholder-text: "Enter strong passphrase (Argon2id 128 MiB + XChaCha20-Poly1305)";
+                    input-type: InputType.password;
+                    enabled: !root.busy;
+                    text <=> root.password;
+                    edited(val) => { root.password-edited(val); }
+                }
+                Rectangle {
+                    height: 6px;
+                    border-radius: 3px;
+                    background: RibbonTheme.meter-track;
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        height: 6px;
+                        width: parent.width * (root.password-strength / 4.0);
+                        border-radius: 3px;
+                        background: root.password-strength >= 3 ? RibbonTheme.status-green
+                            : root.password-strength == 2 ? RibbonTheme.status-yellow
+                            : RibbonTheme.status-red;
+                        animate width { duration: 140ms; }
+                    }
+                }
+            }
+        }
+
+        StealthBudgetMeter {
+            tier: root.budget-tier;
+            fill-ratio: root.budget-ratio;
+            bpp-text: root.budget-bpp;
+            tier-label: root.budget-label;
+        }
+
+        HorizontalLayout {
+            alignment: end;
+            RibbonButton {
+                label: root.busy ? "Embedding..." : "Hide Payload";
+                primary: true;
+                enabled: !root.busy
+                    && root.cover-path != ""
+                    && root.payload-path != ""
+                    && root.output-path != ""
+                    && root.password != ""
+                    && root.budget-tier != 4;
+                clicked => { root.run-hide(); }
+            }
+        }
+
+        StatusBanner {
+            kind: root.status-kind;
+            message: root.status-message;
+        }
+    }
+}

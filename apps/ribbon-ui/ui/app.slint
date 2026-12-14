@@ -1,38 +1,231 @@
+import { ProgressIndicator } from "std-widgets.slint";
+import { RibbonTheme } from "theme.slint";
+import { FlowerMark } from "components/flower_mark.slint";
+import { NavButton } from "components/widgets.slint";
+import { HideView } from "views/hide.slint";
+import { ExtractView } from "views/extract.slint";
+import { AnalyzeView } from "views/analyze.slint";
+import { SettingsView } from "views/settings.slint";
+import { AboutView } from "views/about.slint";
+
 export component AppWindow inherits Window {
     title: "Flower Ribbon";
-    preferred-width: 720px;
-    preferred-height: 460px;
-    background: #fff7f9;
+    preferred-width: 980px;
+    preferred-height: 680px;
+    min-width: 820px;
+    min-height: 580px;
+    background: RibbonTheme.bg-canvas;
 
-    in property <string> status-text: "Phase 0 Skeleton — Native Slint 1.19 Ready";
+    in-out property <int> active-tab: 0; // 0=Hide, 1=Extract, 2=Analyze, 3=Settings, 4=About
+    in-out property <bool> busy: false;
 
-    Rectangle {
-        width: 520px;
-        height: 220px;
-        border-radius: 18px;
-        background: #ffffffcc;
-        backdrop-blur: 12px;
-        border-width: 1px;
-        border-color: #f3c6d3;
+    // Hide properties
+    in-out property <string> hide-cover-path;
+    in-out property <string> hide-cover-info: "8-bit non-interlaced RGB/RGBA PNG";
+    in-out property <image> hide-cover-preview;
+    in-out property <bool> hide-has-cover-preview: false;
+    in-out property <string> hide-payload-path;
+    in-out property <string> hide-payload-info: "Any binary or text file";
+    in-out property <string> hide-output-path;
+    in-out property <string> hide-password;
+    in-out property <int> hide-password-strength: 0;
+    in-out property <string> hide-password-label: "Enter passphrase";
+    in-out property <int> hide-budget-tier: 0;
+    in-out property <float> hide-budget-ratio: 0.0;
+    in-out property <string> hide-budget-bpp: "--";
+    in-out property <string> hide-budget-label: "Select cover & payload";
+    in-out property <int> hide-status-kind: 0;
+    in-out property <string> hide-status-message;
 
-        VerticalLayout {
-            padding: 24px;
-            spacing: 12px;
-            alignment: center;
+    // Extract properties
+    in-out property <string> extract-stego-path;
+    in-out property <image> extract-stego-preview;
+    in-out property <bool> extract-has-stego-preview: false;
+    in-out property <string> extract-out-dir;
+    in-out property <string> extract-password;
+    in-out property <string> extract-sanitized-preview: "Authenticated filename appears after verification";
+    in-out property <int> extract-status-kind: 0;
+    in-out property <string> extract-status-message;
 
-            Text {
-                text: "Flower Ribbon";
-                font-size: 26px;
-                font-weight: 700;
-                color: #4a2c38;
-                horizontal-alignment: center;
+    // Analyze properties
+    in-out property <string> analyze-cover-path;
+    in-out property <string> analyze-payload-path;
+    in-out property <string> analyze-password;
+    in-out property <image> analyze-cover-preview;
+    in-out property <bool> analyze-has-cover-preview: false;
+    in-out property <image> analyze-stego-preview;
+    in-out property <bool> analyze-has-stego-preview: false;
+    in-out property <string> analyze-psnr: "--";
+    in-out property <string> analyze-ssim: "--";
+    in-out property <string> analyze-size-delta: "--";
+    in-out property <string> analyze-bpp: "--";
+    in-out property <string> analyze-mod-rate: "--";
+    in-out property <string> analyze-steganalysis: "--";
+    in-out property <string> analyze-timing: "--";
+    in-out property <string> analyze-integrity: "--";
+    in-out property <int> analyze-status-kind: 0;
+    in-out property <string> analyze-status-message;
+
+    // Settings & About
+    in-out property <int> compression-level: 9;
+    in-out property <int> max-decompressed-mb: 256;
+    in-out property <int> oxipng-preset: 2;
+    in-out property <bool> experimental-cascade: false;
+    in-out property <string> app-version-text: "Flower Ribbon v0.1.0 (Binary Format v1)";
+
+    // Callbacks
+    callback pick-hide-cover();
+    callback pick-hide-payload();
+    callback pick-hide-output();
+    callback hide-password-edited(string);
+    callback run-hide();
+
+    callback pick-extract-stego();
+    callback pick-extract-out-dir();
+    callback run-extract();
+
+    callback pick-analyze-cover();
+    callback pick-analyze-payload();
+    callback run-analyze();
+
+    callback refresh-hide-budget();
+
+    HorizontalLayout {
+        // Sidebar Navigation
+        Rectangle {
+            width: 210px;
+            background: RibbonTheme.bg-sidebar;
+            border-width: 1px;
+            border-color: RibbonTheme.border-soft;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    padding-bottom: 12px;
+                    FlowerMark { size: 36px; }
+                    VerticalLayout {
+                        alignment: center;
+                        Text {
+                            text: "Flower Ribbon";
+                            font-size: 15px;
+                            font-weight: 700;
+                            color: RibbonTheme.text-primary;
+                        }
+                        Text {
+                            text: "v1.0 • PNG Stego";
+                            font-size: 11px;
+                            color: RibbonTheme.text-secondary;
+                        }
+                    }
+                }
+
+                NavButton { label: "Hide"; active: root.active-tab == 0; clicked => { root.active-tab = 0; } }
+                NavButton { label: "Extract"; active: root.active-tab == 1; clicked => { root.active-tab = 1; } }
+                NavButton { label: "Analyze"; active: root.active-tab == 2; clicked => { root.active-tab = 2; } }
+                NavButton { label: "Settings"; active: root.active-tab == 3; clicked => { root.active-tab = 3; } }
+                NavButton { label: "About"; active: root.active-tab == 4; clicked => { root.active-tab = 4; } }
+
+                Rectangle { vertical-stretch: 1; background: transparent; }
+
+                if root.busy : VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "Processing (Argon2id / PNG)...";
+                        font-size: 11px;
+                        color: RibbonTheme.text-secondary;
+                    }
+                    ProgressIndicator {
+                        indeterminate: true;
+                    }
+                }
+            }
+        }
+
+        // Main Content Pane
+        Rectangle {
+            horizontal-stretch: 1;
+            background: RibbonTheme.bg-canvas;
+
+            if root.active-tab == 0 : HideView {
+                busy: root.busy;
+                cover-path: root.hide-cover-path;
+                cover-info: root.hide-cover-info;
+                cover-preview: root.hide-cover-preview;
+                has-cover-preview: root.hide-has-cover-preview;
+                payload-path: root.hide-payload-path;
+                payload-info: root.hide-payload-info;
+                output-path: root.hide-output-path;
+                password <=> root.hide-password;
+                password-strength: root.hide-password-strength;
+                password-label: root.hide-password-label;
+                budget-tier: root.hide-budget-tier;
+                budget-ratio: root.hide-budget-ratio;
+                budget-bpp: root.hide-budget-bpp;
+                budget-label: root.hide-budget-label;
+                status-kind: root.hide-status-kind;
+                status-message: root.hide-status-message;
+
+                pick-cover => { root.pick-hide-cover(); }
+                pick-payload => { root.pick-hide-payload(); }
+                pick-output => { root.pick-hide-output(); }
+                password-edited(val) => { root.hide-password-edited(val); }
+                run-hide => { root.run-hide(); }
             }
 
-            Text {
-                text: root.status-text;
-                font-size: 14px;
-                color: #7c5866;
-                horizontal-alignment: center;
+            if root.active-tab == 1 : ExtractView {
+                busy: root.busy;
+                stego-path: root.extract-stego-path;
+                stego-preview: root.extract-stego-preview;
+                has-stego-preview: root.extract-has-stego-preview;
+                out-dir: root.extract-out-dir;
+                password <=> root.extract-password;
+                sanitized-preview: root.extract-sanitized-preview;
+                status-kind: root.extract-status-kind;
+                status-message: root.extract-status-message;
+
+                pick-stego => { root.pick-extract-stego(); }
+                pick-out-dir => { root.pick-extract-out-dir(); }
+                run-extract => { root.run-extract(); }
+            }
+
+            if root.active-tab == 2 : AnalyzeView {
+                busy: root.busy;
+                cover-path: root.analyze-cover-path;
+                payload-path: root.analyze-payload-path;
+                password <=> root.analyze-password;
+                cover-preview: root.analyze-cover-preview;
+                has-cover-preview: root.analyze-has-cover-preview;
+                stego-preview: root.analyze-stego-preview;
+                has-stego-preview: root.analyze-has-stego-preview;
+                metric-psnr: root.analyze-psnr;
+                metric-ssim: root.analyze-ssim;
+                metric-size-delta: root.analyze-size-delta;
+                metric-bpp: root.analyze-bpp;
+                metric-mod-rate: root.analyze-mod-rate;
+                metric-steganalysis: root.analyze-steganalysis;
+                metric-timing: root.analyze-timing;
+                metric-integrity: root.analyze-integrity;
+                status-kind: root.analyze-status-kind;
+                status-message: root.analyze-status-message;
+
+                pick-cover => { root.pick-analyze-cover(); }
+                pick-payload => { root.pick-analyze-payload(); }
+                run-analyze => { root.run-analyze(); }
+            }
+
+            if root.active-tab == 3 : SettingsView {
+                compression-level <=> root.compression-level;
+                max-decompressed-mb <=> root.max-decompressed-mb;
+                oxipng-preset <=> root.oxipng-preset;
+                experimental-cascade <=> root.experimental-cascade;
+                settings-changed => { root.refresh-hide-budget(); }
+            }
+
+            if root.active-tab == 4 : AboutView {
+                version-text: root.app-version-text;
             }
         }
     }

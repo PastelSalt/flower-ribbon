@@ -1,0 +1,221 @@
+import { LineEdit, ScrollView } from "std-widgets.slint";
+import { RibbonTheme } from "../theme.slint";
+import { RibbonButton, RibbonCard, StatusBanner } from "../components/widgets.slint";
+
+component MetricBox inherits Rectangle {
+    in property <string> label;
+    in property <string> value: "--";
+
+    border-radius: RibbonTheme.radius-control;
+    background: RibbonTheme.bg-card-soft;
+    border-width: 1px;
+    border-color: RibbonTheme.border-soft;
+    min-height: 58px;
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 4px;
+        Text {
+            text: root.label;
+            font-size: 11px;
+            color: RibbonTheme.text-secondary;
+        }
+        Text {
+            text: root.value;
+            font-size: 13px;
+            font-weight: 700;
+            color: RibbonTheme.text-primary;
+            overflow: elide;
+        }
+    }
+}
+
+export component AnalyzeView inherits ScrollView {
+    in property <bool> busy: false;
+    in property <string> cover-path;
+    in property <string> payload-path;
+    in-out property <string> password;
+
+    in property <image> cover-preview;
+    in property <bool> has-cover-preview: false;
+    in property <image> stego-preview;
+    in property <bool> has-stego-preview: false;
+
+    in property <string> metric-psnr: "--";
+    in property <string> metric-ssim: "--";
+    in property <string> metric-size-delta: "--";
+    in property <string> metric-bpp: "--";
+    in property <string> metric-mod-rate: "--";
+    in property <string> metric-steganalysis: "--";
+    in property <string> metric-timing: "--";
+    in property <string> metric-integrity: "--";
+
+    in property <int> status-kind: 0;
+    in property <string> status-message;
+
+    callback pick-cover();
+    callback pick-payload();
+    callback run-analyze();
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+
+        Text {
+            text: "Analyze Distortion & Stealth";
+            font-size: 22px;
+            font-weight: 700;
+            color: RibbonTheme.text-primary;
+        }
+
+        RibbonCard {
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    RibbonButton {
+                        label: "Select Cover PNG";
+                        primary: false;
+                        enabled: !root.busy;
+                        clicked => { root.pick-cover(); }
+                    }
+                    RibbonButton {
+                        label: "Select Payload";
+                        primary: false;
+                        enabled: !root.busy;
+                        clicked => { root.pick-payload(); }
+                    }
+                    RibbonButton {
+                        label: root.busy ? "Evaluating..." : "Run Evaluation";
+                        primary: true;
+                        enabled: !root.busy && root.cover-path != "" && root.payload-path != "" && root.password != "";
+                        clicked => { root.run-analyze(); }
+                    }
+                }
+                Text {
+                    text: "Cover: " + (root.cover-path == "" ? "(none)" : root.cover-path);
+                    font-size: 11px;
+                    color: RibbonTheme.text-secondary;
+                    overflow: elide;
+                }
+                Text {
+                    text: "Payload: " + (root.payload-path == "" ? "(none)" : root.payload-path);
+                    font-size: 11px;
+                    color: RibbonTheme.text-secondary;
+                    overflow: elide;
+                }
+                LineEdit {
+                    placeholder-text: "Temporary evaluation passphrase";
+                    input-type: InputType.password;
+                    enabled: !root.busy;
+                    text <=> root.password;
+                }
+            }
+        }
+
+        // Side-by-side cover vs stego preview
+        HorizontalLayout {
+            spacing: 14px;
+            RibbonCard {
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+                    Text {
+                        text: "Original Cover";
+                        font-size: 12px;
+                        font-weight: 700;
+                        color: RibbonTheme.text-primary;
+                    }
+                    Rectangle {
+                        height: 120px;
+                        border-radius: RibbonTheme.radius-control;
+                        background: RibbonTheme.bg-card-soft;
+                        if root.has-cover-preview : Image {
+                            source: root.cover-preview;
+                            image-fit: contain;
+                            width: parent.width - 8px;
+                            height: parent.height - 8px;
+                            x: 4px;
+                            y: 4px;
+                        }
+                        if !root.has-cover-preview : Text {
+                            text: "No cover preview";
+                            font-size: 11px;
+                            color: RibbonTheme.text-secondary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+            RibbonCard {
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+                    Text {
+                        text: "Generated Stego";
+                        font-size: 12px;
+                        font-weight: 700;
+                        color: RibbonTheme.text-primary;
+                    }
+                    Rectangle {
+                        height: 120px;
+                        border-radius: RibbonTheme.radius-control;
+                        background: RibbonTheme.bg-card-soft;
+                        if root.has-stego-preview : Image {
+                            source: root.stego-preview;
+                            image-fit: contain;
+                            width: parent.width - 8px;
+                            height: parent.height - 8px;
+                            x: 4px;
+                            y: 4px;
+                        }
+                        if !root.has-stego-preview : Text {
+                            text: "Run evaluation to generate";
+                            font-size: 11px;
+                            color: RibbonTheme.text-secondary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ribbon-eval metrics grid
+        RibbonCard {
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                Text {
+                    text: "ribbon-eval Quantitative Report";
+                    font-size: 14px;
+                    font-weight: 700;
+                    color: RibbonTheme.text-primary;
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    MetricBox { horizontal-stretch: 1; label: "PSNR (dB)"; value: root.metric-psnr; }
+                    MetricBox { horizontal-stretch: 1; label: "SSIM (0.0–1.0)"; value: root.metric-ssim; }
+                    MetricBox { horizontal-stretch: 1; label: "Embedding Rate"; value: root.metric-bpp; }
+                    MetricBox { horizontal-stretch: 1; label: "Modification Rate"; value: root.metric-mod-rate; }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    MetricBox { horizontal-stretch: 1; label: "File-Size Delta"; value: root.metric-size-delta; }
+                    MetricBox { horizontal-stretch: 1; label: "Chi-Sq PoV / RS"; value: root.metric-steganalysis; }
+                    MetricBox { horizontal-stretch: 1; label: "Timing & Peak RSS"; value: root.metric-timing; }
+                    MetricBox { horizontal-stretch: 1; label: "Integrity & Format"; value: root.metric-integrity; }
+                }
+            }
+        }
+
+        StatusBanner {
+            kind: root.status-kind;
+            message: root.status-message;
+        }
+    }
+}
