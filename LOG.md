@@ -1,0 +1,81 @@
+# Activity Log
+
+## 📝 Entry Template (Copy & Paste for Future Updates)
+
+```markdown
+### `[YYYY-MM-DD HH:MM PHT]` — <Short Action Title>
+* **Author / Contributor:** <Name / GitHub Handle>
+* **Category:** `<Feat | Fix | Update | Style | Refactor | Test | Docs | Chore>`
+* **Summary:** <1–2 concise sentences explaining what was done and why.>
+* **Files Changed:**
+  * `ADDED`: `/path/to/new-file.js` — <Brief purpose>
+  * `MODIFIED`: `/path/to/existing-file.js` — <Brief edit of summary>
+  * `DELETED`: `/path/to/removed-file.js` — <Reason for removal>
+* **Branch / Commit Ref:** `<branch-name>` (`<short-commit-hash or PR #>`)
+```
+
+## Entries
+
+### `[2026-12-14 18:01 PHT]` — Initial Codebase Audit & Documentation Cleanup
+* **Author / Contributor:** Antigravity
+* **Category:** `Docs`
+* **Summary:** Audited the initial repository contents and cleaned up copy-pasted Markdown formatting in `PROJECT-SPECS.md` (restoring tables, lists, delimiters, slashes, and aligning Section 7.B's JPEG carrier phase label with Section 12 Phase 5), while populating `README.md`, `CODEMAP.md`, and `LOG.md` to reflect the current pre-implementation state per `INSTRUCTIONS.md`. Verified `rustc`/`cargo` are not yet installed on `PATH` and no Git repository is initialized yet.
+* **Files Changed:**
+  * `MODIFIED`: `PROJECT-SPECS.md` — Restored GitHub-Flavored Markdown tables, lists, bold labels, stripped symbols (`/`/`||`/`<T>`), and fixed Section 7.B Phase 4 → Phase 5 mismatch.
+  * `MODIFIED`: `README.md` — Populated accurate pre-implementation project overview, status, documentation table, and Phase 0 prerequisites.
+  * `MODIFIED`: `CODEMAP.md` — Documented current root file layout and responsibilities.
+  * `MODIFIED`: `LOG.md` — Added `# Activity Log` heading, preserved entry template, and recorded this initial audit/cleanup entry.
+* **Branch / Commit Ref:** `N/A` (`not yet a Git repository`)
+
+
+### `[2026-12-14 18:09 PHT]` — Deep Research Report & Specification Refinement
+* **Author / Contributor:** Antigravity
+* **Category:** `Docs`
+* **Summary:** Conducted deep research on verified Rust crates (MSRV/Edition 2024), deterministic `ChaCha20` Fisher-Yates scattering, steganographic desynchronization failure modes (Region 1 invariant geometry ordering, HILL + STC, JPEG outward-only header + UERD Wet-Paper STC), classical steganalysis metrics, and Windows security hygiene; documented findings in `docs/RESEARCH.md` and updated `PROJECT-SPECS.md`, `CODEMAP.md`, and `README.md`.
+* **Files Changed:**
+  * `ADDED`: `docs/RESEARCH.md` — Comprehensive deep research report with verified crate versions, exact formulas, architectural resolutions, and spec traceability.
+  * `MODIFIED`: `PROJECT-SPECS.md` — Pinned `secrecy` `0.10.3` and support crates, pinned 5 BLAKE3 contexts and `carrier_type_id`, added `embedding_mode` at manifest offset `245`, resolved Region 1/HILL/JPEG desync issues via `carrier/stc.rs`, added Chi-Square/RS checks, Stealth Budget thresholds, `oxipng` safeguards, and Windows sanitization details.
+  * `MODIFIED`: `CODEMAP.md` — Added `docs/RESEARCH.md` to structure tree and file responsibilities table.
+  * `MODIFIED`: `README.md` — Added `docs/RESEARCH.md` link to Repository Documentation table.
+* **Branch / Commit Ref:** `N/A` (`not yet a Git repository`)
+
+
+### `[2026-12-14 18:20 PHT]` — Modularized Phase Plans (v1) & Environment Audit
+* **Author / Contributor:** Antigravity
+* **Category:** `Docs`
+* **Summary:** Created modularized v1 implementation plans (`docs/plans/README.md` and `phase-0` through `phase-6`), audited the local Windows environment (`winget` and `git 2.56.1` present; `rustc`/`cargo` and Visual Studio C++ Build Tools missing), and updated `CODEMAP.md` and `README.md`.
+* **Files Changed:**
+  * `ADDED`: `docs/plans/README.md` — Master index and v1 versioning baseline for all phases.
+  * `ADDED`: `docs/plans/phase-0-feasibility.md` — Phase 0 plan (workspace skeleton, Cargo pins, Phase 0 docs).
+  * `ADDED`: `docs/plans/phase-1-core-engine.md` — Phase 1 plan (`ribbon-core`: crypto, codec, format, sanitize, error).
+  * `ADDED`: `docs/plans/phase-2-png-v1-eval.md` — Phase 2 plan (PNG v1 ±1 LSB + `oxipng`, pipeline, `ribbon-eval`).
+  * `ADDED`: `docs/plans/phase-3-cli-fault-suite.md` — Phase 3 plan (`ribbon-cli` + negative security fault matrix).
+  * `ADDED`: `docs/plans/phase-4-native-gui.md` — Phase 4 plan (Slint `1.19` native Windows GUI, v1.0 milestone).
+  * `ADDED`: `docs/plans/phase-5-jpeg-adaptive-png.md` — Phase 5 plan (`carrier/stc.rs`, PNG v2 HILL+STC, Baseline JPEG UERD+Wet-Paper STC).
+  * `ADDED`: `docs/plans/phase-6-experimental-backlog.md` — Phase 6 plan (PNG v3 $h=10$, `aegis` cascade, quarantined `ascon`, OpenZL R&D).
+  * `MODIFIED`: `CODEMAP.md` — Indexed `docs/plans/` and all 8 plan documents.
+  * `MODIFIED`: `README.md` — Linked `docs/plans/README.md` in the Repository Documentation table.
+* **Branch / Commit Ref:** `N/A` (`not yet a Git repository`)
+
+
+### `[2026-12-14 18:56 PHT]` — Stage Local Test Samples & Secret Payload
+* **Author / Contributor:** Antigravity
+* **Category:** `Chore`
+* **Summary:** Staged user-supplied Baseline (`SOF0`) JPEG cover images (`sample-1..3.jpg`), lossless 24bpp RGB PNG conversions (`sample-1..3.png`), and UTF-8 CJK test payload (`艦上LOYALTY.txt`, 1,827 bytes) under `samples/` for upcoming PNG and JPEG benchmark/integration testing, and updated `CODEMAP.md`.
+* **Files Changed:**
+  * `ADDED`: `samples/sample-1.jpg`, `samples/sample-2.jpg`, `samples/sample-3.jpg` — Original Baseline (`SOF0`) JPEG cover images.
+  * `ADDED`: `samples/sample-1.png`, `samples/sample-2.png`, `samples/sample-3.png` — 8-bit 24bpp RGB non-interlaced PNG conversions for Phases 2–5.
+  * `ADDED`: `samples/payload/艦上LOYALTY.txt` — Copied test payload (`1,827` bytes, 17-byte UTF-8 filename).
+  * `MODIFIED`: `CODEMAP.md` — Indexed `samples/` directory and fixtures (marked to be gitignored in Phase 0).
+* **Branch / Commit Ref:** `N/A` (`not yet a Git repository`)
+
+
+### `[2026-12-14 18:59 PHT]` — Pre-Phase-0 Final Audit & Documentation Sync
+* **Author / Contributor:** Antigravity
+* **Category:** `Docs`
+* **Summary:** Completed a full pre-Phase-0 audit across all 13 Markdown documents (`0` broken relative links), verified exact 256-byte contiguous manifest offsets in `PROJECT-SPECS.md`, confirmed `windows-sys` `0.101.0`, Rust `1.100.1`, and VS Build Tools `2026` readiness, and applied final polish updates to `README.md`, `phase-0-feasibility.md`, and `phase-2-png-v1-eval.md`.
+* **Files Changed:**
+  * `MODIFIED`: `README.md` — Updated Prerequisites section to reflect verified Rust `1.100.1` and VS Build Tools `2026` environment.
+  * `MODIFIED`: `docs/plans/phase-0-feasibility.md` — Recorded user-approved Phase 0 decisions (`git init -b main`, `/samples` in `.gitignore`, `resolver = "3"`, `license = "MIT OR Apache-2.0"`).
+  * `MODIFIED`: `docs/plans/phase-2-png-v1-eval.md` — Pinned exact 10-byte `K_boot` IKM serialization and defensive Region 3 length/capacity bounds check before allocation.
+* **Branch / Commit Ref:** `N/A` (`not yet a Git repository`)

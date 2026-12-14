@@ -1,0 +1,38 @@
+# Flower Ribbon — Phased Implementation Plans
+
+- **Plan Version:** `v1` (Creation Baseline)
+- **Last Updated:** `2026-12-14`
+- **Status:** `Pre-Implementation`
+- **Authoritative References:** [`PROJECT-SPECS.md`](../../PROJECT-SPECS.md), [`docs/RESEARCH.md`](../RESEARCH.md), [`INSTRUCTIONS.md`](../../INSTRUCTIONS.md)
+
+## Versioning Convention
+
+This directory contains modularized, per-phase execution plans. This initial creation set is **Version 1 (`v1`)** so every phase shares a single unambiguous baseline. Any future architectural or scope revisions must increment the `Plan Version` header in the affected plan file(s) and record the change in [`LOG.md`](../../LOG.md).
+
+## Phase Index
+
+| Phase | Plan Document | Milestone | Status | Prerequisites | Primary Deliverable |
+| --- | --- | --- | --- | --- | --- |
+| Phase 0 | [`phase-0-feasibility.md`](./phase-0-feasibility.md) | `v1.0 Core` | `Pending` | Rust `1.88+`, MSVC Build Tools | Cargo workspace skeleton, pinned `Cargo.toml`, `docs/{architecture,threat-model,limitations}.md` |
+| Phase 1 | [`phase-1-core-engine.md`](./phase-1-core-engine.md) | `v1.0 Core` | `Pending` | Phase 0 | `ribbon-core` (`crypto`, `codec`, `format`, `error.rs`, Windows filename sanitizer) |
+| Phase 2 | [`phase-2-png-v1-eval.md`](./phase-2-png-v1-eval.md) | `v1.0 Core` | `Pending` | Phase 1 | `carrier/png` (PNG v1 ±1 LSB + safe `oxipng`) + `ribbon-eval` (PSNR, SSIM, Chi-Square/RS) |
+| Phase 3 | [`phase-3-cli-fault-suite.md`](./phase-3-cli-fault-suite.md) | `v1.0 Core` | `Pending` | Phase 2 | `apps/ribbon-cli` (`hide`, `extract`, `eval`, `inspect`) + `tests/` negative fault matrix |
+| Phase 4 | [`phase-4-native-gui.md`](./phase-4-native-gui.md) | `v1.0 Core` | `Pending` | Phase 3 | `apps/ribbon-ui` in Slint `1.19` (5 views, Stealth Budget Meter, background threads) |
+| Phase 5 | [`phase-5-jpeg-adaptive-png.md`](./phase-5-jpeg-adaptive-png.md) | `v1.1 Carrier Expansion` | `Pending` | Phase 4 | Shared `carrier/stc.rs`, PNG v2 (HILL + Binary STC $h=7$), `carrier/jpeg` (Baseline DCT + UERD + Wet-Paper STC) |
+| Phase 6 | [`phase-6-experimental-backlog.md`](./phase-6-experimental-backlog.md) | `Experimental / Backlog` | `Pending` | Phase 5 | PNG v3 (STC $h=10$/ternary), `aegis` randomized cascade, quarantined `ascon`, OpenZL/Dual-Ribbon R&D |
+
+## Global Rules Across All Phases
+
+1. **Verification Gate:** Never mark a phase complete until all commands in its **Verification & Test Plan** pass cleanly.
+2. **Documentation Sync:** Per [`INSTRUCTIONS.md`](../../INSTRUCTIONS.md), update [`LOG.md`](../../LOG.md), [`CODEMAP.md`](../../CODEMAP.md), and [`README.md`](../../README.md) alongside every phase's code changes.
+3. **Non-Negotiable Protocol Invariants:** Preserve zero plaintext magic signatures, modification-invariant Region 1 (`K_boot`) & Region 2 (`K_scatter`) framing, Zstd bomb caps, zero-padding checks, and uniform non-leaking AEAD error responses across all phases.
+
+## v1.0 Definition of Success (Phases 0–4)
+
+1. Validates supported 8-bit non-interlaced RGB/RGBA PNGs and rejects indexed, grayscale, 16-bit, interlaced, and APNG carriers cleanly.
+2. Compresses payloads with Zstandard only when strictly smaller than raw input, enforcing decompression bomb limits.
+3. Encrypts manifest and payload using Argon2id + BLAKE3 + XChaCha20-Poly1305 with zero plaintext signatures.
+4. Embeds via deterministic `ChaCha20` scattering + ±1 LSB matching and safe lossless `oxipng` optimization without altering pixel values.
+5. Extracts and verifies exact original bytes (BLAKE3 match) with strict Windows-safe filename sanitization.
+6. Produces zero output files and generic typed errors on wrong passwords, bit-flips, truncation, or unsupported carriers.
+7. Reports transparent PSNR, SSIM, Chi-Square PoV, RS Steganalysis, file-size delta, and `bpp` metrics via `ribbon-eval`.
