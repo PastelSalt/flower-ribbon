@@ -17,6 +17,14 @@ use zeroize::Zeroizing;
 use crate::AppWindow;
 use crate::state::load_png_preview_from_bytes;
 
+fn png_mode_from_index(idx: i32) -> EmbeddingMode {
+    match idx {
+        1 => EmbeddingMode::PngV2HillStc7,
+        2 => EmbeddingMode::PngV3HillStc10,
+        _ => EmbeddingMode::PngV1Lsb,
+    }
+}
+
 /// Spawns a background thread to run PNG or Baseline JPEG embedding safely.
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_hide_job(
@@ -27,17 +35,15 @@ pub fn spawn_hide_job(
     password: Zeroizing<String>,
     compression_level: i32,
     oxipng_preset: u8,
-    use_png_v2: bool,
+    png_mode: i32,
+    experimental_cascade: bool,
 ) {
     std::thread::spawn(move || {
         let mut opts = HideOptions::default();
         opts.compression_level = compression_level;
         opts.oxipng_preset = oxipng_preset;
-        opts.embedding_mode = if use_png_v2 {
-            EmbeddingMode::PngV2HillStc7
-        } else {
-            EmbeddingMode::PngV1Lsb
-        };
+        opts.embedding_mode = png_mode_from_index(png_mode);
+        opts.experimental_cascade = experimental_cascade;
 
         let res = hide_auto_to_file(
             &cover_path,
@@ -66,8 +72,9 @@ pub fn spawn_hide_job(
                     app.set_hide_status_kind(1);
                     app.set_hide_status_message(
                         format!(
-                            "Embedded ({:?}, codec={codec}, {:.4} {unit}, {} B final, {}/{} slots modified) -> {}",
+                            "Embedded ({:?}, {:?}, codec={codec}, {:.4} {unit}, {} B final, {}/{} slots modified) -> {}",
                             out.embedding_mode,
+                            out.cipher_suite,
                             out.stats.bpp,
                             out.stats.post_oxipng_bytes,
                             out.stats.modified_channels,
@@ -138,6 +145,7 @@ enum EvalOutcome {
 }
 
 /// Spawns a background thread running a full `ribbon-eval` round-trip (PNG or Baseline JPEG).
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_eval_job(
     weak_app: Weak<AppWindow>,
     cover_path: PathBuf,
@@ -145,7 +153,8 @@ pub fn spawn_eval_job(
     password: Zeroizing<String>,
     compression_level: i32,
     oxipng_preset: u8,
-    use_png_v2: bool,
+    png_mode: i32,
+    experimental_cascade: bool,
 ) {
     std::thread::spawn(move || {
         let work = (|| -> Result<EvalOutcome, String> {
@@ -162,11 +171,8 @@ pub fn spawn_eval_job(
             let mut hide_opts = HideOptions::default();
             hide_opts.compression_level = compression_level;
             hide_opts.oxipng_preset = oxipng_preset;
-            hide_opts.embedding_mode = if use_png_v2 {
-                EmbeddingMode::PngV2HillStc7
-            } else {
-                EmbeddingMode::PngV1Lsb
-            };
+            hide_opts.embedding_mode = png_mode_from_index(png_mode);
+            hide_opts.experimental_cascade = experimental_cascade;
 
             match detect_carrier_type(&cover_bytes).map_err(|e| e.to_string())? {
                 CarrierTypeId::Png => {

@@ -15,12 +15,17 @@ serde.workspace = true
 serde_json.workspace = true
 zeroize.workspace = true
 
+[features]
+default = []
+experimental-cascade = ["ribbon-core/experimental-cascade", "ribbon-eval/experimental-cascade"]
+
 [dev-dependencies]
 blake3.workspace = true
 dct-io.workspace = true
 oxipng.workspace = true
 png.workspace = true
 tempfile.workspace = true
+zstd.workspace = true
 
 [[test]]
 name = "roundtrip_png"
@@ -37,3 +42,7 @@ path = "../../tests/roundtrip_jpeg.rs"
 [[test]]
 name = "bench_v1_vs_v2"
 path = "../../tests/bench_v1_vs_v2.rs"
+
+[[test]]
+name = "experimental_cascade"
+path = "../../tests/experimental_cascade.rs"

@@ -1,4 +1,4 @@
-import { ScrollView, SpinBox, Switch } from "std-widgets.slint";
+import { ComboBox, ScrollView, SpinBox, Switch } from "std-widgets.slint";
 import { RibbonTheme } from "../theme.slint";
 import { RibbonCard } from "../components/widgets.slint";
 
@@ -6,7 +6,8 @@ export component SettingsView inherits ScrollView {
     in-out property <int> compression-level: 9;
     in-out property <int> max-decompressed-mb: 256;
     in-out property <int> oxipng-preset: 2;
-    in-out property <bool> use-png-v2: false;
+    in-out property <int> png-mode: 0; // 0=v1, 1=v2 (h=7), 2=v3 (h=10)
+    in property <bool> experimental-cascade-available: false;
     in-out property <bool> experimental-cascade: false;
 
     callback settings-changed();
@@ -109,20 +110,22 @@ export component SettingsView inherits ScrollView {
                     VerticalLayout {
                         spacing: 2px;
                         Text {
-                            text: "Adaptive PNG v2 (HILL + STC h=7)";
+                            text: "PNG Embedding Mode";
                             font-size: 14px;
                             font-weight: 700;
                             color: RibbonTheme.text-primary;
                         }
                         Text {
-                            text: "Concentrates PNG edits into textured edges via HILL + Syndrome-Trellis Codes (JPEG uses UERD + Wet-Paper STC).";
+                            text: "v1 (±1 LSB), v2 (HILL + STC h=7), or Phase 6 v3 (HILL + STC h=10). Baseline JPEG always uses UERD + Wet-Paper STC.";
                             font-size: 11px;
                             color: RibbonTheme.text-secondary;
                         }
                     }
-                    Switch {
-                        enabled: true;
-                        checked <=> root.use-png-v2;
+                    ComboBox {
+                        width: 210px;
+                        model: ["PNG v1 (±1 LSB)", "PNG v2 (HILL + STC h=7)", "PNG v3 (HILL + STC h=10)"];
+                        current-index <=> root.png-mode;
+                        selected(_) => { root.settings-changed(); }
                     }
                 }
 
@@ -136,17 +139,20 @@ export component SettingsView inherits ScrollView {
                             text: "Experimental Randomized Cascade (AEGIS-256 + XChaCha20)";
                             font-size: 14px;
                             font-weight: 700;
-                            color: RibbonTheme.text-secondary;
+                            color: root.experimental-cascade-available ? RibbonTheme.text-primary : RibbonTheme.text-secondary;
                         }
                         Text {
-                            text: "Scheduled for Phase 6 — Experimental Backlog (v1.x uses audited XChaCha20-Poly1305).";
+                            text: root.experimental-cascade-available
+                                ? "Opt-in two-pass cascade (0x02/0x03, +32B AEAD overhead). Build active with `--features experimental-cascade`."
+                                : "Requires building with `--features experimental-cascade` (default v1.x uses audited XChaCha20-Poly1305).";
                             font-size: 11px;
                             color: RibbonTheme.text-secondary;
                         }
                     }
                     Switch {
-                        enabled: false;
+                        enabled: root.experimental-cascade-available;
                         checked <=> root.experimental-cascade;
+                        toggled => { root.settings-changed(); }
                     }
                 }
             }

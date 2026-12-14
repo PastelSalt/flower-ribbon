@@ -28,6 +28,8 @@ tempfile = "3.27.0"
 png = "0.18.1"
 oxipng = "10.2.1"
 dct-io = "0.1.1"
+aegis = { version = "0.9.8", features = ["pure-rust"] }
+ascon-aead = "0.6.1"
 slint = "1.19"
 slint-build = "1.19"
 rfd = "0.17.2"
@@ -46,6 +48,9 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.poly1305]
+opt-level = 3
+
+[profile.dev.package.aegis]
 opt-level = 3
 
 [profile.release]

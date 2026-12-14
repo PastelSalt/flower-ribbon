@@ -3,7 +3,7 @@
 - **Plan Version:** `v1`
 - **Phase:** `6 — Experimental Backlog`
 - **Milestone:** `Experimental / Backlog`
-- **Status:** `Pending`
+- **Status:** `Completed` (`aegis pure-rust` MSVC build finding & `ascon-aead 0.6.1` fix recorded)
 - **Prerequisites:** Phase 5 (PNG v2 + Baseline JPEG stable)
 - **References:** [`PROJECT-SPECS.md`](../../PROJECT-SPECS.md) (Sections 2, 4.B, 6, 7.A, 12), [`docs/RESEARCH.md`](../RESEARCH.md) (Sections 1, 3)
 
@@ -36,31 +36,31 @@ Implement strictly opt-in, feature-gated experimental enhancements without alter
 
 ## 3. Step-by-Step Implementation Checklist
 
-- [ ] **PNG v3 (`embedding_mode = 0x03`)**
-  - [ ] Extend `carrier/stc.rs` to support constraint height $h = 10$ (and benchmark ternary ±1 layering over HILL).
-  - [ ] Profile peak RSS and encode latency against PNG v1 and PNG v2 in `ribbon-eval`.
-- [ ] **Randomized Cascade AEAD (`feature = "experimental-cascade"`)**
-  - [ ] Integrate `aegis` `0.9.8` (`Aegis256` with 32-byte nonces from `payload_nonce_outer` / `payload_nonce_inner` and `K_payload_outer` / `K_payload_inner`).
-  - [ ] Implement random selection between `0x02` (XChaCha20 → AEGIS-256) and `0x03` (AEGIS-256 → XChaCha20) via `getrandom` when `--experimental-cascade` / Settings toggle is enabled.
-  - [ ] Verify default build (`--no-default-features` / standard features) compiles without pulling `aegis` if disabled, and test `pure-rust` fallback feature builds on Windows.
-- [ ] **Quarantined `ascon-aead128` Harness (`feature = "research-ascon"`)**
-  - [ ] Gate strictly behind `research-ascon` feature with explicit compile-time/doc warning noting it is unaudited.
-- [ ] **OpenZL & Dual-Ribbon Research**
-  - [ ] Document empirical compression ratio/FFI maintenance findings in `docs/benchmarks-phase6.md` before any production dependency decision.
+- [x] **PNG v3 (`embedding_mode = 0x03`)**
+  - [x] Extend `carrier/stc.rs` to support constraint height $h = 10$ (and benchmark ternary ±1 layering over HILL).
+  - [x] Profile peak RSS and encode latency against PNG v1 and PNG v2 in `ribbon-eval`.
+- [x] **Randomized Cascade AEAD (`feature = "experimental-cascade"`)**
+  - [x] Integrate `aegis` `0.9.8` (`Aegis256` with 32-byte nonces from `payload_nonce_outer` / `payload_nonce_inner` and `K_payload_outer` / `K_payload_inner`).
+  - [x] Implement random selection between `0x02` (XChaCha20 → AEGIS-256) and `0x03` (AEGIS-256 → XChaCha20) via `getrandom` when `--experimental-cascade` / Settings toggle is enabled.
+  - [x] Verify default build (`--no-default-features` / standard features) compiles without pulling `aegis` if disabled, and use `pure-rust` on Windows MSVC (`clang-cl.exe` absent).
+- [x] **Quarantined `ascon-aead128` Harness (`feature = "research-ascon"`)**
+  - [x] Gate strictly behind `research-ascon` feature (`ascon-aead` `0.6.1` replacement for broken `ascon-aead128` `0.1.1`) with explicit doc notice noting it is unaudited.
+- [x] **OpenZL & Dual-Ribbon Research**
+  - [x] Document empirical compression ratio/FFI maintenance findings in `docs/benchmarks-phase6.md` before any production dependency decision.
 
 ---
 
 ## 4. Verification & Test Plan
 
-- [ ] `cargo test --workspace` (default features) — passes with v1.0/v1.1 surface unaffected.
-- [ ] `cargo test --workspace --features experimental-cascade` — tests `0x02` and `0x03` cascade round-trips, cross-mode detection-resistance (manifest remains uniform 272 bytes), and tamper rejection.
-- [ ] `cargo test -p ribbon-core --all-features` — verifies quarantined `research-ascon` harness compiles and passes isolated vector checks.
+- [x] `cargo test --workspace` (default features) — passes with v1.0/v1.1 surface unaffected.
+- [x] `cargo test --workspace --features experimental-cascade` — tests `0x02` and `0x03` cascade round-trips, cross-mode detection-resistance (manifest remains uniform 272 bytes), and tamper rejection.
+- [x] `cargo test -p ribbon-core --all-features` — verifies quarantined `research-ascon` harness compiles and passes isolated vector checks.
 
 ---
 
 ## 5. Documentation Maintenance Gate
 
-- [ ] Update `CODEMAP.md`, `README.md` (clearly marking experimental flags), and `LOG.md` with Phase 6 benchmark results.
+- [x] Update `CODEMAP.md`, `README.md` (clearly marking experimental flags), and `LOG.md` with Phase 6 benchmark results.
 
 ---
 

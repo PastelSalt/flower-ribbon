@@ -3,4 +3,6 @@
 pub mod aead;
 pub mod kdf;
 pub mod mem;
+#[cfg(feature = "research-ascon")]
+pub mod research_ascon;
 pub mod scatter;

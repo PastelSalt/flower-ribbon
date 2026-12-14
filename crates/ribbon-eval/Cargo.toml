@@ -10,6 +10,10 @@ authors.workspace = true
 ribbon-core = { path = "../ribbon-core" }
 blake3.workspace = true
 
+[features]
+default = []
+experimental-cascade = ["ribbon-core/experimental-cascade"]
+
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
 

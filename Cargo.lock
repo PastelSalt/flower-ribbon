@@ -143,6 +143,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "aegis"
+version = "0.9.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1d92f5fc1add24bcc452c34386fa93af450dbdce30e6fb1260b69cce6fc07502"
+dependencies = [
+ "cc",
+ "softaes",
+]
+
+[[package]]
 name = "ahash"
 version = "0.8.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -321,6 +331,25 @@ name = "as-raw-xcb-connection"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "175571dd1d178ced59193a6fc02dde1b972eb0bc56c892cde9beeceac5bf0f6b"
+
+[[package]]
+name = "ascon-aead"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f2bd90369c4fec07a32d8d04b61e0b9e789e9f45b2b2fe9f7aeef5152307bed"
+dependencies = [
+ "aead",
+ "ascon-core",
+ "ctutils",
+ "inout",
+ "zeroize",
+]
+
+[[package]]
+name = "ascon-core"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c90c8493a0b3bf8678a82f096821a2c527dd6344bbcef6265bfcc09745f44e24"
 
 [[package]]
 name = "ash"
@@ -4071,13 +4100,16 @@ dependencies = [
  "serde_json",
  "tempfile",
  "zeroize",
+ "zstd",
 ]
 
 [[package]]
 name = "ribbon-core"
 version = "0.1.0"
 dependencies = [
+ "aegis",
  "argon2",
+ "ascon-aead",
  "blake3",
  "chacha20",
  "chacha20poly1305",
@@ -4601,6 +4633,12 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "softaes"
+version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8c63890bd112432d974bab5e562a256e2ea23c6b690c02f0e2210d774e6ead2b"
 
 [[package]]
 name = "softbuffer"

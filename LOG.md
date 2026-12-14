@@ -173,3 +173,27 @@
   * `sample-2.jpg (736x736)`: `cover=60591B stego=60594B (+0.00%), bpnzAC=0.2323 (Red), mod=7.517% (3107/41331 dry ACs), APP_ok=true, enc=6200ms dec=4040ms`
   * `sample-3.jpg (736x736)`: `cover=105305B stego=105306B (+0.00%), bpnzAC=0.1237 (Yellow), mod=4.297% (3051/71007 dry ACs), APP_ok=true, enc=7681ms dec=3042ms`
 * **Branch / Commit Ref:** `main` (`Phase 5 commit`)
+
+
+
+### `[2026-12-14 21:08 PHT]` — Phase 6: Experimental Backlog (`PNG v3 h=10`, Opt-In `AEGIS-256` Cascade, Quarantined `Ascon`, Benchmarks)
+* **Author / Contributor:** Antigravity
+* **Category:** `Feat`
+* **Summary:** Implemented Phase 6 strictly behind opt-in modes and Cargo feature flags without impacting default v1.0/v1.1 builds: extended `carrier/stc.rs` with constraint height `h = 10` (`stc_embed_h10`/`stc_extract_h10`, PNG v3 `PngV3HillStc10`) and double-layered ternary `±1` STC (`stc_embed_ternary_pm1_h7`), added feature-gated `aegis 0.9.8` (`pure-rust`, resolved `0.9.22`) two-pass randomized cascade AEAD (`0x02` XChaCha20→AEGIS-256, `0x03` AEGIS-256→XChaCha20), isolated quarantined `research-ascon` (`ascon-aead 0.6.1`) benchmark wrapper, wired CLI/GUI settings, and documented release benchmarks and MSVC toolchain findings in `docs/benchmarks-phase6.md`.
+* **Toolchain Findings Recorded:**
+  * On Windows MSVC without `clang-cl.exe`, `aegis`'s build script fails C compilation via `prefer_clang_cl_over_msvc(true)`; configured `aegis` with `pure-rust` so `--features experimental-cascade` builds cleanly with MSVC Build Tools alone.
+  * `ascon-aead128 0.1.1` fails to compile against resolved `ascon 0.5.0`; switched quarantined `research-ascon` to `ascon-aead 0.6.1` (`AsconAead128`, NIST SP 800-232).
+* **Files Changed:**
+  * `ADDED`: `crates/ribbon-core/src/crypto/research_ascon.rs`, `tests/experimental_cascade.rs`, `docs/benchmarks-phase6.md` — Quarantined Ascon benchmark wrapper, Phase 6 cascade/v3 integration & release benchmark suite, and empirical benchmark report.
+  * `MODIFIED`: `Cargo.toml`, `Cargo.lock`, `crates/ribbon-core/Cargo.toml`, `crates/ribbon-eval/Cargo.toml`, `apps/ribbon-cli/Cargo.toml`, `apps/ribbon-ui/Cargo.toml` — Added optional `aegis` / `ascon-aead` workspace dependencies and `experimental-cascade` / `research-ascon` feature gates.
+  * `MODIFIED`: `crates/ribbon-core/src/carrier/{stc,png}.rs`, `crates/ribbon-core/src/crypto/{mod,aead}.rs`, `crates/ribbon-core/src/format/mod.rs`, `crates/ribbon-core/src/pipeline.rs` — Added `STC h=10`, ternary `±1` STC, PNG v3, cascade cipher suites (`0x02`/`0x03`) with exact per-suite nonce padding checks, and feature-gated dispatch.
+  * `MODIFIED`: `apps/ribbon-cli/src/commands.rs`, `apps/ribbon-ui/{ui/{app,views/settings}.slint,src/{main,state,worker}.rs}` — Added `--mode png-v3`, `--experimental-cascade`, PNG mode ComboBox selector, and feature-gated cascade toggle/budget overhead.
+  * `MODIFIED`: `docs/plans/{README,phase-6-experimental-backlog}.md`, `CODEMAP.md`, `README.md`, `LOG.md` — Marked Phase 6 complete and synced repository documentation.
+* **Validation:** `cargo tree -p ribbon-core --depth 1` (zero UI/`aegis`/`ascon-aead` default deps); default `cargo clippy --workspace --all-targets -- -D warnings` (`0` warnings) & `cargo test --workspace` (`51 passed; 0 failed; 1 ignored` release benchmark); cascade `cargo clippy --workspace --all-targets --features experimental-cascade -- -D warnings` (`0` warnings) & `cargo test --workspace --features experimental-cascade` (`53 passed; 0 failed; 1 ignored`); core all-features `cargo clippy -p ribbon-core --all-targets --all-features -- -D warnings` (`0` warnings) & `cargo test -p ribbon-core --all-features` (`30 passed; 0 failed; 1 ignored`).
+* **Release Benchmarks (`--release`, `艦上LOYALTY.txt` `1,827` B on `sample-2.png` `736×736`):**
+  * `PNG v1`: `PSNR=73.22dB`, `SSIM=0.999984`, `mod=0.310% (5,034)`, `enc=1191.3ms`, `RSS=160.97MB`
+  * `PNG v2 (h=7)`: `PSNR=76.30dB`, `SSIM=0.999995`, `mod=0.153% (2,479)`, `enc=3499.9ms`, `RSS=160.97MB`
+  * `PNG v3 (h=10)`: `PSNR=76.37dB`, `SSIM=0.999995`, `mod=0.150% (2,440)`, `enc=10810.7ms`, `RSS=274.64MB`
+  * `Ternary ±1 STC (h=7 core)`: `PSNR=79.39dB`, `SSIM=1.000000`, `mod=0.075% (1,215)`, `enc=2577.1ms`
+  * `AEAD 1MiB`: `XChaCha20` (`2.560ms / 3.058ms`), `Cascade 0x02` (`25.972ms / 23.453ms`), `Cascade 0x03` (`24.677ms / 19.238ms`), `Ascon-AEAD128` (`6.261ms / 5.254ms`)
+* **Branch / Commit Ref:** `main` (`Phase 6 commit`)

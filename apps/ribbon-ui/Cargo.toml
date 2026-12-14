@@ -13,6 +13,10 @@ slint.workspace = true
 rfd.workspace = true
 zeroize.workspace = true
 
+[features]
+default = []
+experimental-cascade = ["ribbon-core/experimental-cascade", "ribbon-eval/experimental-cascade"]
+
 [dev-dependencies]
 png.workspace = true
 tempfile.workspace = true

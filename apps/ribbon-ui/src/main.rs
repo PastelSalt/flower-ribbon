@@ -33,6 +33,7 @@ fn update_hide_budget_ui(app: &AppWindow) {
         &PathBuf::from(cover),
         &PathBuf::from(payload),
         app.get_compression_level(),
+        app.get_experimental_cascade(),
     ) {
         Ok(b) => {
             app.set_hide_budget_tier(b.tier_code);
@@ -53,6 +54,7 @@ fn update_hide_budget_ui(app: &AppWindow) {
 
 fn main() -> Result<(), slint::PlatformError> {
     let app = AppWindow::new()?;
+    app.set_experimental_cascade_available(ribbon_core::crypto::aead::is_cascade_supported());
     app.set_app_version_text(
         format!(
             "Flower Ribbon v{} (Binary Format v{})",
@@ -195,7 +197,8 @@ fn main() -> Result<(), slint::PlatformError> {
             let output = PathBuf::from(app.get_hide_output_path().to_string());
             let compression_level = app.get_compression_level();
             let oxipng_preset = app.get_oxipng_preset().clamp(0, 6) as u8;
-            let use_png_v2 = app.get_use_png_v2();
+            let png_mode = app.get_png_mode();
+            let experimental_cascade = app.get_experimental_cascade();
 
             app.set_busy(true);
             app.set_hide_status_kind(0);
@@ -207,7 +210,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 password,
                 compression_level,
                 oxipng_preset,
-                use_png_v2,
+                png_mode,
+                experimental_cascade,
             );
         });
     }
@@ -328,7 +332,8 @@ fn main() -> Result<(), slint::PlatformError> {
             let payload = PathBuf::from(app.get_analyze_payload_path().to_string());
             let compression_level = app.get_compression_level();
             let oxipng_preset = app.get_oxipng_preset().clamp(0, 6) as u8;
-            let use_png_v2 = app.get_use_png_v2();
+            let png_mode = app.get_png_mode();
+            let experimental_cascade = app.get_experimental_cascade();
 
             app.set_busy(true);
             app.set_analyze_status_kind(0);
@@ -339,7 +344,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 password,
                 compression_level,
                 oxipng_preset,
-                use_png_v2,
+                png_mode,
+                experimental_cascade,
             );
         });
     }

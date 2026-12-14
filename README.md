@@ -4,8 +4,8 @@ Flower Ribbon is a native Windows (`x86_64`) steganography utility and empirical
 
 ## Current Status
 
-**v1.1 Carrier Expansion Complete (Phases 0–5) — PNG v1/v2 (HILL+STC), Baseline JPEG (UERD+Wet-Paper STC), CLI, Evaluation & Native Windows GUI Ready.**  
-Flower Ribbon supports 8-bit non-interlaced RGB/RGBA PNGs (`png-v1` ±1 LSB and `png-v2` HILL + Syndrome-Trellis Codes `h = 7`) and Baseline (`SOF0`) JPEGs (`dct-io` + UERD + Wet-Paper STC `h = 7` with EXIF/APP preservation), wrapped in `ribbon-cli` and the native Slint `1.19` desktop UI (`48` workspace tests passing, zero clippy warnings). Phase 6 covers optional post-v1.x experimental extensions (see [`docs/plans/README.md`](./docs/plans/README.md)).
+**v1.1 + Phase 6 Experimental Backlog Complete — Audited PNG v1/v2/v3, Baseline JPEG, and Opt-In Phase 6 Cascade Features.**  
+Flower Ribbon supports 8-bit non-interlaced RGB/RGBA PNGs (`png-v1` ±1 LSB, `png-v2` HILL + STC `h = 7`, and `png-v3` HILL + STC `h = 10`) and Baseline (`SOF0`) JPEGs (`dct-io` + UERD + Wet-Paper STC `h = 7` with EXIF/APP preservation), wrapped in `ribbon-cli` and the native Slint `1.19` desktop UI. Opt-in Cargo features gate `experimental-cascade` (`AEGIS-256` ↔ `XChaCha20-Poly1305`) and quarantined `research-ascon` (`ascon-aead`) without affecting default production builds (see [`docs/plans/README.md`](./docs/plans/README.md) and [`docs/benchmarks-phase6.md`](./docs/benchmarks-phase6.md)).
 
 ## Building, Running & Checking
 
@@ -23,16 +23,24 @@ cargo build -p ribbon-ui --release
 # Inspect cover capacity & stealth budget preview (PNG or Baseline JPEG)
 cargo run -p ribbon-cli -- inspect --cover samples\sample-1.png --payload samples\payload\艦上LOYALTY.txt
 
-# Hide & extract (auto-detects PNG/JPEG; optional --mode png-v2 enables HILL + STC)
+# Hide & extract (auto-detects PNG/JPEG; --mode png-v2 / png-v3 enables HILL + STC)
 cargo run -p ribbon-cli -- hide --cover cover.png --payload secret.txt --out stego.png --mode png-v2
+cargo run -p ribbon-cli -- hide --cover cover.png --payload secret.txt --out stego.png --mode png-v3
 cargo run -p ribbon-cli -- hide --cover cover.jpg --payload secret.txt --out stego.jpg
 cargo run -p ribbon-cli -- extract --stego stego.jpg --out-dir .\extracted
 
 # Quantitative round-trip evaluation
 cargo run -p ribbon-cli -- eval --cover samples\sample-1.png --payload samples\payload\艦上LOYALTY.txt --mode png-v2 --json
+
+# Opt-in Phase 6 experimental randomized cascade (`0x02`/`0x03`, AEGIS-256 <-> XChaCha20)
+cargo test --workspace --features experimental-cascade
+cargo run -p ribbon-cli --features experimental-cascade -- hide --cover cover.png --payload secret.txt --out stego.png --experimental-cascade
+
+# Quarantined unaudited research harness (`ribbon-core` only; never enabled in release binaries)
+cargo test -p ribbon-core --all-features
 ```
 
-**Supported Image Formats (v1.0 Scope):** 8-bit/channel non-interlaced RGB and RGBA PNGs (indexed, grayscale, 16-bit, interlaced, and APNG files are explicitly rejected; Baseline `SOF0` JPEG support is planned for Phase 5). See [`docs/limitations.md`](./docs/limitations.md) for the full variant matrix.
+**Supported Image Formats:** 8-bit/channel non-interlaced RGB and RGBA PNGs (indexed, grayscale, 16-bit, interlaced, and APNG files are explicitly rejected) and Baseline (`SOF0`) JPEGs (progressive `SOF2` / arithmetic JPEGs are explicitly rejected). See [`docs/limitations.md`](./docs/limitations.md) for the full variant matrix.
 
 ## Repository Documentation
 
@@ -43,6 +51,7 @@ cargo run -p ribbon-cli -- eval --cover samples\sample-1.png --payload samples\p
 | [`docs/threat-model.md`](./docs/threat-model.md) | Protected assets, adversary profiles, concrete mitigations, and explicit non-goals. |
 | [`docs/limitations.md`](./docs/limitations.md) | Supported/rejected image variants and operational limitations. |
 | [`docs/RESEARCH.md`](./docs/RESEARCH.md) | Deep technical research report: crate audit, deterministic PRNG/KDF, HILL+STC, JPEG UERD+Wet-Paper STC, eval metrics, and Windows hygiene. |
+| [`docs/benchmarks-phase6.md`](./docs/benchmarks-phase6.md) | Empirical Phase 6 benchmarks (`PNG v1/v2/v3/ternary`, `AEGIS-256` cascade, quarantined `Ascon-AEAD128`, `Zstd`/OpenZL verdict). |
 | [`docs/plans/README.md`](./docs/plans/README.md) | Modularized phased implementation plans (`v1` baseline for Phases 0–6). |
 | [`INSTRUCTIONS.md`](./INSTRUCTIONS.md) | Repository rules for maintaining `LOG.md`, `CODEMAP.md`, and `README.md`. |
 | [`CODEMAP.md`](./CODEMAP.md) | Index of the current repository structure and file responsibilities. |

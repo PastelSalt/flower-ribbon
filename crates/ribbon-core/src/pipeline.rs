@@ -14,19 +14,21 @@ use crate::carrier::jpeg::{
     inspect_jpeg_capacity, partition_jpeg_header_pool, read_y_ac_at, serialize_and_verify_jpeg,
 };
 use crate::carrier::png::{
-    PngImage, capacity_of_image, decode_validated_png, embed_bytes_hill_stc, embed_bytes_pm1,
-    encode_and_optimize_png, extract_bytes_lsb, inspect_png_capacity,
-    partition_bootstrap_and_remaining,
+    PngImage, capacity_of_image, decode_validated_png, embed_bytes_hill_stc,
+    embed_bytes_hill_stc_h10, embed_bytes_pm1, encode_and_optimize_png, extract_bytes_lsb,
+    inspect_png_capacity, partition_bootstrap_and_remaining,
 };
-use crate::carrier::stc::{bits_to_bytes_lsb, stc_extract_h7};
+use crate::carrier::stc::{bits_to_bytes_lsb, stc_extract_h10, stc_extract_h7};
 use crate::carrier::{CapacityInfo, EmbedStats, HEADER_OVERHEAD_BITS, StealthBudgetTier};
 use crate::codec::{
     CompressionId, DEFAULT_MAX_DECOMPRESSED_BYTES, DEFAULT_ZSTD_LEVEL, compress_adaptive,
     decompress_bounded,
 };
+#[cfg(feature = "experimental-cascade")]
+use crate::crypto::aead::select_random_cascade_suite;
 use crate::crypto::aead::{
     AEAD_TAG_LEN, CipherSuite, CipherSuiteId, MANIFEST_CIPHERTEXT_LEN, MANIFEST_PLAINTEXT_LEN,
-    XCHACHA20_NONCE_LEN, XChaCha20Suite, decrypt_manifest, encrypt_manifest, suite_for_id,
+    XChaCha20Suite, decrypt_manifest, encrypt_manifest, generate_payload_nonces, suite_for_id,
 };
 use crate::crypto::kdf::{
     KdfParams, derive_manifest_key, derive_root_key_with_params, derive_scatter_key, random_array,
@@ -51,9 +53,13 @@ pub struct HideOptions {
     pub compression_level: i32,
     /// `oxipng` lossless filter/DEFLATE optimization preset (`0..=6`, default `2`).
     pub oxipng_preset: u8,
-    /// Embedding mode for PNG carriers (`PngV1Lsb` default, or `PngV2HillStc7`).
+    /// Embedding mode for PNG carriers (`PngV1Lsb` default, `PngV2HillStc7`, or `PngV3HillStc10`).
     /// Ignored for JPEG carriers (which always use `JpegUerdStc7`).
     pub embedding_mode: EmbeddingMode,
+    /// Opt-in Phase 6 randomized two-pass cascade (`0x02`/`0x03`, requires `experimental-cascade`).
+    pub experimental_cascade: bool,
+    /// Optional explicit cipher suite override (intended for Phase 6 deterministic testing).
+    pub cipher_suite_override: Option<CipherSuiteId>,
     pub(crate) kdf_params: KdfParams,
 }
 
@@ -63,9 +69,37 @@ impl Default for HideOptions {
             compression_level: DEFAULT_ZSTD_LEVEL,
             oxipng_preset: 2,
             embedding_mode: EmbeddingMode::PngV1Lsb,
+            experimental_cascade: false,
+            cipher_suite_override: None,
             kdf_params: KdfParams::production(),
         }
     }
+}
+
+fn resolve_hide_suite(options: &HideOptions) -> Result<Box<dyn CipherSuite>> {
+    if let Some(id) = options.cipher_suite_override {
+        return suite_for_id(id).map_err(|_| {
+            RibbonError::InvalidInput(
+                "requested cascade cipher suite requires building with `--features experimental-cascade`"
+                    .into(),
+            )
+        });
+    }
+    if options.experimental_cascade {
+        #[cfg(feature = "experimental-cascade")]
+        {
+            let suite_id = select_random_cascade_suite()?;
+            return suite_for_id(suite_id);
+        }
+        #[cfg(not(feature = "experimental-cascade"))]
+        {
+            return Err(RibbonError::InvalidInput(
+                "experimental-cascade mode requires building with `--features experimental-cascade`"
+                    .into(),
+            ));
+        }
+    }
+    Ok(Box::new(XChaCha20Suite))
 }
 
 /// Configuration options for extracting a payload from a stego carrier.
@@ -94,6 +128,8 @@ pub struct HideOutput {
     pub stats: EmbedStats,
     /// Compression algorithm selected by the exact-size rule.
     pub compression: CompressionId,
+    /// AEAD suite identifier encoded inside the manifest.
+    pub cipher_suite: CipherSuiteId,
     /// Byte length of Region 3 ciphertext (including AEAD tag).
     pub payload_cipher_len: u64,
 }
@@ -111,6 +147,8 @@ pub struct HideAnyOutput {
     pub stats: EmbedStats,
     /// Compression algorithm selected by the exact-size rule.
     pub compression: CompressionId,
+    /// AEAD suite identifier encoded inside the manifest.
+    pub cipher_suite: CipherSuiteId,
     /// Byte length of Region 3 ciphertext (including AEAD tag).
     pub payload_cipher_len: u64,
 }
@@ -127,6 +165,8 @@ pub struct ExtractedPayload {
     pub compression: CompressionId,
     /// Embedding mode recorded in the manifest.
     pub embedding_mode: EmbeddingMode,
+    /// AEAD cipher suite used to wrap the payload.
+    pub cipher_suite: CipherSuiteId,
 }
 
 /// Detects carrier format from magic bytes (`PNG` vs `JPEG SOI`).
@@ -150,7 +190,7 @@ pub fn inspect_carrier_capacity(bytes: &[u8]) -> Result<CapacityInfo> {
     }
 }
 
-/// Embeds `payload` (labeled `filename`) into `cover_png` in memory (`PngV1Lsb` or `PngV2HillStc7`).
+/// Embeds `payload` (labeled `filename`) into `cover_png` in memory (`PngV1Lsb`, `PngV2HillStc7`, or `PngV3HillStc10`).
 pub fn hide_png_in_memory(
     cover_png: &[u8],
     payload: &[u8],
@@ -160,7 +200,7 @@ pub fn hide_png_in_memory(
 ) -> Result<HideOutput> {
     if !matches!(
         options.embedding_mode,
-        EmbeddingMode::PngV1Lsb | EmbeddingMode::PngV2HillStc7
+        EmbeddingMode::PngV1Lsb | EmbeddingMode::PngV2HillStc7 | EmbeddingMode::PngV3HillStc10
     ) {
         return Err(RibbonError::InvalidInput(format!(
             "embedding mode {:?} is not supported for PNG encoding",
@@ -169,9 +209,9 @@ pub fn hide_png_in_memory(
     }
 
     let mut img: PngImage = decode_validated_png(cover_png)?;
+    let suite = resolve_hide_suite(options)?;
     let (compression, compressed_payload) = compress_adaptive(payload, options.compression_level)?;
 
-    let suite = XChaCha20Suite;
     let payload_cipher_len = compressed_payload
         .len()
         .checked_add(suite.tag_overhead())
@@ -196,9 +236,7 @@ pub fn hide_png_in_memory(
     };
 
     let master_key: LockedKey<32> = random_locked_key()?;
-    let nonce_outer_24: [u8; XCHACHA20_NONCE_LEN] = random_array()?;
-    let mut payload_nonce_outer = [0u8; 32];
-    payload_nonce_outer[..XCHACHA20_NONCE_LEN].copy_from_slice(&nonce_outer_24);
+    let (payload_nonce_outer, payload_nonce_inner) = generate_payload_nonces(suite.id())?;
 
     let root_key = derive_root_key_with_params(password, &salt, options.kdf_params)?;
     let k_scatter = derive_scatter_key(&root_key);
@@ -206,12 +244,12 @@ pub fn hide_png_in_memory(
 
     let manifest = Manifest {
         format_version: FORMAT_VERSION,
-        cipher_suite: CipherSuiteId::XChaCha20Poly1305,
+        cipher_suite: suite.id(),
         compression,
         payload_cipher_len,
         payload_raw_len: payload.len() as u64,
         payload_nonce_outer,
-        payload_nonce_inner: [0u8; 32],
+        payload_nonce_inner,
         payload_master_key: *master_key.as_bytes(),
         filename: filename.to_owned(),
         embedding_mode: options.embedding_mode,
@@ -227,7 +265,7 @@ pub fn hide_png_in_memory(
     let payload_ciphertext = suite.encrypt(
         &master_key,
         &payload_nonce_outer,
-        &[0u8; 32],
+        &payload_nonce_inner,
         &compressed_payload,
         &p_aad,
     )?;
@@ -258,6 +296,12 @@ pub fn hide_png_in_memory(
             let stc_coords = shuffler.take_n(&mut remaining_coords, rest_len);
             modified_channels += embed_bytes_hill_stc(&mut img, &stc_coords, &payload_ciphertext)?;
         }
+        EmbeddingMode::PngV3HillStc10 => {
+            let rest_len = remaining_coords.len().saturating_sub(shuffler.cursor());
+            let stc_coords = shuffler.take_n(&mut remaining_coords, rest_len);
+            modified_channels +=
+                embed_bytes_hill_stc_h10(&mut img, &stc_coords, &payload_ciphertext)?;
+        }
         _ => unreachable!(),
     }
 
@@ -282,6 +326,7 @@ pub fn hide_png_in_memory(
         stego_png,
         stats,
         compression,
+        cipher_suite: suite.id(),
         payload_cipher_len,
     })
 }
@@ -328,7 +373,7 @@ pub fn extract_png_from_memory(
 
     if !matches!(
         manifest.embedding_mode,
-        EmbeddingMode::PngV1Lsb | EmbeddingMode::PngV2HillStc7
+        EmbeddingMode::PngV1Lsb | EmbeddingMode::PngV2HillStc7 | EmbeddingMode::PngV3HillStc10
     ) {
         return Err(RibbonError::UnsupportedCarrier(format!(
             "embedding mode {:?} is not supported in this decoder version",
@@ -365,6 +410,12 @@ pub fn extract_png_from_memory(
             let msg_bits = stc_extract_h7(&stego_bits, cipher_bits);
             bits_to_bytes_lsb(&msg_bits)
         }
+        EmbeddingMode::PngV3HillStc10 => {
+            let stc_coords = shuffler.take_n(&mut remaining_coords, available_remaining);
+            let stego_bits: Vec<u8> = stc_coords.iter().map(|&c| img.pixels[c] & 1).collect();
+            let msg_bits = stc_extract_h10(&stego_bits, cipher_bits);
+            bits_to_bytes_lsb(&msg_bits)
+        }
         _ => unreachable!(),
     };
 
@@ -398,6 +449,7 @@ pub fn extract_png_from_memory(
         data: raw_data,
         compression: manifest.compression,
         embedding_mode: manifest.embedding_mode,
+        cipher_suite: manifest.cipher_suite,
     })
 }
 
@@ -411,9 +463,9 @@ pub fn hide_jpeg_in_memory(
     options: &HideOptions,
 ) -> Result<HideAnyOutput> {
     let (meta, mut coeffs) = decode_validated_jpeg(cover_jpeg)?;
+    let suite = resolve_hide_suite(options)?;
     let (compression, compressed_payload) = compress_adaptive(payload, options.compression_level)?;
 
-    let suite = XChaCha20Suite;
     let payload_cipher_len = compressed_payload
         .len()
         .checked_add(suite.tag_overhead())
@@ -438,9 +490,7 @@ pub fn hide_jpeg_in_memory(
     };
 
     let master_key: LockedKey<32> = random_locked_key()?;
-    let nonce_outer_24: [u8; XCHACHA20_NONCE_LEN] = random_array()?;
-    let mut payload_nonce_outer = [0u8; 32];
-    payload_nonce_outer[..XCHACHA20_NONCE_LEN].copy_from_slice(&nonce_outer_24);
+    let (payload_nonce_outer, payload_nonce_inner) = generate_payload_nonces(suite.id())?;
 
     let root_key = derive_root_key_with_params(password, &salt, options.kdf_params)?;
     let k_scatter = derive_scatter_key(&root_key);
@@ -448,12 +498,12 @@ pub fn hide_jpeg_in_memory(
 
     let manifest = Manifest {
         format_version: FORMAT_VERSION,
-        cipher_suite: CipherSuiteId::XChaCha20Poly1305,
+        cipher_suite: suite.id(),
         compression,
         payload_cipher_len,
         payload_raw_len: payload.len() as u64,
         payload_nonce_outer,
-        payload_nonce_inner: [0u8; 32],
+        payload_nonce_inner,
         payload_master_key: *master_key.as_bytes(),
         filename: filename.to_owned(),
         embedding_mode: EmbeddingMode::JpegUerdStc7,
@@ -469,7 +519,7 @@ pub fn hide_jpeg_in_memory(
     let payload_ciphertext = suite.encrypt(
         &master_key,
         &payload_nonce_outer,
-        &[0u8; 32],
+        &payload_nonce_inner,
         &compressed_payload,
         &p_aad,
     )?;
@@ -510,6 +560,7 @@ pub fn hide_jpeg_in_memory(
         stego_bytes: stego_jpeg,
         stats,
         compression,
+        cipher_suite: suite.id(),
         payload_cipher_len,
     })
 }
@@ -615,6 +666,7 @@ pub fn extract_jpeg_from_memory(
         data: raw_data,
         compression: manifest.compression,
         embedding_mode: manifest.embedding_mode,
+        cipher_suite: manifest.cipher_suite,
     })
 }
 
@@ -635,6 +687,7 @@ pub fn hide_auto_in_memory(
                 stego_bytes: out.stego_png,
                 stats: out.stats,
                 compression: out.compression,
+                cipher_suite: out.cipher_suite,
                 payload_cipher_len: out.payload_cipher_len,
             })
         }
@@ -773,7 +826,11 @@ mod tests {
         let payload = b"Flower Ribbon test payload! ".repeat(40);
         let expected_hash = blake3::hash(&payload);
 
-        for mode in [EmbeddingMode::PngV1Lsb, EmbeddingMode::PngV2HillStc7] {
+        for mode in [
+            EmbeddingMode::PngV1Lsb,
+            EmbeddingMode::PngV2HillStc7,
+            EmbeddingMode::PngV3HillStc10,
+        ] {
             for color_type in [ColorType::Rgb, ColorType::Rgba] {
                 let cover = make_synthetic_png(120, 120, color_type, BitDepth::Eight, false);
                 let hidden = hide_png_in_memory(

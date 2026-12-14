@@ -7,7 +7,7 @@ use std::path::Path;
 use ribbon_core::carrier::StealthBudgetTier;
 use ribbon_core::carrier::png::{PngImage, decode_validated_png};
 use ribbon_core::codec::compress_adaptive;
-use ribbon_core::crypto::aead::AEAD_TAG_LEN;
+use ribbon_core::crypto::aead::{AEAD_TAG_LEN, CASCADE_TAG_OVERHEAD};
 use ribbon_core::format::CarrierTypeId;
 use ribbon_core::pipeline::inspect_carrier_capacity;
 use slint::{Image, Rgb8Pixel, Rgba8Pixel, SharedPixelBuffer};
@@ -59,6 +59,7 @@ pub fn compute_hide_budget(
     cover_path: &Path,
     payload_path: &Path,
     compression_level: i32,
+    experimental_cascade: bool,
 ) -> Result<BudgetPreview, String> {
     let cover_bytes = fs::read(cover_path).map_err(|e| format!("failed to read cover: {e}"))?;
     let cap = inspect_carrier_capacity(&cover_bytes).map_err(|e| e.to_string())?;
@@ -67,7 +68,12 @@ pub fn compute_hide_budget(
         Zeroizing::new(fs::read(payload_path).map_err(|e| format!("failed to read payload: {e}"))?);
     let (_, compressed) =
         compress_adaptive(&payload_bytes, compression_level).map_err(|e| e.to_string())?;
-    let cipher_len = (compressed.len() + AEAD_TAG_LEN) as u64;
+    let tag_len = if experimental_cascade {
+        CASCADE_TAG_OVERHEAD
+    } else {
+        AEAD_TAG_LEN
+    };
+    let cipher_len = (compressed.len() + tag_len) as u64;
 
     let (density, tier) = cap.evaluate_budget(cipher_len);
     let (tier_code, tier_label) = match tier {
@@ -175,10 +181,10 @@ mod tests {
         std::fs::write(&cover_tiny, make_rgb_png(20, 20)).unwrap();
         std::fs::write(&payload, b"hello stealth budget!").unwrap();
 
-        let green = compute_hide_budget(&cover_large, &payload, 9).unwrap();
+        let green = compute_hide_budget(&cover_large, &payload, 9, false).unwrap();
         assert_eq!(green.tier_code, 1);
 
-        let over = compute_hide_budget(&cover_tiny, &payload, 9).unwrap();
+        let over = compute_hide_budget(&cover_tiny, &payload, 9, false).unwrap();
         assert_eq!(over.tier_code, 4);
     }
 }

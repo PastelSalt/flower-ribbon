@@ -19,6 +19,13 @@ tempfile.workspace = true
 png.workspace = true
 oxipng.workspace = true
 dct-io.workspace = true
+aegis = { workspace = true, optional = true }
+ascon-aead = { workspace = true, optional = true }
+
+[features]
+default = []
+experimental-cascade = ["dep:aegis"]
+research-ascon = ["dep:ascon-aead"]
 
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true

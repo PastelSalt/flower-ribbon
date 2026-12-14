@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use clap::{Args, Subcommand, ValueEnum};
 use ribbon_core::carrier::StealthBudgetTier;
 use ribbon_core::codec::{CompressionId, DEFAULT_ZSTD_LEVEL, MAX_ZSTD_LEVEL, compress_adaptive};
-use ribbon_core::crypto::aead::AEAD_TAG_LEN;
+use ribbon_core::crypto::aead::{AEAD_TAG_LEN, CASCADE_TAG_OVERHEAD};
 use ribbon_core::format::{CarrierTypeId, EmbeddingMode};
 use ribbon_core::pipeline::{
     ExtractOptions, HideOptions, detect_carrier_type, extract_auto_to_dir, hide_auto_to_file,
@@ -25,6 +25,8 @@ pub enum CliPngMode {
     PngV1,
     /// PNG v2: Pure-Rust HILL cost map + Syndrome-Trellis Codes (`h = 7`).
     PngV2,
+    /// PNG v3: Pure-Rust HILL cost map + high-efficiency Syndrome-Trellis Codes (`h = 10`).
+    PngV3,
 }
 
 impl From<CliPngMode> for EmbeddingMode {
@@ -32,6 +34,7 @@ impl From<CliPngMode> for EmbeddingMode {
         match m {
             CliPngMode::PngV1 => Self::PngV1Lsb,
             CliPngMode::PngV2 => Self::PngV2HillStc7,
+            CliPngMode::PngV3 => Self::PngV3HillStc10,
         }
     }
 }
@@ -63,6 +66,10 @@ pub struct InspectArgs {
     #[arg(long, value_name = "BYTES", conflicts_with = "payload")]
     pub payload_bytes: Option<u64>,
 
+    /// Account for Phase 6 experimental randomized cascade (`+32`B AEAD overhead).
+    #[arg(long)]
+    pub experimental_cascade: bool,
+
     /// Emit JSON instead of human-readable text.
     #[arg(long)]
     pub json: bool,
@@ -82,9 +89,13 @@ pub struct HideArgs {
     #[arg(long, value_name = "IMAGE")]
     pub out: PathBuf,
 
-    /// PNG embedding mode (`png-v1` ±1 LSB or `png-v2` HILL+STC; auto-uses UERD+STC for JPEG).
+    /// PNG embedding mode (`png-v1` ±1 LSB, `png-v2` HILL+STC h=7, `png-v3` HILL+STC h=10).
     #[arg(long, value_enum, default_value_t = CliPngMode::PngV1)]
     pub mode: CliPngMode,
+
+    /// Opt-in Phase 6 randomized cascade (`XChaCha20 <-> AEGIS-256`, requires feature build).
+    #[arg(long)]
+    pub experimental_cascade: bool,
 
     /// Zstandard compression level (`0..=19`).
     #[arg(long, default_value_t = DEFAULT_ZSTD_LEVEL, value_parser = clap::value_parser!(i32).range(0..=i64::from(MAX_ZSTD_LEVEL)))]
@@ -126,9 +137,13 @@ pub struct EvalArgs {
     #[arg(long, value_name = "FILE")]
     pub payload: PathBuf,
 
-    /// PNG embedding mode (`png-v1` or `png-v2`; ignored for JPEG).
+    /// PNG embedding mode (`png-v1`, `png-v2`, or `png-v3`; ignored for JPEG).
     #[arg(long, value_enum, default_value_t = CliPngMode::PngV1)]
     pub mode: CliPngMode,
+
+    /// Opt-in Phase 6 randomized cascade (`XChaCha20 <-> AEGIS-256`, requires feature build).
+    #[arg(long)]
+    pub experimental_cascade: bool,
 
     /// Zstandard compression level (`0..=19`).
     #[arg(long, default_value_t = DEFAULT_ZSTD_LEVEL, value_parser = clap::value_parser!(i32).range(0..=i64::from(MAX_ZSTD_LEVEL)))]
@@ -253,16 +268,21 @@ fn run_inspect(args: InspectArgs) -> Result<(), String> {
         .map_err(|err| format!("failed to read cover '{}': {err}", args.cover.display()))?;
     let cap = inspect_carrier_capacity(&cover_bytes).map_err(|err| err.to_string())?;
 
+    let tag_overhead = if args.experimental_cascade {
+        CASCADE_TAG_OVERHEAD
+    } else {
+        AEAD_TAG_LEN
+    };
     let preview_cipher_bytes = if let Some(payload_path) = &args.payload {
         let payload = Zeroizing::new(fs::read(payload_path).map_err(|err| {
             format!("failed to read payload '{}': {err}", payload_path.display())
         })?);
         let (_, compressed) =
             compress_adaptive(&payload, DEFAULT_ZSTD_LEVEL).map_err(|err| err.to_string())?;
-        Some((compressed.len() + AEAD_TAG_LEN) as u64)
+        Some((compressed.len() + tag_overhead) as u64)
     } else {
         args.payload_bytes
-            .map(|n| n.saturating_add(AEAD_TAG_LEN as u64))
+            .map(|n| n.saturating_add(tag_overhead as u64))
     };
 
     let (preview_density, preview_tier) = match preview_cipher_bytes {
@@ -323,6 +343,7 @@ fn run_hide(args: HideArgs) -> Result<(), String> {
     opts.compression_level = args.compression_level;
     opts.oxipng_preset = args.oxipng_preset;
     opts.embedding_mode = args.mode.into();
+    opts.experimental_cascade = args.experimental_cascade;
 
     let out = hide_auto_to_file(&args.cover, &args.payload, &args.out, pw.as_bytes(), &opts)
         .map_err(|err| err.to_string())?;
@@ -344,10 +365,11 @@ fn run_hide(args: HideArgs) -> Result<(), String> {
     }
 
     println!(
-        "Embedded into {} ({}, {:?}, {}x{}, codec={}, cipher={}B, density={:.4} {rate_unit} [{}], modified={}/{} slots, size={}B)",
+        "Embedded into {} ({}, {:?}, suite={:?}, {}x{}, codec={}, cipher={}B, density={:.4} {rate_unit} [{}], modified={}/{} slots, size={}B)",
         args.out.display(),
         carrier_label(out.carrier_type),
         out.embedding_mode,
+        out.cipher_suite,
         out.stats.width,
         out.stats.height,
         compression_label(out.compression),
@@ -371,11 +393,12 @@ fn run_extract(args: ExtractArgs) -> Result<(), String> {
             .map_err(|err| err.to_string())?;
 
     println!(
-        "Extracted {} ({} bytes, codec={}, mode={:?})",
+        "Extracted {} ({} bytes, codec={}, mode={:?}, suite={:?})",
         dest_path.display(),
         extracted.data.len(),
         compression_label(extracted.compression),
         extracted.embedding_mode,
+        extracted.cipher_suite,
     );
     Ok(())
 }
@@ -397,6 +420,7 @@ fn run_eval(args: EvalArgs) -> Result<(), String> {
     hide_opts.compression_level = args.compression_level;
     hide_opts.oxipng_preset = args.oxipng_preset;
     hide_opts.embedding_mode = args.mode.into();
+    hide_opts.experimental_cascade = args.experimental_cascade;
 
     match detect_carrier_type(&cover_bytes).map_err(|err| err.to_string())? {
         CarrierTypeId::Png => {

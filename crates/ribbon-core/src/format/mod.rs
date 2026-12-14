@@ -7,7 +7,7 @@ use zeroize::{Zeroize, Zeroizing};
 use crate::FORMAT_VERSION;
 use crate::codec::CompressionId;
 use crate::crypto::aead::{
-    AEAD_TAG_LEN, CipherSuiteId, MANIFEST_PLAINTEXT_LEN, XCHACHA20_NONCE_LEN,
+    AEAD_TAG_LEN, CipherSuiteId, MANIFEST_PLAINTEXT_LEN, has_valid_nonce_padding,
 };
 use crate::error::{Result, RibbonError};
 
@@ -146,12 +146,13 @@ impl Manifest {
             )));
         }
 
-        if self.cipher_suite == CipherSuiteId::XChaCha20Poly1305
-            && (self.payload_nonce_outer[XCHACHA20_NONCE_LEN..] != [0u8; 8]
-                || self.payload_nonce_inner != [0u8; 32])
-        {
+        if !has_valid_nonce_padding(
+            self.cipher_suite,
+            &self.payload_nonce_outer,
+            &self.payload_nonce_inner,
+        ) {
             return Err(RibbonError::InvalidInput(
-                "unused nonce bytes must be zero in single-AEAD mode".into(),
+                "unused nonce bytes must be zero for selected cipher suite".into(),
             ));
         }
 
@@ -197,10 +198,7 @@ impl Manifest {
         let mut payload_nonce_inner = [0u8; 32];
         payload_nonce_inner.copy_from_slice(&bytes[52..84]);
 
-        if cipher_suite == CipherSuiteId::XChaCha20Poly1305
-            && (payload_nonce_outer[XCHACHA20_NONCE_LEN..] != [0u8; 8]
-                || payload_nonce_inner != [0u8; 32])
-        {
+        if !has_valid_nonce_padding(cipher_suite, &payload_nonce_outer, &payload_nonce_inner) {
             return Err(RibbonError::AuthenticationFailed);
         }
 
