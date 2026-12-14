@@ -1,19 +1,48 @@
 # Codebase Map
 
-> Describes the **current** repository contents only. No Rust workspace, crates, applications, or build artifacts have been scaffolded yet.
+> Describes the **current** repository contents (Phase 0 workspace skeleton + documentation baseline). Core logic modules (`crypto`, `codec`, `format`, `carrier`) are scheduled for Phases 1–5.
 
 ## Repository Structure
 
 ```text
 flower-ribbon/
-├── CODEMAP.md          # Current repository index (this file)
-├── INSTRUCTIONS.md     # Documentation maintenance rules for contributors and agents
-├── LOG.md              # Chronological activity log and entry template
-├── PROJECT-SPECS.md    # Technical specification and phased implementation roadmap
-├── README.md           # Project overview and current setup status
-├── docs/               # Technical research & architecture documentation
-│   ├── RESEARCH.md     # Deep technical audit: crates, crypto, STC/HILL/UERD, eval, Windows hygiene
-│   └── plans/          # Modularized phased implementation plans (v1 baseline)
+├── .cargo/
+│   └── config.toml            # Release --remap-path-prefix for x86_64-pc-windows-msvc
+├── .gitignore                 # Ignores /target, /samples, editor/OS temp files
+├── Cargo.lock                 # Pinned Rust 1.88+ compatible workspace lockfile
+├── Cargo.toml                 # 4-member Cargo workspace (Edition 2024, MSRV 1.88, release hardening)
+├── CODEMAP.md                 # Current repository index (this file)
+├── INSTRUCTIONS.md            # Documentation maintenance rules for contributors and agents
+├── LOG.md                     # Chronological activity log and entry template
+├── PROJECT-SPECS.md           # Technical specification and phased implementation roadmap
+├── README.md                  # Project overview, workspace status, and build/test commands
+├── apps/
+│   ├── ribbon-cli/            # Headless CLI binary crate (Phase 0 stub)
+│   │   ├── Cargo.toml
+│   │   └── src/
+│   │       └── main.rs
+│   └── ribbon-ui/             # Native Windows Slint 1.19 GUI app (Phase 0 stub)
+│       ├── Cargo.toml
+│       ├── build.rs
+│       ├── src/
+│       │   └── main.rs
+│       └── ui/
+│           └── app.slint
+├── crates/
+│   ├── ribbon-core/           # Core engine crate (zero UI dependencies; Phase 0 stub)
+│   │   ├── Cargo.toml
+│   │   └── src/
+│   │       └── lib.rs
+│   └── ribbon-eval/           # Quantitative evaluation crate (Phase 0 stub)
+│       ├── Cargo.toml
+│       └── src/
+│           └── lib.rs
+├── docs/                      # Technical documentation & modular plans
+│   ├── RESEARCH.md            # Deep technical audit: crates, crypto, STC/HILL/UERD, eval, Windows hygiene
+│   ├── architecture.md        # System crate boundaries, pipeline data flow, key hierarchy
+│   ├── limitations.md         # Supported/rejected image variants and operational limitations
+│   ├── threat-model.md        # Protected assets, adversary profiles, and explicit non-goals
+│   └── plans/                 # Modularized phased implementation plans (v1 baseline)
 │       ├── README.md
 │       ├── phase-0-feasibility.md
 │       ├── phase-1-core-engine.md
@@ -22,7 +51,7 @@ flower-ribbon/
 │       ├── phase-4-native-gui.md
 │       ├── phase-5-jpeg-adaptive-png.md
 │       └── phase-6-experimental-backlog.md
-└── samples/            # Local benchmark covers & payload fixtures (to be gitignored in Phase 0)
+└── samples/                   # Local benchmark covers & payload fixtures (gitignored)
     ├── sample-{1..3}.jpg
     ├── sample-{1..3}.png
     └── payload/
@@ -33,12 +62,16 @@ flower-ribbon/
 
 | Path | Current Role |
 | --- | --- |
-| `README.md` | Project summary, current pre-implementation status, documentation links, and upcoming toolchain prerequisites. |
-| `PROJECT-SPECS.md` | Authoritative technical specification covering cryptography, binary manifest layout, compression, PNG/JPEG carriers, evaluation metrics, GUI design, and Phases 0–6. |
-| `INSTRUCTIONS.md` | Mandatory documentation maintenance rules (`LOG.md`, `CODEMAP.md`, `README.md`, and cross-referencing). |
-| `CODEMAP.md` | Maintained index of existing files, directories, and responsibilities. |
-| `LOG.md` | Entry template and chronological record of repository edits and checks. |
-| `docs/` | Technical documentation directory (`RESEARCH.md` and `plans/`; additional Phase 0 docs planned). |
-| `docs/RESEARCH.md` | Verified crate audit, key-schedule & PRNG spec, steganographic desync resolutions (bootstrap invariance, HILL+STC, JPEG UERD+Wet-Paper STC), eval formulas, and Windows hygiene. |
+| `Cargo.toml` / `Cargo.lock` | Workspace manifest (`resolver = "3"`, `edition = "2024"`, MSRV `1.88`), pinned v1.0 dependencies, and hardened `[profile.release]`. |
+| `.cargo/config.toml` | Strips local workspace path prefixes during Windows `x86_64` MSVC builds. |
+| `crates/ribbon-core/` | Core library stub exporting `FORMAT_VERSION` and compile-linking all pinned cryptography, compression, PNG, and Win32 crates with zero UI dependencies. |
+| `crates/ribbon-eval/` | Evaluation library stub linked to `ribbon-core`, `blake3`, `png`, and `image`. |
+| `apps/ribbon-cli/` | CLI application stub linking `ribbon-core` and `ribbon-eval`. |
+| `apps/ribbon-ui/` | Native Slint `1.19` (`renderer-femtovg`) Windows GUI stub with `backdrop-blur` window smoke test. |
+| `docs/architecture.md` | Crate dependency boundaries, 6-stage pipeline diagram, and 3-region bitstream contract. |
+| `docs/threat-model.md` | Protected assets, adversary mitigations, and non-goals. |
+| `docs/limitations.md` | Supported/rejected PNG and JPEG variants plus operational caveats. |
+| `docs/RESEARCH.md` | Verified crate audit, deterministic PRNG/KDF spec, HILL+STC, JPEG UERD+Wet-Paper STC, eval formulas, and Windows hygiene. |
 | `docs/plans/` | Modularized per-phase execution checklists (`v1` baseline: `README.md` + `phase-0` through `phase-6`). |
-| `samples/` | User-supplied local cover images (Baseline `SOF0` JPEGs + 8-bit RGB PNG conversions) and UTF-8 test payload `艦上LOYALTY.txt`. |
+| `README.md` / `INSTRUCTIONS.md` / `CODEMAP.md` / `LOG.md` / `PROJECT-SPECS.md` | Project overview, maintenance rules, codebase index, activity log, and authoritative specification. |
+| `samples/` | User-supplied local cover images (Baseline `SOF0` JPEGs + 8-bit RGB PNG conversions) and UTF-8 test payload `艦上LOYALTY.txt` (gitignored). |

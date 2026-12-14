@@ -1,0 +1,39 @@
+export component AppWindow inherits Window {
+    title: "Flower Ribbon";
+    preferred-width: 720px;
+    preferred-height: 460px;
+    background: #fff7f9;
+
+    in property <string> status-text: "Phase 0 Skeleton — Native Slint 1.19 Ready";
+
+    Rectangle {
+        width: 520px;
+        height: 220px;
+        border-radius: 18px;
+        background: #ffffffcc;
+        backdrop-blur: 12px;
+        border-width: 1px;
+        border-color: #f3c6d3;
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 12px;
+            alignment: center;
+
+            Text {
+                text: "Flower Ribbon";
+                font-size: 26px;
+                font-weight: 700;
+                color: #4a2c38;
+                horizontal-alignment: center;
+            }
+
+            Text {
+                text: root.status-text;
+                font-size: 14px;
+                color: #7c5866;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}

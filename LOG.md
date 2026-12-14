@@ -79,3 +79,19 @@
   * `MODIFIED`: `docs/plans/phase-0-feasibility.md` — Recorded user-approved Phase 0 decisions (`git init -b main`, `/samples` in `.gitignore`, `resolver = "3"`, `license = "MIT OR Apache-2.0"`).
   * `MODIFIED`: `docs/plans/phase-2-png-v1-eval.md` — Pinned exact 10-byte `K_boot` IKM serialization and defensive Region 3 length/capacity bounds check before allocation.
 * **Branch / Commit Ref:** `N/A` (`not yet a Git repository`)
+
+
+### `[2026-12-14 19:20 PHT]` — Phase 0: Workspace Scaffold, Dependency Verification & Baseline Docs
+* **Author / Contributor:** Antigravity
+* **Category:** `Feat`
+* **Summary:** Initialized the Git repository on `main` (initial docs commit `aad8119`), scaffolded the 4-member Cargo workspace (`ribbon-core`, `ribbon-eval`, `ribbon-cli`, `ribbon-ui`) with pinned Rust 1.88+ dependencies and hardened release settings, authored `docs/{architecture,threat-model,limitations}.md`, and verified clean builds, zero clippy warnings, passing smoke tests, zero UI dependencies in `ribbon-core`, and `renderer-femtovg` in `ribbon-ui`.
+* **Files Changed:**
+  * `ADDED`: `.gitignore`, `.cargo/config.toml`, `Cargo.toml`, `Cargo.lock` — Git ignore rules (`/target`, `/samples`), path-remapping, and 4-member workspace manifest (`resolver = "3"`, `edition = "2024"`, `license = "MIT OR Apache-2.0"`).
+  * `ADDED`: `crates/ribbon-core/{Cargo.toml,src/lib.rs}` — UI-free core library stub verifying all 12 pinned core dependencies.
+  * `ADDED`: `crates/ribbon-eval/{Cargo.toml,src/lib.rs}` — Evaluation library stub linked to `ribbon-core`, `blake3`, `png`, and `image`.
+  * `ADDED`: `apps/ribbon-cli/{Cargo.toml,src/main.rs}` — CLI binary stub.
+  * `ADDED`: `apps/ribbon-ui/{Cargo.toml,build.rs,src/main.rs,ui/app.slint}` — Slint `1.19` (`renderer-femtovg`) native Windows GUI stub with `backdrop-blur` card.
+  * `ADDED`: `docs/architecture.md`, `docs/threat-model.md`, `docs/limitations.md` — Foundational Phase 0 architecture, threat model, and variant/limitation docs.
+  * `MODIFIED`: `docs/plans/phase-0-feasibility.md`, `docs/plans/README.md`, `CODEMAP.md`, `README.md` — Marked Phase 0 completed and updated codebase index/README build instructions.
+* **Validation:** `cargo check --workspace` (exit `0`, `2.79s`), `cargo clippy --workspace --all-targets -- -D warnings` (exit `0`, `19.40s`), `cargo test --workspace` (exit `0`, `4` passed, `0` failed), `cargo tree -p ribbon-core --depth 1` (zero UI deps), `cargo tree -p ribbon-ui -e features -i slint --depth 1` (`renderer-femtovg` active).
+* **Branch / Commit Ref:** `main` (`Phase 0 commit`)

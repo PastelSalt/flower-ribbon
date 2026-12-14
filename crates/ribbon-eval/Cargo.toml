@@ -1,0 +1,13 @@
+[package]
+name = "ribbon-eval"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+ribbon-core = { path = "../ribbon-core" }
+blake3.workspace = true
+png.workspace = true
+image.workspace = true

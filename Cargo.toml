@@ -1,0 +1,38 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/ribbon-core",
+    "crates/ribbon-eval",
+    "apps/ribbon-cli",
+    "apps/ribbon-ui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
+authors = ["Kyle Zoleta"]
+
+[workspace.dependencies]
+argon2 = "0.6.0"
+blake3 = "1.8.9"
+chacha20poly1305 = "0.11.0"
+chacha20 = "0.10.2"
+getrandom = "0.4.4"
+zeroize = { version = "1.9.2", features = ["derive"] }
+secrecy = "0.10.3"
+windows-sys = { version = "0.101.0", features = ["Win32_System_Memory"] }
+zstd = "0.14.5"
+tempfile = "3.27.0"
+png = "0.18.1"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+oxipng = "10.2.1"
+slint = "1.19"
+slint-build = "1.19"
+
+[profile.release]
+strip = true
+lto = "fat"
+codegen-units = 1
+panic = "abort"
