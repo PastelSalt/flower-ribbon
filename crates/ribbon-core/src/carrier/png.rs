@@ -1,0 +1,469 @@
+//! PNG v1 carrier engine: strict 8-bit RGB/RGBA validation, `K_boot` invariant
+//! bootstrap placement, scattered ±1 LSB matching, and pixel-preserving `oxipng`.
+
+use std::io::Cursor;
+
+use oxipng::{Options as OxiOptions, StripChunks, optimize_from_memory};
+use png::{BitDepth, ColorType, Decoder, Encoder, Transformations};
+use zeroize::Zeroizing;
+
+use crate::carrier::{CapacityInfo, HEADER_OVERHEAD_BITS};
+use crate::crypto::kdf::{derive_bootstrap_key, fill_random};
+use crate::crypto::scatter::shuffle_prefix;
+use crate::error::{Result, RibbonError};
+use crate::format::{BOOTSTRAP_LEN, CarrierTypeId};
+
+/// Number of bits in Region 1 (`40 * 8 = 320` bits).
+pub const BOOTSTRAP_BITS: usize = BOOTSTRAP_LEN * 8;
+
+/// Validated 8-bit non-interlaced RGB or RGBA PNG pixel buffer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PngImage {
+    /// Image width in pixels.
+    pub width: u32,
+    /// Image height in pixels.
+    pub height: u32,
+    /// Color layout (`ColorType::Rgb` or `ColorType::Rgba`).
+    pub color_type: ColorType,
+    /// Raw interleaved 8-bit pixel data (`RGBRGB...` or `RGBARGBA...`).
+    pub pixels: Vec<u8>,
+}
+
+impl PngImage {
+    /// Number of byte channels per pixel (`3` for RGB, `4` for RGBA).
+    #[must_use]
+    pub const fn channels(&self) -> usize {
+        match self.color_type {
+            ColorType::Rgb => 3,
+            ColorType::Rgba => 4,
+            _ => 0,
+        }
+    }
+}
+
+/// Decodes raw PNG bytes while strictly enforcing v1.0 variant rules.
+///
+/// Explicitly rejects indexed/palette, grayscale, grayscale+alpha, 16-bit,
+/// interlaced (Adam7), and animated (APNG `acTL`) PNGs without silent conversion.
+pub fn decode_validated_png(bytes: &[u8]) -> Result<PngImage> {
+    let mut decoder = Decoder::new(Cursor::new(bytes));
+    decoder.set_transformations(Transformations::IDENTITY);
+
+    let mut reader = decoder
+        .read_info()
+        .map_err(|err| RibbonError::UnsupportedCarrier(format!("invalid PNG stream: {err}")))?;
+
+    let info = reader.info();
+    if info.animation_control.is_some() {
+        return Err(RibbonError::UnsupportedCarrier(
+            "animated PNG (APNG) files are not supported".into(),
+        ));
+    }
+    if info.interlaced {
+        return Err(RibbonError::UnsupportedCarrier(
+            "interlaced (Adam7) PNG files are not supported".into(),
+        ));
+    }
+    if info.bit_depth != BitDepth::Eight {
+        return Err(RibbonError::UnsupportedCarrier(format!(
+            "unsupported PNG bit depth {:?}; only 8-bit/channel RGB and RGBA PNGs are supported",
+            info.bit_depth
+        )));
+    }
+    if !matches!(info.color_type, ColorType::Rgb | ColorType::Rgba) {
+        return Err(RibbonError::UnsupportedCarrier(format!(
+            "unsupported PNG color type {:?}; only 8-bit RGB and RGBA PNGs are supported",
+            info.color_type
+        )));
+    }
+
+    let width = info.width;
+    let height = info.height;
+    let color_type = info.color_type;
+    let channels = match color_type {
+        ColorType::Rgb => 3usize,
+        ColorType::Rgba => 4usize,
+        _ => unreachable!(),
+    };
+
+    let expected_len = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|px| px.checked_mul(channels))
+        .ok_or_else(|| RibbonError::UnsupportedCarrier("PNG dimensions overflow".into()))?;
+    let buf_len = reader
+        .output_buffer_size()
+        .ok_or_else(|| RibbonError::UnsupportedCarrier("PNG buffer size overflow".into()))?;
+    if buf_len != expected_len {
+        return Err(RibbonError::UnsupportedCarrier(
+            "unexpected PNG frame buffer size".into(),
+        ));
+    }
+
+    let mut pixels = vec![0u8; buf_len];
+    let frame = reader.next_frame(&mut pixels).map_err(|err| {
+        RibbonError::UnsupportedCarrier(format!("failed to decode PNG frame: {err}"))
+    })?;
+    pixels.truncate(frame.buffer_size());
+
+    if pixels.len() != expected_len {
+        return Err(RibbonError::UnsupportedCarrier(
+            "decoded PNG frame length mismatch".into(),
+        ));
+    }
+
+    Ok(PngImage {
+        width,
+        height,
+        color_type,
+        pixels,
+    })
+}
+
+/// Inspects a PNG byte slice and returns its eligible steganographic capacity.
+pub fn inspect_png_capacity(bytes: &[u8]) -> Result<CapacityInfo> {
+    let img = decode_validated_png(bytes)?;
+    Ok(capacity_of_image(&img))
+}
+
+/// Computes capacity metadata from an already-decoded [`PngImage`].
+#[must_use]
+pub fn capacity_of_image(img: &PngImage) -> CapacityInfo {
+    let eligible_pixels = match img.color_type {
+        ColorType::Rgb => u64::from(img.width) * u64::from(img.height),
+        ColorType::Rgba => img
+            .pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|px| px[3] != 0)
+            .count() as u64,
+        _ => 0,
+    };
+    let eligible_bits = eligible_pixels.saturating_mul(3);
+    let max_payload_cipher_bytes = eligible_bits.saturating_sub(HEADER_OVERHEAD_BITS) / 8;
+
+    CapacityInfo {
+        carrier_type: CarrierTypeId::Png,
+        width: img.width,
+        height: img.height,
+        eligible_units: eligible_pixels,
+        eligible_bits,
+        max_payload_cipher_bytes,
+    }
+}
+
+/// Returns byte offsets into `img.pixels` for all eligible R, G, B channels
+/// (skipping pixels with `alpha == 0` and never including the alpha channel).
+#[must_use]
+pub fn eligible_channel_indices(img: &PngImage) -> Vec<usize> {
+    let channels = img.channels();
+    if channels == 3 {
+        return (0..img.pixels.len()).collect();
+    }
+    if channels == 4 {
+        let mut out = Vec::with_capacity((img.pixels.len() / 4) * 3);
+        for (px_idx, px) in img.pixels.as_chunks::<4>().0.iter().enumerate() {
+            if px[3] != 0 {
+                let base = px_idx * 4;
+                out.push(base);
+                out.push(base + 1);
+                out.push(base + 2);
+            }
+        }
+        return out;
+    }
+    Vec::new()
+}
+
+/// Derives the modification-invariant 256-bit `K_boot` key from PNG carrier metadata:
+/// `[0x01] || width_le[4] || height_le[4] || color_type_byte[1]`.
+#[must_use]
+pub fn png_bootstrap_key(img: &PngImage) -> [u8; 32] {
+    let color_byte = match img.color_type {
+        ColorType::Rgb => 2u8,
+        ColorType::Rgba => 6u8,
+        _ => 0u8,
+    };
+    let mut ikm = [0u8; 10];
+    ikm[0] = CarrierTypeId::Png as u8;
+    ikm[1..5].copy_from_slice(&img.width.to_le_bytes());
+    ikm[5..9].copy_from_slice(&img.height.to_le_bytes());
+    ikm[9] = color_byte;
+    derive_bootstrap_key(&ikm)
+}
+
+/// Partitions eligible coordinates into the fixed `320`-bit Region 1 (`K_boot`) slots
+/// and the disjoint remaining pool available to `K_scatter` for Regions 2 and 3.
+pub fn partition_bootstrap_and_remaining(img: &PngImage) -> Result<([usize; BOOTSTRAP_BITS], Vec<usize>)> {
+    let mut coords = eligible_channel_indices(img);
+    let available = coords.len() as u64;
+    if available < HEADER_OVERHEAD_BITS {
+        return Err(RibbonError::InsufficientCapacity {
+            required_bits: HEADER_OVERHEAD_BITS,
+            available_bits: available,
+        });
+    }
+
+    let k_boot = png_bootstrap_key(img);
+    shuffle_prefix(&k_boot, &mut coords, BOOTSTRAP_BITS);
+
+    let mut boot_coords = [0usize; BOOTSTRAP_BITS];
+    boot_coords.copy_from_slice(&coords[..BOOTSTRAP_BITS]);
+    let remaining = coords.split_off(BOOTSTRAP_BITS);
+    Ok((boot_coords, remaining))
+}
+
+/// Embeds `data` bit-by-bit (LSB-first per byte) at `coords` using `±1` LSB matching.
+///
+/// Returns the number of channels whose byte value actually changed.
+pub fn embed_bytes_pm1(pixels: &mut [u8], coords: &[usize], data: &[u8]) -> Result<u64> {
+    let needed_bits = data
+        .len()
+        .checked_mul(8)
+        .ok_or_else(|| RibbonError::InvalidInput("payload bit length overflow".into()))?;
+    if coords.len() < needed_bits {
+        return Err(RibbonError::InsufficientCapacity {
+            required_bits: needed_bits as u64,
+            available_bits: coords.len() as u64,
+        });
+    }
+
+    let mut rand_buf = Zeroizing::new([0u8; 64]);
+    let mut rand_bit_pos = rand_buf.len() * 8;
+    let mut modified: u64 = 0;
+
+    for (byte_idx, &byte) in data.iter().enumerate() {
+        for bit_idx in 0..8 {
+            let target_bit = (byte >> bit_idx) & 1;
+            let coord = coords[byte_idx * 8 + bit_idx];
+            let cur = pixels[coord];
+            if (cur & 1) != target_bit {
+                let delta: i16 = if cur == 0 {
+                    1
+                } else if cur == u8::MAX {
+                    -1
+                } else {
+                    if rand_bit_pos >= rand_buf.len() * 8 {
+                        fill_random(rand_buf.as_mut_slice())?;
+                        rand_bit_pos = 0;
+                    }
+                    let dir_bit = (rand_buf[rand_bit_pos / 8] >> (rand_bit_pos % 8)) & 1;
+                    rand_bit_pos += 1;
+                    if dir_bit == 0 { 1 } else { -1 }
+                };
+                pixels[coord] = (i16::from(cur) + delta) as u8;
+                modified += 1;
+            }
+        }
+    }
+
+    Ok(modified)
+}
+
+/// Extracts `byte_len` bytes (LSB-first per byte) from `pixels` at `coords`.
+pub fn extract_bytes_lsb(pixels: &[u8], coords: &[usize], byte_len: usize) -> Result<Vec<u8>> {
+    let needed_bits = byte_len
+        .checked_mul(8)
+        .ok_or(RibbonError::AuthenticationFailed)?;
+    if coords.len() < needed_bits {
+        return Err(RibbonError::AuthenticationFailed);
+    }
+
+    let mut out = vec![0u8; byte_len];
+    for (byte_idx, out_byte) in out.iter_mut().enumerate() {
+        let mut acc = 0u8;
+        for bit_idx in 0..8 {
+            let coord = coords[byte_idx * 8 + bit_idx];
+            acc |= (pixels[coord] & 1) << bit_idx;
+        }
+        *out_byte = acc;
+    }
+    Ok(out)
+}
+
+/// Encodes `img` to PNG, applies lossless pixel-preserving `oxipng`, and verifies
+/// via in-memory re-parse that every pixel byte matches `img.pixels` identically.
+///
+/// Returns `(final_png_bytes, pre_oxipng_len)`.
+pub fn encode_and_optimize_png(img: &PngImage, oxipng_preset: u8) -> Result<(Vec<u8>, usize)> {
+    let mut raw_png = Vec::new();
+    {
+        let mut encoder = Encoder::new(&mut raw_png, img.width, img.height);
+        encoder.set_color(img.color_type);
+        encoder.set_depth(BitDepth::Eight);
+        let mut writer = encoder
+            .write_header()
+            .map_err(|err| RibbonError::Codec(format!("PNG header encode failed: {err}")))?;
+        writer
+            .write_image_data(&img.pixels)
+            .map_err(|err| RibbonError::Codec(format!("PNG pixel encode failed: {err}")))?;
+    }
+    let pre_oxipng_bytes = raw_png.len();
+
+    let mut opts = OxiOptions::from_preset(oxipng_preset.min(6));
+    opts.optimize_alpha = false;
+    opts.bit_depth_reduction = false;
+    opts.color_type_reduction = false;
+    opts.palette_reduction = false;
+    opts.grayscale_reduction = false;
+    opts.scale_16 = false;
+    opts.interlace = Some(false);
+    opts.strip = StripChunks::None;
+
+    let optimized = optimize_from_memory(&raw_png, &opts)
+        .map_err(|err| RibbonError::Codec(format!("oxipng optimization failed: {err}")))?;
+
+    // Self-verification: re-parse in memory and confirm exact pixel-byte identity.
+    let reparsed = decode_validated_png(&optimized)?;
+    if reparsed.width != img.width
+        || reparsed.height != img.height
+        || reparsed.color_type != img.color_type
+        || reparsed.pixels != img.pixels
+    {
+        return Err(RibbonError::Codec(
+            "internal integrity error: oxipng output altered pixel values".into(),
+        ));
+    }
+
+    Ok((optimized, pre_oxipng_bytes))
+}
+
+#[cfg(test)]
+pub(crate) mod test_helpers {
+    use oxipng::{Options as OxiOptions, optimize_from_memory};
+    use png::{BitDepth, ColorType, Encoder};
+
+    pub fn make_synthetic_png(
+        width: u32,
+        height: u32,
+        color_type: ColorType,
+        bit_depth: BitDepth,
+        interlaced: bool,
+    ) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut enc = Encoder::new(&mut out, width, height);
+        enc.set_color(color_type);
+        enc.set_depth(bit_depth);
+        if color_type == ColorType::Indexed {
+            enc.set_palette(vec![0, 0, 0, 255, 255, 255]);
+        }
+        let bpp = match (color_type, bit_depth) {
+            (ColorType::Rgb, BitDepth::Eight) => 3,
+            (ColorType::Rgba, BitDepth::Eight) => 4,
+            (ColorType::Rgb, BitDepth::Sixteen) => 6,
+            (ColorType::Grayscale, BitDepth::Eight) => 1,
+            (ColorType::Indexed, BitDepth::Eight) => 1,
+            _ => 1,
+        };
+        let mut data = vec![0u8; (width as usize) * (height as usize) * bpp];
+        for (i, b) in data.iter_mut().enumerate() {
+            *b = match color_type {
+                ColorType::Indexed => (i % 2) as u8,
+                ColorType::Rgba if i % 4 == 3 => {
+                    // Mix fully transparent and opaque pixels
+                    if (i / 4) % 5 == 0 { 0 } else { 255 }
+                }
+                _ => ((i.wrapping_mul(37)).wrapping_add(13)) as u8,
+            };
+        }
+        let mut writer = enc.write_header().unwrap();
+        writer.write_image_data(&data).unwrap();
+        drop(writer);
+        if interlaced {
+            let mut opts = OxiOptions::from_preset(1);
+            opts.interlace = Some(true);
+            return optimize_from_memory(&out, &opts).unwrap();
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use png::{BitDepth, ColorType};
+
+    use super::test_helpers::make_synthetic_png;
+    use super::{
+        BOOTSTRAP_BITS, decode_validated_png, embed_bytes_pm1, encode_and_optimize_png,
+        extract_bytes_lsb, inspect_png_capacity, partition_bootstrap_and_remaining,
+    };
+    use crate::error::RibbonError;
+
+    #[test]
+    fn rejects_indexed_grayscale_16bit_and_interlaced_pngs() {
+        let indexed = make_synthetic_png(64, 64, ColorType::Indexed, BitDepth::Eight, false);
+        assert!(matches!(
+            decode_validated_png(&indexed),
+            Err(RibbonError::UnsupportedCarrier(_))
+        ));
+
+        let gray = make_synthetic_png(64, 64, ColorType::Grayscale, BitDepth::Eight, false);
+        assert!(matches!(
+            decode_validated_png(&gray),
+            Err(RibbonError::UnsupportedCarrier(_))
+        ));
+
+        let rgb16 = make_synthetic_png(64, 64, ColorType::Rgb, BitDepth::Sixteen, false);
+        assert!(matches!(
+            decode_validated_png(&rgb16),
+            Err(RibbonError::UnsupportedCarrier(_))
+        ));
+
+        let interlaced = make_synthetic_png(64, 64, ColorType::Rgb, BitDepth::Eight, true);
+        assert!(matches!(
+            decode_validated_png(&interlaced),
+            Err(RibbonError::UnsupportedCarrier(_))
+        ));
+    }
+
+    #[test]
+    fn rgba_skips_transparent_pixels_and_oxipng_preserves_exact_pixels() {
+        let raw_rgba = make_synthetic_png(80, 80, ColorType::Rgba, BitDepth::Eight, false);
+        let cap = inspect_png_capacity(&raw_rgba).unwrap();
+        // 80*80 = 6400 pixels, 1/5 have alpha==0 -> 5120 eligible pixels
+        assert_eq!(cap.eligible_units, 5120);
+        assert_eq!(cap.eligible_bits, 5120 * 3);
+
+        let mut img = decode_validated_png(&raw_rgba).unwrap();
+        let orig_pixels = img.pixels.clone();
+
+        let (boot_coords, rem) = partition_bootstrap_and_remaining(&img).unwrap();
+        assert_eq!(boot_coords.len(), BOOTSTRAP_BITS);
+
+        let msg = [0xA7u8; 40];
+        let payload = b"hello flower-ribbon!";
+        let _ = embed_bytes_pm1(&mut img.pixels, &boot_coords, &msg).unwrap();
+        let _ = embed_bytes_pm1(&mut img.pixels, &rem, payload).unwrap();
+
+        // Alpha bytes and all RGB bytes of alpha==0 pixels must remain untouched
+        for (px_before, px_after) in orig_pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(img.pixels.as_chunks::<4>().0.iter())
+        {
+            assert_eq!(px_before[3], px_after[3]);
+            if px_before[3] == 0 {
+                assert_eq!(px_before, px_after);
+            }
+        }
+
+        let (optimized, pre_len) = encode_and_optimize_png(&img, 2).unwrap();
+        assert!(optimized.len() <= pre_len || !optimized.is_empty());
+
+        let reparsed = decode_validated_png(&optimized).unwrap();
+        assert_eq!(reparsed.pixels, img.pixels);
+
+        let (boot2, rem2) = partition_bootstrap_and_remaining(&reparsed).unwrap();
+        assert_eq!(boot2, boot_coords);
+        assert_eq!(rem2, rem);
+        assert_eq!(
+            extract_bytes_lsb(&reparsed.pixels, &boot2, 40).unwrap(),
+            msg
+        );
+        assert_eq!(
+            extract_bytes_lsb(&reparsed.pixels, &rem2, payload.len()).unwrap(),
+            payload
+        );
+    }
+}

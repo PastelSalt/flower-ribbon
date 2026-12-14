@@ -1,0 +1,104 @@
+//! Independent carrier engines, capacity inspection, and stealth-budget thresholds.
+
+pub mod png;
+
+use crate::crypto::aead::MANIFEST_CIPHERTEXT_LEN;
+use crate::format::{BOOTSTRAP_LEN, CarrierTypeId};
+
+/// Fixed Region 1 + Region 2 framing overhead in bytes (`40 + 272 = 312` bytes).
+pub const HEADER_OVERHEAD_BYTES: u64 = (BOOTSTRAP_LEN + MANIFEST_CIPHERTEXT_LEN) as u64;
+/// Fixed Region 1 + Region 2 framing overhead in bits (`2,496` bits).
+pub const HEADER_OVERHEAD_BITS: u64 = HEADER_OVERHEAD_BYTES * 8;
+
+/// PNG green-tier maximum density (`bits per eligible pixel`).
+pub const PNG_BPP_GREEN_MAX: f64 = 0.10;
+/// PNG yellow-tier maximum density (`bits per eligible pixel`).
+pub const PNG_BPP_YELLOW_MAX: f64 = 0.25;
+
+/// Baseline JPEG green-tier maximum density (`bits per non-zero luminance AC coefficient`).
+pub const JPEG_BPNZAC_GREEN_MAX: f64 = 0.05;
+/// Baseline JPEG yellow-tier maximum density (`bits per non-zero luminance AC coefficient`).
+pub const JPEG_BPNZAC_YELLOW_MAX: f64 = 0.15;
+
+/// Qualitative stealth-budget risk tier computed from embedding density.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StealthBudgetTier {
+    /// Low statistical distortion (`< 0.10 bpp` PNG or `< 0.05 bpnzAC` JPEG).
+    Green,
+    /// Moderate density (`0.10–0.25 bpp` PNG or `0.05–0.15 bpnzAC` JPEG).
+    Yellow,
+    /// High statistical distortion (`> 0.25 bpp` PNG or `> 0.15 bpnzAC` JPEG).
+    Red,
+    /// Payload + framing overhead exceeds carrier capacity.
+    OverCapacity,
+}
+
+/// Carrier capacity metadata returned by pre-embed inspection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CapacityInfo {
+    /// Carrier format identifier.
+    pub carrier_type: CarrierTypeId,
+    /// Image width in pixels.
+    pub width: u32,
+    /// Image height in pixels.
+    pub height: u32,
+    /// Count of eligible cover units (non-transparent pixels for PNG).
+    pub eligible_units: u64,
+    /// Total raw steganographic capacity in bits.
+    pub eligible_bits: u64,
+    /// Maximum Region 3 ciphertext bytes that fit after Region 1 + Region 2 overhead.
+    pub max_payload_cipher_bytes: u64,
+}
+
+impl CapacityInfo {
+    /// Evaluates embedding density (`bpp`) and [`StealthBudgetTier`] for a PNG payload
+    /// given `payload_cipher_bytes` (ciphertext + AEAD tag bytes).
+    #[must_use]
+    pub fn evaluate_png_budget(&self, payload_cipher_bytes: u64) -> (f64, StealthBudgetTier) {
+        if self.eligible_units == 0 || payload_cipher_bytes > self.max_payload_cipher_bytes {
+            let total_bits = HEADER_OVERHEAD_BITS.saturating_add(payload_cipher_bytes.saturating_mul(8));
+            let bpp = if self.eligible_units == 0 {
+                f64::INFINITY
+            } else {
+                total_bits as f64 / self.eligible_units as f64
+            };
+            return (bpp, StealthBudgetTier::OverCapacity);
+        }
+
+        let total_bits = HEADER_OVERHEAD_BITS.saturating_add(payload_cipher_bytes.saturating_mul(8));
+        let bpp = total_bits as f64 / self.eligible_units as f64;
+        let tier = if bpp < PNG_BPP_GREEN_MAX {
+            StealthBudgetTier::Green
+        } else if bpp <= PNG_BPP_YELLOW_MAX {
+            StealthBudgetTier::Yellow
+        } else {
+            StealthBudgetTier::Red
+        };
+        (bpp, tier)
+    }
+}
+
+/// Per-encode carrier statistics returned alongside the finalized stego image.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EmbedStats {
+    /// Image width in pixels.
+    pub width: u32,
+    /// Image height in pixels.
+    pub height: u32,
+    /// Eligible non-transparent pixels in the cover image.
+    pub eligible_pixels: u64,
+    /// Total eligible RGB sub-channels (`eligible_pixels * 3`).
+    pub eligible_channels: u64,
+    /// Total bits embedded (Region 1 + Region 2 + Region 3).
+    pub total_bits_embedded: u64,
+    /// Actual channels whose value changed by `±1`.
+    pub modified_channels: u64,
+    /// Embedding rate (`total_bits_embedded / eligible_pixels`).
+    pub bpp: f64,
+    /// Computed stealth budget tier.
+    pub budget_tier: StealthBudgetTier,
+    /// PNG byte length prior to `oxipng` re-compression.
+    pub pre_oxipng_bytes: usize,
+    /// PNG byte length after `oxipng` re-compression.
+    pub post_oxipng_bytes: usize,
+}

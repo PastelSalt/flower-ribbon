@@ -34,6 +34,10 @@ flower-ribbon/
 │   │   └── src/
 │   │       ├── lib.rs         # Crate root exports (`FORMAT_VERSION`, modules)
 │   │       ├── error.rs       # Typed, non-leaking `RibbonError` enum
+│   │       ├── pipeline.rs    # End-to-end PNG hide/extract pipeline + atomic NTFS output
+│   │       ├── carrier/
+│   │       │   ├── mod.rs     # Capacity inspection, overhead constants, `StealthBudgetTier`
+│   │       │   └── png.rs     # PNG v1 ±1 LSB engine, strict validation, safe `oxipng`
 │   │       ├── codec/
 │   │       │   └── mod.rs     # Adaptive Zstd compression + bomb-safe decompression
 │   │       ├── crypto/
@@ -45,10 +49,14 @@ flower-ribbon/
 │   │       └── format/
 │   │           ├── mod.rs     # `BootstrapBlock` (40B), `Manifest` (256B LE), AAD builders
 │   │           └── sanitize.rs# Windows/POSIX basename & DOS-device filename sanitizer
-│   └── ribbon-eval/           # Quantitative evaluation crate (Phase 0 stub)
+│   └── ribbon-eval/           # Quantitative evaluation & steganalysis crate
 │       ├── Cargo.toml
 │       └── src/
-│           └── lib.rs
+│           ├── lib.rs         # Evaluation crate root exports
+│           ├── psnr.rs        # RGB PSNR metric
+│           ├── report.rs      # End-to-end `EvalReport` + peak RSS + BLAKE3 check
+│           ├── ssim.rs        # 11×11 Gaussian luminance SSIM metric
+│           └── steganalysis.rs# Chi-Square PoV and RS Steganalysis checks
 ├── docs/                      # Technical documentation & modular plans
 │   ├── RESEARCH.md            # Deep technical audit: crates, crypto, STC/HILL/UERD, eval, Windows hygiene
 │   ├── architecture.md        # System crate boundaries, pipeline data flow, key hierarchy
@@ -76,8 +84,8 @@ flower-ribbon/
 | --- | --- |
 | `Cargo.toml` / `Cargo.lock` | Workspace manifest (`resolver = "3"`, `edition = "2024"`, MSRV `1.88`), pinned v1.0 dependencies, and hardened `[profile.release]`. |
 | `.cargo/config.toml` | Strips local workspace path prefixes during Windows `x86_64` MSVC builds. |
-| `crates/ribbon-core/` | Core library implementing `error.rs`, `crypto/` (Argon2id, BLAKE3 key tree, `ChaCha20` scattering, XChaCha20-Poly1305 AEAD, `VirtualLock` + `zeroize`), `codec/` (adaptive Zstd + bomb caps), and `format/` (40B bootstrap, 256B LE manifest, AAD builders, Windows filename sanitizer) with zero UI dependencies. |
-| `crates/ribbon-eval/` | Evaluation library stub linked to `ribbon-core`, `blake3`, `png`, and `image`. |
+| `crates/ribbon-core/` | Core library implementing `error.rs`, `crypto/` (Argon2id, BLAKE3 key tree, `ChaCha20` scattering, XChaCha20-Poly1305 AEAD, `VirtualLock` + `zeroize`), `codec/` (adaptive Zstd + bomb caps), `format/` (40B bootstrap, 256B LE manifest, AAD builders, Windows filename sanitizer), `carrier/png.rs` (PNG v1 ±1 LSB + safe `oxipng`), and `pipeline.rs` (atomic hide/extract) with zero UI dependencies. |
+| `crates/ribbon-eval/` | Quantitative evaluation library implementing RGB PSNR, 11×11 Gaussian SSIM, Chi-Square PoV, RS Steganalysis, peak RSS tracking, file-size deltas, and BLAKE3 round-trip reporting. |
 | `apps/ribbon-cli/` | CLI application stub linking `ribbon-core` and `ribbon-eval`. |
 | `apps/ribbon-ui/` | Native Slint `1.19` (`renderer-femtovg`) Windows GUI stub with `backdrop-blur` window smoke test. |
 | `docs/architecture.md` | Crate dependency boundaries, 6-stage pipeline diagram, and 3-region bitstream contract. |

@@ -4031,9 +4031,9 @@ name = "ribbon-eval"
 version = "0.1.0"
 dependencies = [
  "blake3",
- "image",
  "png",
  "ribbon-core",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

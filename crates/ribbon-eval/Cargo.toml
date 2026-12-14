@@ -9,5 +9,9 @@ authors.workspace = true
 [dependencies]
 ribbon-core = { path = "../ribbon-core" }
 blake3.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[dev-dependencies]
 png.workspace = true
-image.workspace = true

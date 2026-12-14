@@ -109,3 +109,16 @@
   * `MODIFIED`: `crates/ribbon-core/src/lib.rs`, `docs/plans/phase-1-core-engine.md`, `docs/plans/README.md`, `CODEMAP.md`, `README.md` — Exported new modules and updated Phase 1 status/docs.
 * **Validation:** `cargo test -p ribbon-core` (`15 passed; 0 failed`), `cargo clippy --workspace --all-targets -- -D warnings` (`0` warnings), `cargo test --workspace` (`18 passed; 0 failed`), `cargo tree -p ribbon-core --depth 1` (zero UI dependencies).
 * **Branch / Commit Ref:** `main` (`Phase 1 commit`)
+
+
+### `[2026-12-14 19:39 PHT]` — Phase 2: PNG v1 Carrier, Pipeline & Quantitative Evaluation
+* **Author / Contributor:** Antigravity
+* **Category:** `Feat`
+* **Summary:** Implemented the PNG v1 carrier (`carrier/{mod,png}.rs`), end-to-end atomic pipeline (`pipeline.rs`), and full `ribbon-eval` metrics suite (`psnr.rs`, `ssim.rs`, `steganalysis.rs`, `report.rs`), verified bit-exact BLAKE3 round-trips and zero pixel drift across `oxipng`, and benchmarked `samples/sample-1..3.png` with `samples/payload/艦上LOYALTY.txt`.
+* **Files Changed:**
+  * `ADDED`: `crates/ribbon-core/src/carrier/{mod,png}.rs` — Strict 8-bit RGB/RGBA validation, `K_boot` invariant Region 1, `K_scatter` ±1 LSB matching, all 8 `oxipng` preservation options + re-parse verification.
+  * `ADDED`: `crates/ribbon-core/src/pipeline.rs` — In-memory and atomic `NamedTempFile` hide/extract PNG pipeline with pre-allocation Region 3 bounds checking.
+  * `ADDED`: `crates/ribbon-eval/src/{psnr,ssim,steganalysis,report}.rs` — RGB PSNR, 11×11 Gaussian SSIM, Chi-Square PoV, RS Steganalysis, peak RSS, and round-trip benchmark report.
+  * `MODIFIED`: `Cargo.toml`, `Cargo.lock`, `crates/ribbon-core/src/lib.rs`, `crates/ribbon-eval/{Cargo.toml,src/lib.rs}`, `docs/plans/{README,phase-2-png-v1-eval}.md`, `CODEMAP.md`, `README.md` — Wired modules, cleaned `image` workspace dep, and updated Phase 2 status/docs.
+* **Validation:** `cargo clippy --workspace --all-targets -- -D warnings` (`0` warnings), `cargo test --workspace` (`29 passed; 0 failed`). Real-sample benchmarks (`艦上LOYALTY.txt`, `1,827` B): `sample-1.png` (`466×659`, `bpp=0.0326`, `mod=0.544%`, `PSNR=70.78 dB`, `SSIM=0.999975`, `RS_p=0.0042->0.0041`, `-33.34%` size via `oxipng`); `sample-2.png` (`736×736`, `bpp=0.0185`, `mod=0.303%`, `PSNR=73.32 dB`, `SSIM=0.999985`, `RS_p=0.0046->0.0043`, `-41.29%` size); `sample-3.png` (`736×736`, `bpp=0.0185`, `mod=0.302%`, `PSNR=73.34 dB`, `SSIM=0.999987`, `RS_p=0.1337->0.1316`, `-31.48%` size).
+* **Branch / Commit Ref:** `main` (`Phase 2 commit`)
