@@ -4,8 +4,8 @@ Flower Ribbon is a native Windows (`x86_64`) steganography utility and empirical
 
 ## Current Status
 
-**Phase 0 Complete — Cargo Workspace & Architecture Baseline Verified.**  
-The 4-member Cargo workspace (`ribbon-core`, `ribbon-eval`, `ribbon-cli`, `ribbon-ui`) compiles, lints cleanly, and passes smoke unit tests on Windows `x86_64`. Core cryptographic, compression, carrier, CLI, and full UI implementations proceed in Phases 1–6 (see [`docs/plans/README.md`](./docs/plans/README.md)).
+**Phase 1 Complete — `ribbon-core` Crypto, Zstd Codec, Binary Format & Sanitizer Implemented.**  
+The 4-member Cargo workspace builds cleanly (`cargo clippy --workspace --all-targets -- -D warnings` with zero warnings) and `ribbon-core` implements Argon2id + BLAKE3 key derivation, deterministic `ChaCha20` coordinate shuffling, XChaCha20-Poly1305 AEAD, adaptive bomb-safe Zstd compression, the 40B/256B binary format, and Windows-safe filename sanitization (`18` workspace tests passing). Carrier engines (`carrier/png`), `ribbon-eval`, CLI, and full Slint GUI proceed in Phases 2–6 (see [`docs/plans/README.md`](./docs/plans/README.md)).
 
 ## Building & Checking (Current Workspace)
 

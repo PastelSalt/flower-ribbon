@@ -95,3 +95,17 @@
   * `MODIFIED`: `docs/plans/phase-0-feasibility.md`, `docs/plans/README.md`, `CODEMAP.md`, `README.md` — Marked Phase 0 completed and updated codebase index/README build instructions.
 * **Validation:** `cargo check --workspace` (exit `0`, `2.79s`), `cargo clippy --workspace --all-targets -- -D warnings` (exit `0`, `19.40s`), `cargo test --workspace` (exit `0`, `4` passed, `0` failed), `cargo tree -p ribbon-core --depth 1` (zero UI deps), `cargo tree -p ribbon-ui -e features -i slint --depth 1` (`renderer-femtovg` active).
 * **Branch / Commit Ref:** `main` (`Phase 0 commit`)
+
+
+### `[2026-12-14 19:27 PHT]` — Phase 1: Core Engine (`ribbon-core`)
+* **Author / Contributor:** Antigravity
+* **Category:** `Feat`
+* **Summary:** Implemented the complete `ribbon-core` foundational engine (`error.rs`, `crypto/{mem,kdf,scatter,aead}.rs`, `codec/mod.rs`, `format/{mod,sanitize}.rs`), verified all 15 `ribbon-core` unit tests and full workspace lint/test suite, and updated maintained documentation.
+* **Files Changed:**
+  * `ADDED`: `crates/ribbon-core/src/error.rs` — Typed, non-leaking `RibbonError` enum (`AuthenticationFailed` uniform oracle-free error).
+  * `ADDED`: `crates/ribbon-core/src/crypto/{mod,mem,kdf,scatter,aead}.rs` — `LockedKey<N>` (`VirtualLock` + `zeroize`), Argon2id (`128 MiB`, `t=3`, `p=4`), 5 BLAKE3 contexts, deterministic `ChaCha20` Fisher-Yates shuffler, `CipherSuite` + XChaCha20-Poly1305 manifest/payload AEAD.
+  * `ADDED`: `crates/ribbon-core/src/codec/mod.rs` — Adaptive Zstd (`level 9` default) exact-size rule and hard byte-limit decompression bomb protection.
+  * `ADDED`: `crates/ribbon-core/src/format/{mod,sanitize}.rs` — 40B `BootstrapBlock`, 256B LE `Manifest` (`embedding_mode` at `245`, zero-padding checks), AAD builders, and Windows/POSIX filename sanitizer.
+  * `MODIFIED`: `crates/ribbon-core/src/lib.rs`, `docs/plans/phase-1-core-engine.md`, `docs/plans/README.md`, `CODEMAP.md`, `README.md` — Exported new modules and updated Phase 1 status/docs.
+* **Validation:** `cargo test -p ribbon-core` (`15 passed; 0 failed`), `cargo clippy --workspace --all-targets -- -D warnings` (`0` warnings), `cargo test --workspace` (`18 passed; 0 failed`), `cargo tree -p ribbon-core --depth 1` (zero UI dependencies).
+* **Branch / Commit Ref:** `main` (`Phase 1 commit`)

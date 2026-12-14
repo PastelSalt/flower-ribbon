@@ -29,10 +29,22 @@ flower-ribbon/
 │       └── ui/
 │           └── app.slint
 ├── crates/
-│   ├── ribbon-core/           # Core engine crate (zero UI dependencies; Phase 0 stub)
+│   ├── ribbon-core/           # Core engine crate (zero UI dependencies)
 │   │   ├── Cargo.toml
 │   │   └── src/
-│   │       └── lib.rs
+│   │       ├── lib.rs         # Crate root exports (`FORMAT_VERSION`, modules)
+│   │       ├── error.rs       # Typed, non-leaking `RibbonError` enum
+│   │       ├── codec/
+│   │       │   └── mod.rs     # Adaptive Zstd compression + bomb-safe decompression
+│   │       ├── crypto/
+│   │       │   ├── mod.rs
+│   │       │   ├── aead.rs    # `CipherSuite` trait + XChaCha20-Poly1305 manifest/payload AEAD
+│   │       │   ├── kdf.rs     # OS CSPRNG + Argon2id (`128 MiB`) + 5 BLAKE3 `derive_key` contexts
+│   │       │   ├── mem.rs     # `LockedKey<N>` (`VirtualLock` + `zeroize`) & `secrecy` re-exports
+│   │       │   └── scatter.rs # Deterministic `ChaCha20` Durstenfeld Fisher-Yates shuffler
+│   │       └── format/
+│   │           ├── mod.rs     # `BootstrapBlock` (40B), `Manifest` (256B LE), AAD builders
+│   │           └── sanitize.rs# Windows/POSIX basename & DOS-device filename sanitizer
 │   └── ribbon-eval/           # Quantitative evaluation crate (Phase 0 stub)
 │       ├── Cargo.toml
 │       └── src/
@@ -64,7 +76,7 @@ flower-ribbon/
 | --- | --- |
 | `Cargo.toml` / `Cargo.lock` | Workspace manifest (`resolver = "3"`, `edition = "2024"`, MSRV `1.88`), pinned v1.0 dependencies, and hardened `[profile.release]`. |
 | `.cargo/config.toml` | Strips local workspace path prefixes during Windows `x86_64` MSVC builds. |
-| `crates/ribbon-core/` | Core library stub exporting `FORMAT_VERSION` and compile-linking all pinned cryptography, compression, PNG, and Win32 crates with zero UI dependencies. |
+| `crates/ribbon-core/` | Core library implementing `error.rs`, `crypto/` (Argon2id, BLAKE3 key tree, `ChaCha20` scattering, XChaCha20-Poly1305 AEAD, `VirtualLock` + `zeroize`), `codec/` (adaptive Zstd + bomb caps), and `format/` (40B bootstrap, 256B LE manifest, AAD builders, Windows filename sanitizer) with zero UI dependencies. |
 | `crates/ribbon-eval/` | Evaluation library stub linked to `ribbon-core`, `blake3`, `png`, and `image`. |
 | `apps/ribbon-cli/` | CLI application stub linking `ribbon-core` and `ribbon-eval`. |
 | `apps/ribbon-ui/` | Native Slint `1.19` (`renderer-femtovg`) Windows GUI stub with `backdrop-blur` window smoke test. |
