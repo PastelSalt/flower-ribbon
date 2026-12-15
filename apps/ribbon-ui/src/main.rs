@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use ribbon_core::carrier::CapacityInfo;
 use ribbon_core::format::CarrierTypeId;
+use ribbon_core::format::sanitize::sanitize_filename;
 use ribbon_core::format::vault::VaultEntry;
 use ribbon_core::pipeline::{detect_carrier_type, inspect_carrier_capacity, save_vault_entries_to_dir};
 use rfd::FileDialog;
@@ -118,7 +119,8 @@ fn update_hide_budget_ui(
     budget_req_id: &Arc<AtomicU64>,
 ) {
     let cover = app.get_hide_cover_path().to_string();
-    let simple_mode = app.global::<RibbonTheme>().get_simple_mode();
+    let discreet_mode = app.global::<RibbonTheme>().get_discreet_mode();
+    let simple_mode = app.global::<RibbonTheme>().get_simple_mode() && !discreet_mode;
     let cap_opt = *cached_cap.borrow();
     if cover.is_empty() || queue.is_empty() || cap_opt.is_none() {
         budget_req_id.fetch_add(1, Ordering::SeqCst);
@@ -223,6 +225,9 @@ fn lock_and_wipe_vault_state(
     app.set_ram_preview_note("".into());
     app.set_ram_preview_image(slint::Image::default());
     app.set_extract_password("".into());
+    app.set_vault_note_open(false);
+    app.set_vault_note_title("secret-note.txt".into());
+    app.set_vault_note_body("".into());
 }
 
 fn arm_vault_container_path(app: &AppWindow, path: &PathBuf) -> Result<(), String> {
@@ -322,7 +327,9 @@ fn main() -> Result<(), slint::PlatformError> {
                             app.set_hide_has_cover_preview(false);
                         }
                         app.set_hide_cover_path(path.display().to_string().into());
-                        let simple_mode = app.global::<RibbonTheme>().get_simple_mode();
+                        app.set_hide_cover_is_jpeg(cap.carrier_type == CarrierTypeId::Jpeg);
+                        let discreet_mode = app.global::<RibbonTheme>().get_discreet_mode();
+                        let simple_mode = app.global::<RibbonTheme>().get_simple_mode() && !discreet_mode;
                         let desc = if simple_mode {
                             format!(
                                 "{} {}×{} • Ready for keepsakes (~{} limit)",
@@ -426,10 +433,18 @@ fn main() -> Result<(), slint::PlatformError> {
             if Path::new(&safe_name).extension().is_none() {
                 safe_name.push_str(".txt");
             }
+            let safe_name = sanitize_filename(&safe_name);
+            let safe_name = if safe_name.is_empty() {
+                "secret-note.txt".to_owned()
+            } else {
+                safe_name
+            };
             queue_rc.borrow_mut().push(PackSource::MemoryNote {
                 name: safe_name,
                 content: Zeroizing::new(body.into()),
             });
+            app.set_hide_note_body("".into());
+            app.set_hide_note_open(false);
             app.set_hide_status_kind(0);
             sync_pack_queue_ui(&app, &queue_rc.borrow(), &cap_rc, &req_arc);
         });
@@ -542,7 +557,8 @@ fn main() -> Result<(), slint::PlatformError> {
             let png_mode = app.get_png_mode();
             let strip_timestamps = app.get_strip_timestamps();
             let experimental_cascade = app.get_experimental_cascade();
-            let simple_mode = app.global::<RibbonTheme>().get_simple_mode();
+            let discreet_mode = app.global::<RibbonTheme>().get_discreet_mode();
+            let simple_mode = app.global::<RibbonTheme>().get_simple_mode() && !discreet_mode;
 
             app.set_busy(true);
             app.set_hide_status_kind(0);
@@ -558,6 +574,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 strip_timestamps,
                 experimental_cascade,
                 simple_mode,
+                discreet_mode,
             );
         });
     }
@@ -635,7 +652,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 ContainerSource::DiskFile(PathBuf::from(stego_str))
             };
             let max_mb = app.get_max_decompressed_mb().max(16) as u64;
-            let playful_copy = app.get_playful_copy();
+            let discreet_mode = app.global::<RibbonTheme>().get_discreet_mode();
+            let playful_copy = app.get_playful_copy() && !discreet_mode;
             reset_idle_timer(&app);
             app.set_busy(true);
             app.set_extract_status_kind(0);
@@ -645,6 +663,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 password,
                 max_mb,
                 playful_copy,
+                discreet_mode,
                 vault_arc.clone(),
             );
         });
@@ -785,6 +804,12 @@ fn main() -> Result<(), slint::PlatformError> {
             if Path::new(&safe_name).extension().is_none() {
                 safe_name.push_str(".txt");
             }
+            let safe_name = sanitize_filename(&safe_name);
+            let safe_name = if safe_name.is_empty() {
+                "secret-note.txt".to_owned()
+            } else {
+                safe_name
+            };
             let mtime = if app.get_strip_timestamps() {
                 0
             } else {
@@ -810,6 +835,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 Some((state.extracted.embedding_mode, count, rows))
             });
             if let Some((mode, count, rows)) = updated {
+                app.set_vault_note_body("".into());
+                app.set_vault_note_open(false);
                 app.set_vault_files(ModelRc::new(VecModel::from(rows)));
                 app.set_vault_dirty(true);
                 app.set_vault_summary_text(
@@ -1064,6 +1091,8 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             app.set_repack_last_output_path("".into());
             app.set_busy(true);
+            let discreet_mode = app.global::<RibbonTheme>().get_discreet_mode();
+            let simple_mode = app.global::<RibbonTheme>().get_simple_mode() && !discreet_mode;
             worker::spawn_repack_vault_job(
                 app.as_weak(),
                 fresh_cover,
@@ -1072,7 +1101,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 app.get_oxipng_preset().clamp(0, 6) as u8,
                 app.get_png_mode(),
                 app.get_experimental_cascade(),
-                app.global::<RibbonTheme>().get_simple_mode(),
+                simple_mode,
+                discreet_mode,
                 vault_arc.clone(),
             );
         });
@@ -1194,17 +1224,30 @@ fn main() -> Result<(), slint::PlatformError> {
         let weak = app.as_weak();
         app.on_reveal_in_explorer(move |path_str| {
             let p = PathBuf::from(path_str.as_str());
-            if p.is_file()
-                && let Err(err) = std::process::Command::new("explorer.exe")
-                    .arg("/select,")
-                    .arg(&p)
-                    .spawn()
+            if !p.is_file() {
+                return;
+            }
+            let mut cmd = std::process::Command::new("explorer.exe");
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                cmd.raw_arg(format!("/select,\"{}\"", p.display()));
+            }
+            #[cfg(not(windows))]
+            {
+                cmd.arg(format!("/select,{}", p.display()));
+            }
+            if let Err(err) = cmd.spawn()
                 && let Some(app) = weak.upgrade()
             {
-                app.set_hide_status_kind(2);
-                app.set_hide_status_message(
-                    format!("Could not open Windows Explorer: {err}").into(),
-                );
+                let msg = format!("Could not open Windows Explorer: {err}");
+                if app.get_active_tab() == 1 {
+                    app.set_extract_status_kind(2);
+                    app.set_extract_status_message(msg.into());
+                } else {
+                    app.set_hide_status_kind(2);
+                    app.set_hide_status_message(msg.into());
+                }
             }
         });
     }

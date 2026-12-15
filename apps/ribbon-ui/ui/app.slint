@@ -34,11 +34,15 @@ export component AppWindow inherits Window {
 
     // Hide properties (Multi-file pack queue)
     in-out property <string> hide-cover-path;
+    in-out property <bool> hide-cover-is-jpeg: false;
     in-out property <string> hide-cover-info: "8-bit non-interlaced RGB/RGBA PNG or Baseline JPEG";
     in-out property <image> hide-cover-preview;
     in-out property <bool> hide-has-cover-preview: false;
     in-out property <[PackFileItem]> hide-pack-files: [];
     in-out property <string> hide-pack-summary: "No secret files queued yet";
+    in-out property <bool> hide-note-open: false;
+    in-out property <string> hide-note-title: "secret-note.txt";
+    in-out property <string> hide-note-body: "";
     in-out property <string> hide-output-path;
     in-out property <string> hide-last-output-path: "";
     in-out property <string> hide-password;
@@ -67,6 +71,9 @@ export component AppWindow inherits Window {
     in-out property <int> vault-cooldown-secs: 0;
     in-out property <int> vault-idle-secs-remaining: 0;
     in-out property <string> repack-last-output-path: "";
+    in-out property <bool> vault-note-open: false;
+    in-out property <string> vault-note-title: "secret-note.txt";
+    in-out property <string> vault-note-body: "";
     in-out property <int> ram-preview-kind: 0;
     in-out property <string> ram-preview-title: "";
     in-out property <string> ram-preview-text: "";
@@ -112,7 +119,7 @@ export component AppWindow inherits Window {
     in-out property <bool> playful-copy: true;
     in-out property <int> settings-status-kind: 0;
     in-out property <string> settings-status-message: "";
-    in-out property <string> app-version-text: "Flower Ribbon v0.1.0-alpha.2.3 (Binary Format v1)";
+    in-out property <string> app-version-text: "Flower Ribbon v0.1.0-alpha.2.4 (Binary Format v1)";
 
     public function focus-shortcuts() {
         key-scope.focus();
@@ -207,7 +214,7 @@ export component AppWindow inherits Window {
                                 color: RibbonTheme.text-primary;
                             }
                             Text {
-                                text: RibbonTheme.discreet-mode ? "v0.1.0-alpha.2.3 • Viewer" : "v0.1.0-alpha.2.3 • Portable";
+                                text: RibbonTheme.discreet-mode ? "v0.1.0-alpha.2.4 • Viewer" : "v0.1.0-alpha.2.4 • Portable";
                                 font-size: 11px;
                                 color: RibbonTheme.text-secondary;
                             }
@@ -298,11 +305,15 @@ export component AppWindow inherits Window {
                     height: parent.height;
                     busy: root.busy;
                     cover-path: root.hide-cover-path;
+                    cover-is-jpeg: root.hide-cover-is-jpeg;
                     cover-info: root.hide-cover-info;
                     cover-preview: root.hide-cover-preview;
                     has-cover-preview: root.hide-has-cover-preview;
                     pack-files: root.hide-pack-files;
                     pack-summary: root.hide-pack-summary;
+                    note-composer-open <=> root.hide-note-open;
+                    note-title <=> root.hide-note-title;
+                    note-body <=> root.hide-note-body;
                     output-path: root.hide-output-path;
                     last-output-path: root.hide-last-output-path;
                     password <=> root.hide-password;
@@ -346,6 +357,9 @@ export component AppWindow inherits Window {
                     cooldown-secs: root.vault-cooldown-secs;
                     idle-secs-remaining: root.vault-idle-secs-remaining;
                     repack-last-output-path: root.repack-last-output-path;
+                    vault-note-open <=> root.vault-note-open;
+                    vault-note-title <=> root.vault-note-title;
+                    vault-note-body <=> root.vault-note-body;
                     ram-preview-kind: root.ram-preview-kind;
                     ram-preview-title: root.ram-preview-title;
                     ram-preview-text: root.ram-preview-text;
@@ -432,6 +446,7 @@ export component AppWindow inherits Window {
                 if root.active-tab == 4 : AboutView {
                     width: parent.width;
                     height: parent.height;
+                    busy: root.busy;
                     version-text: root.app-version-text;
                     replay-onboarding => { root.replay-onboarding(); }
                     load-demo => { root.load-demo-keepsake(); }
@@ -442,6 +457,7 @@ export component AppWindow inherits Window {
         if root.show-onboarding : OnboardingOverlay {
             width: parent.width;
             height: parent.height;
+            busy: root.busy;
             step <=> root.onboarding-step;
             show-on-startup <=> root.show-onboarding-on-startup;
             skip => { root.dismiss-onboarding(); }

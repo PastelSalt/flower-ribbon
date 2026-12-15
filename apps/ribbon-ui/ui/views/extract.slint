@@ -353,8 +353,6 @@ export component ExtractView inherits ScrollView {
                                     enabled: !root.busy && root.vault-note-body != "";
                                     clicked => {
                                         root.add-vault-note(root.vault-note-title, root.vault-note-body);
-                                        root.vault-note-body = "";
-                                        root.vault-note-open = false;
                                     }
                                 }
                             }

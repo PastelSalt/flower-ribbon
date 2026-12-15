@@ -330,20 +330,26 @@ export component SettingsView inherits ScrollView {
                 Rectangle { height: 1px; background: RibbonTheme.border-soft; }
 
                 HorizontalLayout {
-                    spacing: 24px;
-                    HorizontalLayout {
-                        spacing: 10px;
-                        Text { text: "Cozy / Simple Mode (Friendly Labels)"; font-size: 12px; font-weight: 700; color: RibbonTheme.text-primary; vertical-alignment: center; }
-                        Switch {
-                            checked <=> RibbonTheme.simple-mode;
-                            toggled => { root.settings-changed(); }
-                        }
+                    alignment: space-between;
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text { text: "Cozy / Simple Mode (Friendly Labels)"; font-size: 13px; font-weight: 700; color: RibbonTheme.text-primary; }
+                        Text { text: "Uses warm, beginner-friendly labels and hides advanced crypto controls (Discreet Mode always overrides)."; font-size: 11px; color: RibbonTheme.text-secondary; }
                     }
-                    HorizontalLayout {
-                        spacing: 10px;
-                        Text { text: "Playful Keepsake Messages"; font-size: 12px; color: RibbonTheme.text-primary; vertical-alignment: center; }
-                        Switch { checked <=> root.playful-copy; }
+                    Switch {
+                        checked <=> RibbonTheme.simple-mode;
+                        toggled => { root.settings-changed(); }
                     }
+                }
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text { text: "Playful Keepsake Messages"; font-size: 13px; font-weight: 700; color: RibbonTheme.text-primary; }
+                        Text { text: "Shows warm ribbon wording when opening keepsakes; clean images and wrong passwords still respond identically."; font-size: 11px; color: RibbonTheme.text-secondary; }
+                    }
+                    Switch { checked <=> root.playful-copy; }
                 }
             }
         }

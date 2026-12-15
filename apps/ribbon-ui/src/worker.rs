@@ -115,6 +115,7 @@ pub fn spawn_hide_job(
     strip_timestamps: bool,
     experimental_cascade: bool,
     simple_mode: bool,
+    discreet_mode: bool,
 ) {
     std::thread::spawn(move || {
         let mut opts = HideOptions::default();
@@ -153,7 +154,11 @@ pub fn spawn_hide_job(
                     let path_str = output_path.display().to_string();
                     app.set_hide_last_output_path(path_str.clone().into());
                     app.set_hide_status_kind(1);
-                    if simple_mode {
+                    if discreet_mode {
+                        app.set_hide_status_message(
+                            format!("Export complete ({count} item(s)) -> {path_str}").into(),
+                        );
+                    } else if simple_mode {
                         app.set_hide_status_message(
                             format!(
                                 "All wrapped! Saved {count} secret item(s) safely inside -> {path_str}"
@@ -203,6 +208,7 @@ pub fn spawn_unlock_vault_job(
     password: Zeroizing<String>,
     max_decompressed_mb: u64,
     playful_copy: bool,
+    discreet_mode: bool,
     shared_vault: Arc<Mutex<Option<UnlockedVaultState>>>,
 ) {
     std::thread::spawn(move || {
@@ -217,7 +223,10 @@ pub fn spawn_unlock_vault_job(
             ContainerSource::InMemory(bytes) => (PathBuf::new(), Ok(bytes)),
         };
 
-        let failure_msg = if playful_copy {
+        let effective_playful = playful_copy && !discreet_mode;
+        let failure_msg = if discreet_mode {
+            "Unable to open — invalid password or unreadable container."
+        } else if effective_playful {
             "Hmm, that ribbon didn't untie — double-check your passphrase or make sure this photo wasn't re-saved by a chat app."
         } else {
             "Unable to unlock — incorrect passphrase or unreadable container."
@@ -238,7 +247,9 @@ pub fn spawn_unlock_vault_job(
                     let rows = build_vault_rows(&extracted.vault.entries);
 
                     let entry_count = rows.len();
-                    let mode_label = if playful_copy {
+                    let mode_label = if discreet_mode {
+                        format!("{entry_count} item(s) loaded in memory")
+                    } else if effective_playful {
                         format!("{entry_count} secret item(s) tucked safely in memory")
                     } else {
                         format!(
@@ -270,7 +281,9 @@ pub fn spawn_unlock_vault_job(
                     app.set_vault_cooldown_secs(0);
                     app.set_extract_status_kind(1);
                     app.set_extract_status_message(
-                        if playful_copy {
+                        if discreet_mode {
+                            format!("Loaded {entry_count} item(s) cleanly in memory.")
+                        } else if effective_playful {
                             format!("Ribbon untied! {entry_count} keepsake(s) ready to view in memory.")
                         } else {
                             format!(
@@ -379,6 +392,7 @@ pub fn spawn_repack_vault_job(
     png_mode: i32,
     experimental_cascade: bool,
     simple_mode: bool,
+    discreet_mode: bool,
     shared_vault: Arc<Mutex<Option<UnlockedVaultState>>>,
 ) {
     let vault_and_pw = shared_vault.lock().ok().and_then(|guard| {
@@ -405,7 +419,9 @@ pub fn spawn_repack_vault_job(
             write_bytes_atomic(&output_path, &out.stego_bytes).map_err(|e| e.to_string())?;
 
             let out_str = output_path.display().to_string();
-            let msg = if simple_mode {
+            let msg = if discreet_mode {
+                format!("Saved updated image ({} item(s)) -> {out_str}", vault.entries.len())
+            } else if simple_mode {
                 format!("Saved your updated keepsake photo with {} item(s) -> {out_str}", vault.entries.len())
             } else {
                 format!(
@@ -435,7 +451,9 @@ pub fn spawn_repack_vault_job(
                     app.set_vault_dirty(false);
                     app.set_repack_last_output_path(out_str.into());
                     app.set_vault_summary_text(
-                        if simple_mode {
+                        if discreet_mode {
+                            format!("{count} item(s) loaded in memory").into()
+                        } else if simple_mode {
                             format!("{count} secret item(s) tucked safely in memory").into()
                         } else {
                             format!("{mode:?} • {kind:?} • {count} file(s) unlocked in RAM").into()

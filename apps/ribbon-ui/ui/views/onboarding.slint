@@ -5,6 +5,7 @@ import { RibbonIcon } from "../components/icons.slint";
 import { RibbonButton, RibbonCard } from "../components/widgets.slint";
 
 export component OnboardingOverlay inherits Rectangle {
+    in property <bool> busy: false;
     in-out property <int> step: 0; // 0..=3
     in-out property <bool> show-on-startup: true;
 
@@ -42,7 +43,7 @@ export component OnboardingOverlay inherits Rectangle {
                             color: RibbonTheme.text-primary;
                         }
                         Text {
-                            text: "Alpha 2.3 Portable Guide • PastelSalt";
+                            text: "Alpha 2.4 Portable Guide • PastelSalt";
                             font-size: 11px;
                             color: RibbonTheme.text-secondary;
                         }
@@ -50,11 +51,12 @@ export component OnboardingOverlay inherits Rectangle {
                 }
                 HorizontalLayout {
                     spacing: 8px;
-                    RibbonButton {
+                    if !RibbonTheme.discreet-mode : RibbonButton {
                         label: "Try Demo";
                         primary: false;
                         icon-name: "sparkle";
                         min-width: 92px;
+                        enabled: !root.busy;
                         clicked => { root.load-demo(); }
                     }
                     RibbonButton {

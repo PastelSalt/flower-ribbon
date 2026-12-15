@@ -1,6 +1,6 @@
 # Codebase Map
 
-> Describes the **current** repository contents (**Alpha 2.3 `v0.1.0-alpha.2.3`** — `P-1`–`P-6` performance/RAM optimizations across UI thumbnails, async budget, parallel `O(1)` HILL, bounded-memory checkpointed STC `h=7`/`h=10`, `u32` coordinate pools, parallel `ribbon-eval`; plus `FUN-1`–`FUN-6` Cozy UX mode, zero-disk Quick Note composer, quality preset pills, `"Surprise Me!"` swatches, `"Show in Folder"`, `"Try Demo Picture"`, and onboarding `"Show on startup"` fix `A2.3-01`).
+> Describes the **current** repository contents (**Alpha 2.4 `v0.1.0-alpha.2.4`** — E2E audit hardening over Alpha 2.3: vault Quick Note draft lock-wipe `A2.4-01`, strict Discreet Mode gating across workers/UI `A2.4-02`, responsive `840px` layouts `A2.4-03`, Baseline JPEG pill hiding `A2.4-04`, Win32 Explorer `raw_arg` reveal & routing `A2.4-05`, true `O(1)` sliding-window `f32` HILL blur `A2.4-06`, and sanitized Quick Note validation `A2.4-07`).
 
 ## Repository Structure
 
@@ -10,7 +10,7 @@ flower-ribbon/
 │   └── config.toml            # Release --remap-path-prefix & +crt-static for x86_64-pc-windows-msvc
 ├── .gitignore                 # Ignores /target, /samples, /dist, editor/OS temp files
 ├── Cargo.lock                 # Pinned Rust 1.88+ compatible workspace lockfile
-├── Cargo.toml                 # 4-member Workspace (v0.1.0-alpha.2.3, Edition 2024, MSRV 1.88, release hardening)
+├── Cargo.toml                 # 4-member Workspace (v0.1.0-alpha.2.4, Edition 2024, MSRV 1.88, release hardening)
 ├── LICENSE-APACHE             # Apache License 2.0 (`PastelSalt`)
 ├── LICENSE-MIT                # MIT License (`PastelSalt`)
 ├── CODEMAP.md                 # Current repository index (this file)
