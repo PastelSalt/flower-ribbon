@@ -13,9 +13,11 @@ component QualityPill inherits Rectangle {
     height: 38px;
     horizontal-stretch: 1;
     border-radius: RibbonTheme.radius-control;
-    background: root.active ? RibbonTheme.accent-pink-soft : RibbonTheme.bg-card-soft;
-    border-width: root.active ? 1.5px : 1px;
-    border-color: root.active ? RibbonTheme.accent-pink : RibbonTheme.border-soft;
+    background: !root.enabled ? RibbonTheme.meter-track
+        : root.active ? RibbonTheme.accent-pink-soft : RibbonTheme.bg-card-soft;
+    border-width: root.active && root.enabled ? 1.5px : 1px;
+    border-color: root.active && root.enabled ? RibbonTheme.accent-pink : RibbonTheme.border-soft;
+    opacity: root.enabled ? 1.0 : 0.55;
 
     VerticalLayout {
         padding-left: 10px;
@@ -26,7 +28,8 @@ component QualityPill inherits Rectangle {
             text: root.label;
             font-size: 12px;
             font-weight: 700;
-            color: root.active ? RibbonTheme.accent-pink-hover : RibbonTheme.text-primary;
+            color: !root.enabled ? RibbonTheme.text-secondary
+                : root.active ? RibbonTheme.accent-pink-hover : RibbonTheme.text-primary;
             horizontal-alignment: center;
         }
         Text {
@@ -197,9 +200,9 @@ export component HideView inherits ScrollView {
                         alignment: space-between;
                         spacing: 8px;
                         Text {
-                            text: root.dual-enabled && !root.cover-is-jpeg && !RibbonTheme.discreet-mode
-                                ? "2A. Decoy Vault Queue (Password A)"
-                                : (RibbonTheme.simple-mode && !RibbonTheme.discreet-mode ? "2. What to Tuck Inside" : "2. Secret Vault Queue");
+                            text: RibbonTheme.discreet-mode ? "2. Attached Data Queue"
+                                : root.dual-enabled && !root.cover-is-jpeg ? "2A. Decoy Vault Queue (Password A)"
+                                : RibbonTheme.simple-mode ? "2. What to Tuck Inside" : "2. Secret Vault Queue";
                             font-size: 13px;
                             font-weight: 700;
                             color: RibbonTheme.text-primary;
@@ -383,9 +386,9 @@ export component HideView inherits ScrollView {
                 HorizontalLayout {
                     alignment: space-between;
                     Text {
-                        text: root.dual-enabled && !root.cover-is-jpeg && !RibbonTheme.discreet-mode
-                            ? "3A. Outer Decoy Passphrase (Password A)"
-                            : (RibbonTheme.simple-mode && !RibbonTheme.discreet-mode ? "3. Lock with a Passphrase" : "3. Encryption Passphrase");
+                        text: RibbonTheme.discreet-mode ? "3. Access Passphrase"
+                            : root.dual-enabled && !root.cover-is-jpeg ? "3A. Outer Decoy Passphrase (Password A)"
+                            : RibbonTheme.simple-mode ? "3. Lock with a Passphrase" : "3. Encryption Passphrase";
                         font-size: 13px;
                         font-weight: 700;
                         color: RibbonTheme.text-primary;
@@ -824,9 +827,10 @@ export component HideView inherits ScrollView {
                 clicked => { root.reveal-in-explorer(root.last-output-path); }
             }
             RibbonButton {
-                label: root.busy ? "Wrapping..."
-                    : (root.dual-enabled && !root.cover-is-jpeg && !RibbonTheme.discreet-mode) ? "Create Dual-Ribbon PNG"
-                    : RibbonTheme.simple-mode && !RibbonTheme.discreet-mode
+                label: root.busy ? "Exporting..."
+                    : RibbonTheme.discreet-mode ? "Export Image"
+                    : (root.dual-enabled && !root.cover-is-jpeg) ? "Create Dual-Ribbon PNG"
+                    : RibbonTheme.simple-mode
                         ? (root.pack-files.length > 1 ? "Create Secret Photo (" + root.pack-files.length + " Items)" : "Create Secret Photo")
                         : (root.pack-files.length > 1 ? "Hide Vault (" + root.pack-files.length + " Files)" : "Hide Payload");
                 primary: true;

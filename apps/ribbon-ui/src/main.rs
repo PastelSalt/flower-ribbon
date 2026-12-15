@@ -109,6 +109,18 @@ fn build_pack_rows_and_summary(
     (ModelRc::new(VecModel::from(rows)), summary)
 }
 
+fn clear_hidden_dual_state(app: &AppWindow, hidden_queue: &Rc<RefCell<Vec<PackSource>>>) {
+    hidden_queue.borrow_mut().clear();
+    app.set_hide_hidden_pack_files(ModelRc::new(VecModel::from(Vec::<PackFileItem>::new())));
+    app.set_hide_hidden_pack_summary("No hidden files queued yet".into());
+    app.set_hide_hidden_note_open(false);
+    app.set_hide_hidden_note_body("".into());
+    app.set_hide_hidden_password("".into());
+    app.set_hide_hidden_password_visible(false);
+    app.set_hide_hidden_password_strength(0);
+    app.set_hide_hidden_password_label("Enter hidden passphrase".into());
+}
+
 fn sync_pack_queue_ui(
     app: &AppWindow,
     queue: &[PackSource],
@@ -426,6 +438,7 @@ fn main() -> Result<(), slint::PlatformError> {
                         app.set_hide_cover_is_jpeg(is_jpeg);
                         if is_jpeg && app.get_hide_dual_enabled() {
                             app.set_hide_dual_enabled(false);
+                            clear_hidden_dual_state(&app, &hidden_rc);
                         }
                         let discreet_mode = app.global::<RibbonTheme>().get_discreet_mode();
                         let simple_mode = app.global::<RibbonTheme>().get_simple_mode() && !discreet_mode;
@@ -567,10 +580,14 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(app) = weak.upgrade() else { return };
             if app.get_hide_dual_enabled() && app.get_hide_cover_is_jpeg() {
                 app.set_hide_dual_enabled(false);
+                clear_hidden_dual_state(&app, &hidden_rc);
                 app.set_hide_status_kind(2);
                 app.set_hide_status_message("Dual-Ribbon decoy vaults are supported on PNG images only.".into());
+            } else if !app.get_hide_dual_enabled() {
+                clear_hidden_dual_state(&app, &hidden_rc);
+                app.set_hide_status_kind(0);
             } else {
-                if app.get_hide_dual_enabled() && app.get_png_mode() == 0 {
+                if app.get_png_mode() == 0 {
                     app.set_png_mode(1);
                 }
                 app.set_hide_status_kind(0);
@@ -679,9 +696,9 @@ fn main() -> Result<(), slint::PlatformError> {
         let weak = app.as_weak();
         app.on_generate_hide_password(move || {
             let Some(app) = weak.upgrade() else { return };
-            let generated = generate_word_ribbon_passphrase();
+            let generated = Zeroizing::new(generate_word_ribbon_passphrase());
             let (score, label) = estimate_password_strength(&generated);
-            app.set_hide_password(generated.into());
+            app.set_hide_password(generated.as_str().into());
             app.set_hide_password_visible(true);
             app.set_hide_password_strength(score);
             app.set_hide_password_label(label.into());
@@ -702,9 +719,13 @@ fn main() -> Result<(), slint::PlatformError> {
         let weak = app.as_weak();
         app.on_generate_hidden_password(move || {
             let Some(app) = weak.upgrade() else { return };
-            let generated = generate_word_ribbon_passphrase();
+            let pw_a = Zeroizing::new(app.get_hide_password().to_string());
+            let mut generated = Zeroizing::new(generate_word_ribbon_passphrase());
+            if *generated == *pw_a {
+                generated = Zeroizing::new(generate_word_ribbon_passphrase());
+            }
             let (score, label) = estimate_password_strength(&generated);
-            app.set_hide_hidden_password(generated.into());
+            app.set_hide_hidden_password(generated.as_str().into());
             app.set_hide_hidden_password_visible(true);
             app.set_hide_hidden_password_strength(score);
             app.set_hide_hidden_password_label(label.into());
@@ -719,6 +740,17 @@ fn main() -> Result<(), slint::PlatformError> {
         let req_arc = budget_req_id.clone();
         app.on_refresh_hide_budget(move || {
             if let Some(app) = weak.upgrade() {
+                let discreet = app.global::<RibbonTheme>().get_discreet_mode();
+                if discreet && app.get_hide_dual_enabled() {
+                    app.set_hide_dual_enabled(false);
+                    clear_hidden_dual_state(&app, &hidden_rc);
+                } else if app.get_hide_dual_enabled()
+                    && !app.get_hide_cover_is_jpeg()
+                    && !discreet
+                    && app.get_png_mode() == 0
+                {
+                    app.set_png_mode(1);
+                }
                 update_hide_budget_ui(
                     &app,
                     &queue_rc.borrow(),
@@ -789,11 +821,12 @@ fn main() -> Result<(), slint::PlatformError> {
             app.set_hide_password_visible(false);
             app.set_hide_password_strength(0);
             app.set_hide_password_label("Enter passphrase".into());
-            if dual_enabled {
-                app.set_hide_hidden_password("".into());
-                app.set_hide_hidden_password_visible(false);
-                app.set_hide_hidden_password_strength(0);
-                app.set_hide_hidden_password_label("Enter hidden passphrase".into());
+            app.set_hide_hidden_password("".into());
+            app.set_hide_hidden_password_visible(false);
+            app.set_hide_hidden_password_strength(0);
+            app.set_hide_hidden_password_label("Enter hidden passphrase".into());
+            if !app.get_hide_note_open() {
+                app.set_hide_note_body("".into());
             }
 
             let cover = PathBuf::from(cover_str);

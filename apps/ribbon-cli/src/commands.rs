@@ -132,12 +132,20 @@ pub struct HideDualArgs {
     pub cover: PathBuf,
 
     /// Outer Decoy Vault file(s) unlocked by Password A (repeatable).
-    #[arg(long, value_name = "FILE", required = true)]
+    #[arg(long, value_name = "FILE")]
     pub decoy_payload: Vec<PathBuf>,
 
+    /// Optional directory whose top-level files are packed into the Decoy Vault.
+    #[arg(long, value_name = "DIR")]
+    pub decoy_payload_dir: Option<PathBuf>,
+
     /// Inner Hidden Vault file(s) unlocked by Password B (repeatable).
-    #[arg(long, value_name = "FILE", required = true)]
+    #[arg(long, value_name = "FILE")]
     pub hidden_payload: Vec<PathBuf>,
+
+    /// Optional directory whose top-level files are packed into the Hidden Vault.
+    #[arg(long, value_name = "DIR")]
+    pub hidden_payload_dir: Option<PathBuf>,
 
     /// Destination dual-vault PNG path (written atomically).
     #[arg(long, value_name = "IMAGE")]
@@ -480,9 +488,13 @@ fn run_inspect(args: InspectArgs) -> Result<(), String> {
     Ok(())
 }
 
-fn run_hide(args: HideArgs) -> Result<(), String> {
-    let mut payload_paths = args.payload.clone();
-    if let Some(dir) = &args.payload_dir {
+fn collect_payload_paths(
+    files: &[PathBuf],
+    dir: Option<&PathBuf>,
+    flag_desc: &str,
+) -> Result<Vec<PathBuf>, String> {
+    let mut paths = files.to_vec();
+    if let Some(dir) = dir {
         let mut dir_files = Vec::new();
         let rd = fs::read_dir(dir)
             .map_err(|err| format!("failed to read payload dir '{}': {err}", dir.display()))?;
@@ -494,11 +506,20 @@ fn run_hide(args: HideArgs) -> Result<(), String> {
             }
         }
         dir_files.sort();
-        payload_paths.extend(dir_files);
+        paths.extend(dir_files);
     }
-    if payload_paths.is_empty() {
-        return Err("provide at least one `--payload <FILE>` or non-empty `--payload-dir <DIR>`".into());
+    if paths.is_empty() {
+        return Err(format!("provide at least one file or non-empty directory for {flag_desc}"));
     }
+    Ok(paths)
+}
+
+fn run_hide(args: HideArgs) -> Result<(), String> {
+    let payload_paths = collect_payload_paths(
+        &args.payload,
+        args.payload_dir.as_ref(),
+        "`--payload <FILE>` / `--payload-dir <DIR>`",
+    )?;
 
     let pw = args.password.resolve(true)?;
     let mut opts = HideOptions::default();
@@ -627,6 +648,17 @@ fn run_hide_dual(args: HideDualArgs) -> Result<(), String> {
         );
     }
 
+    let decoy_paths = collect_payload_paths(
+        &args.decoy_payload,
+        args.decoy_payload_dir.as_ref(),
+        "`--decoy-payload <FILE>` / `--decoy-payload-dir <DIR>`",
+    )?;
+    let hidden_paths = collect_payload_paths(
+        &args.hidden_payload,
+        args.hidden_payload_dir.as_ref(),
+        "`--hidden-payload <FILE>` / `--hidden-payload-dir <DIR>`",
+    )?;
+
     let decoy_pw = resolve_named_password(
         "decoy (Password A)",
         args.decoy_password_env.as_deref(),
@@ -651,9 +683,9 @@ fn run_hide_dual(args: HideDualArgs) -> Result<(), String> {
 
     let out = hide_dual_vault_to_file(
         &args.cover,
-        &args.decoy_payload,
+        &decoy_paths,
         decoy_pw.as_bytes(),
-        &args.hidden_payload,
+        &hidden_paths,
         hidden_pw.as_bytes(),
         &args.out,
         !args.keep_timestamps,
@@ -678,8 +710,8 @@ fn run_hide_dual(args: HideDualArgs) -> Result<(), String> {
             width: out.decoy_stats.width,
             height: out.decoy_stats.height,
             hidden_mode: format!("{:?}", out.hidden_mode),
-            decoy_files: args.decoy_payload.len(),
-            hidden_files: args.hidden_payload.len(),
+            decoy_files: decoy_paths.len(),
+            hidden_files: hidden_paths.len(),
             decoy_cipher_bytes: out.decoy_cipher_len,
             hidden_cipher_bytes: out.hidden_cipher_len,
             combined_bpp: out.combined_bpp,
@@ -697,9 +729,9 @@ fn run_hide_dual(args: HideDualArgs) -> Result<(), String> {
             out.decoy_stats.width,
             out.decoy_stats.height,
             out.hidden_mode,
-            args.decoy_payload.len(),
+            decoy_paths.len(),
             out.decoy_cipher_len,
-            args.hidden_payload.len(),
+            hidden_paths.len(),
             out.hidden_cipher_len,
             out.combined_bpp,
             tier_label(out.combined_tier),

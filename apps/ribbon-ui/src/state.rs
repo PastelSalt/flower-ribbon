@@ -7,11 +7,11 @@ use std::path::{Path, PathBuf};
 use ribbon_core::carrier::png::{PngImage, decode_validated_png, encode_and_optimize_png};
 use ribbon_core::carrier::{CapacityInfo, StealthBudgetTier};
 use ribbon_core::codec::compress_adaptive;
-use ribbon_core::crypto::aead::{AEAD_TAG_LEN, CASCADE_TAG_OVERHEAD};
+use ribbon_core::crypto::aead::{AEAD_TAG_LEN, CASCADE_TAG_OVERHEAD, MANIFEST_CIPHERTEXT_LEN};
 use ribbon_core::crypto::kdf::fill_random;
 use ribbon_core::format::dual::manifest_b_prefix_len;
 use ribbon_core::format::vault::{RibbonVault, VaultEntry};
-use ribbon_core::format::{CarrierTypeId, EmbeddingMode};
+use ribbon_core::format::{BOOTSTRAP_LEN, CarrierTypeId, EmbeddingMode};
 use ribbon_core::pipeline::{
     ExtractedVault, HideOptions, hide_vault_in_memory, inspect_carrier_capacity,
 };
@@ -404,10 +404,10 @@ pub fn compute_dual_hide_budget_cached(
     let decoy_cipher = (decoy_compressed + tag_len) as u64;
     let hidden_cipher = (hidden_compressed + tag_len) as u64;
 
-    // Account for Bootstrap (512 bits), Manifest A (896 bits), and deterministic Manifest B prefix slice
-    let non_boot_units = (cap.eligible_units as usize).saturating_sub(512);
+    // Account for Bootstrap (320 bits), Manifest A (272 B), and deterministic Manifest B prefix slice over RGB channel slots
+    let non_boot_units = (cap.eligible_bits as usize).saturating_sub(BOOTSTRAP_LEN * 8);
     let prefix_len = manifest_b_prefix_len(non_boot_units);
-    let decoy_total_bits = ((decoy_cipher + 112) as usize).saturating_mul(8);
+    let decoy_total_bits = (decoy_cipher as usize + MANIFEST_CIPHERTEXT_LEN).saturating_mul(8);
     let hidden_payload_bits = (hidden_cipher as usize).saturating_mul(8);
     let payload_b_region = non_boot_units.saturating_sub(prefix_len);
     let wet_fraction = if non_boot_units == 0 {
@@ -421,7 +421,9 @@ pub fn compute_dual_hide_budget_cached(
 
     Ok(build_budget_preview(
         cap,
-        decoy_cipher.saturating_add(hidden_cipher),
+        decoy_cipher
+            .saturating_add(hidden_cipher)
+            .saturating_add(MANIFEST_CIPHERTEXT_LEN as u64),
         force_over,
         simple_mode,
     ))
@@ -1016,5 +1018,48 @@ mod tests {
         let num: u16 = parts[4].parse().expect("2-digit suffix");
         assert!((10..=99).contains(&num));
         assert_ne!(p1, p2);
+    }
+
+    #[test]
+    fn dual_hide_budget_uses_rgb_channel_capacity_and_exact_headers() {
+        let cover_bytes = make_rgb_png(280, 280);
+        let cap = ribbon_core::pipeline::inspect_carrier_capacity(&cover_bytes).unwrap();
+        let decoy = vec![super::PackSource::MemoryNote {
+            name: "decoy.txt".to_owned(),
+            content: zeroize::Zeroizing::new("Harmless picnic note".to_owned()),
+        }];
+        let hidden_incompressible = vec![super::PackSource::MemoryNote {
+            name: "secret.txt".to_owned(),
+            content: zeroize::Zeroizing::new(
+                (0..6000)
+                    .map(|i| (b'A' + ((i * 7 + (i >> 3)) % 26) as u8) as char)
+                    .collect(),
+            ),
+        }];
+        let preview = super::compute_dual_hide_budget_cached(
+            &cap,
+            &decoy,
+            &hidden_incompressible,
+            9,
+            true,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_ne!(preview.tier_code, 4, "280x280 RGB should comfortably fit dual payload");
+
+        let tiny = make_rgb_png(20, 20);
+        let tiny_cap = ribbon_core::pipeline::inspect_carrier_capacity(&tiny).unwrap();
+        let over = super::compute_dual_hide_budget_cached(
+            &tiny_cap,
+            &decoy,
+            &hidden_incompressible,
+            9,
+            true,
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(over.tier_code, 4);
     }
 }

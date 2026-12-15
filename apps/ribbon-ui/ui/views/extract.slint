@@ -538,7 +538,9 @@ export component ExtractView inherits ScrollView {
                     ScrollView {
                         width: parent.width;
                         height: parent.height;
+                        content-width: self.visible-width;
                         VerticalLayout {
+                            alignment: start;
                             padding: 10px;
                             Text {
                                 text: root.ram-preview-text;

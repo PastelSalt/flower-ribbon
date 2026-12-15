@@ -1,6 +1,6 @@
 # Codebase Map
 
-> Describes the **current** repository contents (**Alpha 3 `v0.1.0-alpha.3`** — Live Visual UI Fixes `VIS-1`–`VIS-8`, `PNG v4` Ternary `±1` STC, `UX-8` Offline Word-Ribbon Passphrase Generator, and strictly opt-in `Dual-Ribbon` Decoy Vault).
+> Describes the **current** repository contents (**Alpha 3.1 `v0.1.0-alpha.3.1`** — E2E Audit Remediation over Alpha 3: Dual-Ribbon RGB channel budget & zero-double-compression, hidden-state transition wipes, clamped `PortableSettings`, disabled `QualityPill` styling, neutral Discreet Mode surfaces/labels, dry-slot `InsufficientCapacity`, RAM preview text wrapping, and CLI `--*-payload-dir` parity).
 
 ## Repository Structure
 
@@ -10,7 +10,7 @@ flower-ribbon/
 │   └── config.toml            # Release --remap-path-prefix & +crt-static for x86_64-pc-windows-msvc
 ├── .gitignore                 # Ignores /target, /samples, /dist, editor/OS temp files
 ├── Cargo.lock                 # Pinned Rust 1.88+ compatible workspace lockfile
-├── Cargo.toml                 # 4-member Workspace (v0.1.0-alpha.3, Edition 2024, MSRV 1.88, release hardening)
+├── Cargo.toml                 # 4-member Workspace (v0.1.0-alpha.3.1, Edition 2024, MSRV 1.88, release hardening)
 ├── LICENSE-APACHE             # Apache License 2.0 (`PastelSalt`)
 ├── LICENSE-MIT                # MIT License (`PastelSalt`)
 ├── CODEMAP.md                 # Current repository index (this file)
@@ -99,6 +99,7 @@ flower-ribbon/
 │       ├── alpha-2.2-ui-polish.md
 │       ├── alpha-2.3-onboarding-fix.md
 │       ├── alpha-3-decoy-vault.md
+│       ├── alpha-3.1-audit-fixes.md
 │       ├── phase-0-feasibility.md
 │       ├── phase-1-core-engine.md
 │       ├── phase-2-png-v1-eval.md

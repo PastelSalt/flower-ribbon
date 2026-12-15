@@ -279,9 +279,10 @@ pub fn stc_embed_h7_f32(cover_bits: &[u8], costs: &[f32], message_bits: &[u8]) -
     }
 
     if !dp[0].is_finite() {
+        let dry_slots = costs.iter().filter(|c| c.is_finite()).count() as u64;
         return Err(RibbonError::InsufficientCapacity {
             required_bits: k as u64,
-            available_bits: n as u64,
+            available_bits: dry_slots,
         });
     }
 
@@ -386,9 +387,10 @@ pub fn stc_embed_h10_f32(cover_bits: &[u8], costs: &[f32], message_bits: &[u8]) 
     }
 
     if !dp[0].is_finite() {
+        let dry_slots = costs.iter().filter(|c| c.is_finite()).count() as u64;
         return Err(RibbonError::InsufficientCapacity {
             required_bits: k as u64,
-            available_bits: n as u64,
+            available_bits: dry_slots,
         });
     }
 

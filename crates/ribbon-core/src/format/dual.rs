@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::FORMAT_VERSION;
 use crate::carrier::png::{
@@ -86,6 +86,7 @@ fn serialize_vault_payload(vault: &RibbonVault) -> Result<(PayloadKind, String, 
 
 struct PreparedVault {
     manifest: Manifest,
+    compressed: Zeroizing<Vec<u8>>,
     ciphertext: Vec<u8>,
     compression: CompressionId,
     suite_id: CipherSuiteId,
@@ -124,6 +125,7 @@ fn prepare_vault(
 
     Ok(PreparedVault {
         manifest,
+        compressed,
         ciphertext: Vec::new(),
         compression,
         suite_id: suite.id(),
@@ -136,11 +138,9 @@ fn seal_prepared_vault(
     salt: &[u8; 16],
     manifest_key: &LockedKey<32>,
     manifest_nonce: &[u8; 24],
-    raw_payload: &[u8],
     options: &HideOptions,
 ) -> Result<[u8; MANIFEST_CIPHERTEXT_LEN]> {
     let suite = resolve_hide_suite(options)?;
-    let (_, compressed) = compress_adaptive(raw_payload, options.compression_level)?;
     let manifest_pt = prep.manifest.to_bytes()?;
     let m_aad = manifest_aad(salt, CarrierTypeId::Png);
     let sealed_manifest = encrypt_manifest(manifest_key, manifest_nonce, &manifest_pt, &m_aad)?;
@@ -153,9 +153,10 @@ fn seal_prepared_vault(
         &master_key,
         &prep.manifest.payload_nonce_outer,
         &prep.manifest.payload_nonce_inner,
-        &compressed,
+        &prep.compressed,
         &p_aad,
     )?;
+    prep.compressed.zeroize();
     if prep.ciphertext.len() as u64 != prep.cipher_len {
         return Err(RibbonError::Crypto("ciphertext length mismatch".into()));
     }
@@ -197,8 +198,6 @@ pub fn hide_dual_png_in_memory(
     let mut img: PngImage = decode_validated_png(cover_png)?;
     let cap = capacity_of_image(&img);
 
-    let (_, _, decoy_raw) = serialize_vault_payload(decoy_vault)?;
-    let (_, _, hidden_raw) = serialize_vault_payload(hidden_vault)?;
     let mut decoy_prep = prepare_vault(decoy_vault, EmbeddingMode::PngV1Lsb, options)?;
     let mut hidden_prep = prepare_vault(hidden_vault, hidden_mode, options)?;
 
@@ -250,7 +249,6 @@ pub fn hide_dual_png_in_memory(
         &salt,
         &k_manifest_a,
         &manifest_nonce_a,
-        &decoy_raw,
         options,
     )?;
     let sealed_manifest_b = seal_prepared_vault(
@@ -258,7 +256,6 @@ pub fn hide_dual_png_in_memory(
         &salt,
         &hidden_keys.manifest_key,
         &hidden_keys.manifest_nonce,
-        &hidden_raw,
         options,
     )?;
 

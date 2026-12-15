@@ -427,4 +427,20 @@
 * **Files Changed:**
   * `ADDED`: `crates/ribbon-core/src/format/dual.rs`, `apps/ribbon-ui/assets/flower_ribbon_64.png`, `tests/dual_vault.rs`.
   * `MODIFIED`: `Cargo.toml`, `scripts/package-portable.ps1`, `crates/ribbon-core/src/{crypto/kdf.rs,format/mod.rs,carrier/{stc,png}.rs,pipeline.rs}`, `apps/ribbon-cli/{Cargo.toml,src/commands.rs}`, `apps/ribbon-ui/{src/{main,state,worker}.rs,ui/{app.slint,components/widgets.slint,views/{about,analyze,extract,hide,onboarding,settings}.slint}}`, `docs/plans/{alpha-3-decoy-vault,README}.md`, `README.md`, `CODEMAP.md`, `LOG.md`.
-* **Branch / Commit Ref:** `main` (`Alpha 3 local commit`)
+* **Branch / Commit Ref:** `main` (`a7772c0`)
+
+
+### `[2026-12-15 16:17 PHT]` — Complete Alpha 3.1 (`v0.1.0-alpha.3.1`): E2E Audit Remediation
+* **Author / Contributor:** PastelSalt
+* **Category:** `Fix`
+* **Summary:** Following the full E2E re-audit of Alpha 3 (`a7772c0`), created [`docs/plans/alpha-3.1-audit-fixes.md`](./docs/plans/alpha-3.1-audit-fixes.md) (`v1`) and resolved all 8 audit findings (`A3.1-01`–`A3.1-08`) while preserving `FORMAT_VERSION = 1` and `RibbonVault` v1 compatibility: fixed Dual-Ribbon live budget calculation to use `cap.eligible_bits` (RGB channels), `BOOTSTRAP_LEN * 8`, and `MANIFEST_CIPHERTEXT_LEN` (`A3.1-01`); added `clear_hidden_dual_state` across Dual-Vault off / JPEG cover / Discreet toggle / single-hide transitions plus `Zeroizing` passphrase generation (`A3.1-02`); eliminated redundant double vault serialization and double Zstd compression in [`dual.rs`](./crates/ribbon-core/src/format/dual.rs) (`A3.1-03`); added muted disabled `QualityPill` styling, Settings `png_mode == 0` auto-sync, and `PortableSettings::clamped` validation (`A3.1-04`); neutralized `RibbonTheme.meter-track` (`#e4e7ee`) and Hide labels under Discreet Mode (`A3.1-05`); reported accurate finite dry-slot counts in wet-paper STC `InsufficientCapacity` errors (`A3.1-06`); added `content-width: self.visible-width;` to `ExtractView` RAM text preview (`A3.1-07`); and added `--decoy-payload-dir` / `--hidden-payload-dir` parity via shared `collect_payload_paths` in [`commands.rs`](./apps/ribbon-cli/src/commands.rs) (`A3.1-08`).
+* **Checks & Results:**
+  * `cargo clippy --workspace --all-targets -- -D warnings` (default & `--features experimental-cascade`): Passed (`0` warnings).
+  * `cargo test --workspace` & `cargo test --workspace --features experimental-cascade`: Passed (`0` failures across `ribbon-core` [32/33 tests], `ribbon-eval` [8 tests], `ribbon-ui` [9 tests incl. `dual_hide_budget_uses_rgb_channel_capacity_and_exact_headers` and `clamped_bounds_out_of_range_values`], `ribbon-cli`, `dual_vault`, `bench_v1_vs_v2`, `experimental_cascade`, `fault_matrix`, `roundtrip_jpeg`, `roundtrip_png`, `vault_roundtrip`; `bench_phase6_*` remains `#[ignore]`).
+  * Portable `.\scripts\package-portable.ps1` + `dumpbin /dependents`: Built `dist/flower-ribbon-v0.1.0-alpha.3.1-win64-portable.zip` (`8,757,089` B, SHA-256 `97c25d7b95d64f066fa81c84370a6ab95e0b631e11c7514567204a70103759de`), `ribbon-ui.exe` (`15,942,144` B, SHA-256 `dfc81db69e77607a73ca908438224ffbe1be391225332109f30b27be3fa31a45`), and `ribbon-cli.exe` (`2,309,632` B, SHA-256 `f5b209d46dd1e0958025def158861c84d0a14d8c3b1ba6945416e202c103e13b`); `dumpbin` confirmed `0` `VCRUNTIME`/`MSVCP` DLL imports on both binaries.
+  * Black-box `ribbon-cli.exe`: Verified `--decoy-payload-dir` + `--hidden-payload-dir` (`2` + `2` files, `0.0897 bpp [Green]`) and pure-black PNG under `png-v4` failing cleanly with `need 101 bits, have 0 bits`.
+  * Live Visual Re-Check (`PrintWindow` + `read_file`): Confirmed muted disabled `Quick Wrap` pill under Dual-Vault, wrapped `In-RAM Keepsake Preview`, and neutral `#e4e7ee` tracks/buttons and neutral copy in `Discreet Viewer Mode` over `Midnight Petal`. Temporary screenshots deleted.
+* **Files Changed:**
+  * `CREATED`: `docs/plans/alpha-3.1-audit-fixes.md`.
+  * `MODIFIED`: `Cargo.toml`, `Cargo.lock`, `scripts/package-portable.ps1`, `crates/ribbon-core/src/{carrier/stc.rs,format/dual.rs}`, `apps/ribbon-cli/src/commands.rs`, `apps/ribbon-ui/{src/{main,portable,state}.rs,ui/{app,theme,components/widgets,views/{about,extract,hide,onboarding}}.slint}`, `docs/plans/README.md`, `README.md`, `CODEMAP.md`, `LOG.md`.
+* **Branch / Commit Ref:** `main` (`Alpha 3.1 local commit`)

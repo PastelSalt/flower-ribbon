@@ -118,7 +118,8 @@ export global RibbonTheme {
     out property <color> text-on-accent: #ffffff;
 
     // Semantic Status & Stealth Budget Meter
-    out property <color> meter-track: root.theme-id == 3 && !root.discreet-mode ? #382c42 : #f5e6ec;
+    out property <color> meter-track: root.discreet-mode ? #e4e7ee
+        : root.theme-id == 3 ? #382c42 : #f5e6ec;
     out property <color> status-green: root.theme-id == 3 && !root.discreet-mode ? #5fd694 : #2f9e62;
     out property <color> status-green-bg: root.theme-id == 3 && !root.discreet-mode ? #1e3a2b : #e7f7ee;
     out property <color> status-yellow: root.theme-id == 3 && !root.discreet-mode ? #f0b949 : #c88616;

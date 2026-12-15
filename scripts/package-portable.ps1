@@ -13,7 +13,7 @@ try {
     if ($CargoToml -match 'version\s*=\s*"([^"]+)"') {
         $Version = $Matches[1]
     } else {
-        $Version = "0.1.0-alpha.3"
+        $Version = "0.1.0-alpha.3.1"
     }
 
     $Suffix = if ($WithCascade) { "-cascade" } else { "" }

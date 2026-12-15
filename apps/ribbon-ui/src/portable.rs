@@ -60,6 +60,22 @@ impl Default for PortableSettings {
     }
 }
 
+impl PortableSettings {
+    /// Clamps deserialized integer preferences to valid UI/engine bounds.
+    #[must_use]
+    pub fn clamped(mut self) -> Self {
+        self.theme_id = self.theme_id.clamp(0, 3);
+        self.accent_id = self.accent_id.clamp(0, 6);
+        self.pattern_id = self.pattern_id.clamp(0, 4);
+        self.idle_lock_minutes = self.idle_lock_minutes.clamp(0, 60);
+        self.compression_level = self.compression_level.clamp(0, 19);
+        self.max_decompressed_mb = self.max_decompressed_mb.clamp(16, 1024);
+        self.oxipng_preset = self.oxipng_preset.clamp(0, 6);
+        self.png_mode = self.png_mode.clamp(0, 3);
+        self
+    }
+}
+
 /// Returns `ribbon-settings.json` strictly in the directory of the running executable.
 #[must_use]
 pub fn portable_settings_path() -> Option<PathBuf> {
@@ -79,14 +95,17 @@ pub fn settings_file_exists() -> bool {
 pub fn load_portable_settings() -> Option<PortableSettings> {
     let path = portable_settings_path()?;
     let raw = fs::read_to_string(path).ok()?;
-    serde_json::from_str(&raw).ok()
+    serde_json::from_str::<PortableSettings>(&raw)
+        .ok()
+        .map(PortableSettings::clamped)
 }
 
 /// Saves portable settings strictly beside the running executable (zero Registry/AppData).
 pub fn save_portable_settings(settings: &PortableSettings) -> Result<PathBuf, String> {
     let path = portable_settings_path()
         .ok_or_else(|| "cannot resolve executable directory".to_owned())?;
-    let json = serde_json::to_string_pretty(settings)
+    let sanitized = settings.clone().clamped();
+    let json = serde_json::to_string_pretty(&sanitized)
         .map_err(|e| format!("failed to serialize settings: {e}"))?;
     fs::write(&path, json).map_err(|e| format!("failed to write {}: {e}", path.display()))?;
     Ok(path)
@@ -101,4 +120,33 @@ pub fn delete_portable_settings() -> Result<(), String> {
             .map_err(|e| format!("failed to remove {}: {e}", path.display()))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PortableSettings;
+
+    #[test]
+    fn clamped_bounds_out_of_range_values() {
+        let dirty = PortableSettings {
+            theme_id: 99,
+            accent_id: -5,
+            pattern_id: 100,
+            idle_lock_minutes: -2,
+            compression_level: 50,
+            max_decompressed_mb: 1,
+            oxipng_preset: 42,
+            png_mode: 9,
+            ..PortableSettings::default()
+        };
+        let clean = dirty.clamped();
+        assert_eq!(clean.theme_id, 3);
+        assert_eq!(clean.accent_id, 0);
+        assert_eq!(clean.pattern_id, 4);
+        assert_eq!(clean.idle_lock_minutes, 0);
+        assert_eq!(clean.compression_level, 19);
+        assert_eq!(clean.max_decompressed_mb, 16);
+        assert_eq!(clean.oxipng_preset, 6);
+        assert_eq!(clean.png_mode, 3);
+    }
 }

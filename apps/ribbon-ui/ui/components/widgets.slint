@@ -148,9 +148,9 @@ export component StealthBudgetMeter inherits RibbonCard {
                     bloom-state: root.bloom-state;
                 }
                 Text {
-                    text: RibbonTheme.simple-mode && !RibbonTheme.discreet-mode
-                        ? "Photo Room & Stealth Check"
-                        : "Stealth Budget & Bloom Gauge";
+                    text: RibbonTheme.discreet-mode
+                        ? "Output Size & Capacity Check"
+                        : RibbonTheme.simple-mode ? "Photo Room & Stealth Check" : "Stealth Budget & Bloom Gauge";
                     font-size: 13px;
                     font-weight: 700;
                     color: RibbonTheme.text-primary;
