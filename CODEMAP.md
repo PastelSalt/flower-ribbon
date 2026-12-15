@@ -1,6 +1,6 @@
 # Codebase Map
 
-> Describes the **current** repository contents (**Alpha 2.4 `v0.1.0-alpha.2.4`** — E2E audit hardening over Alpha 2.3: vault Quick Note draft lock-wipe `A2.4-01`, strict Discreet Mode gating across workers/UI `A2.4-02`, responsive `840px` layouts `A2.4-03`, Baseline JPEG pill hiding `A2.4-04`, Win32 Explorer `raw_arg` reveal & routing `A2.4-05`, true `O(1)` sliding-window `f32` HILL blur `A2.4-06`, and sanitized Quick Note validation `A2.4-07`).
+> Describes the **current** repository contents (**Alpha 3 `v0.1.0-alpha.3`** — Live Visual UI Fixes `VIS-1`–`VIS-8`, `PNG v4` Ternary `±1` STC, `UX-8` Offline Word-Ribbon Passphrase Generator, and strictly opt-in `Dual-Ribbon` Decoy Vault).
 
 ## Repository Structure
 
@@ -10,7 +10,7 @@ flower-ribbon/
 │   └── config.toml            # Release --remap-path-prefix & +crt-static for x86_64-pc-windows-msvc
 ├── .gitignore                 # Ignores /target, /samples, /dist, editor/OS temp files
 ├── Cargo.lock                 # Pinned Rust 1.88+ compatible workspace lockfile
-├── Cargo.toml                 # 4-member Workspace (v0.1.0-alpha.2.4, Edition 2024, MSRV 1.88, release hardening)
+├── Cargo.toml                 # 4-member Workspace (v0.1.0-alpha.3, Edition 2024, MSRV 1.88, release hardening)
 ├── LICENSE-APACHE             # Apache License 2.0 (`PastelSalt`)
 ├── LICENSE-MIT                # MIT License (`PastelSalt`)
 ├── CODEMAP.md                 # Current repository index (this file)
@@ -19,7 +19,7 @@ flower-ribbon/
 ├── PROJECT-SPECS.md           # Technical specification and phased implementation roadmap
 ├── README.md                  # Project overview, workspace status, and build/test commands
 ├── apps/
-│   ├── ribbon-cli/            # Headless CLI binary crate (`inspect`, `hide`, `ls`, `extract`, `eval`)
+│   ├── ribbon-cli/            # Headless CLI binary crate (`inspect`, `hide`, `hide-dual`, `ls`, `extract`, `eval`)
 │   │   ├── Cargo.toml
 │   │   └── src/
 │   │       ├── commands.rs    # Subcommands, multi-file `--payload`/`--payload-dir`, `ls`, `--only`, JSON/text
@@ -29,7 +29,8 @@ flower-ribbon/
 │       ├── Cargo.toml
 │       ├── build.rs           # Slint UI compiler + `winresource` embedded `.ico`/version info
 │       ├── assets/
-│       │   └── flower_ribbon.ico # Multi-size RGBA icon (`32x32`, `64x64`, `256x256`)
+│       │   ├── flower_ribbon.ico    # Multi-size RGBA icon (`32x32`, `64x64`, `256x256`)
+│       │   └── flower_ribbon_64.png # Runtime Win32 titlebar/taskbar PNG emblem (`VIS-5`)
 │       ├── src/
 │       │   ├── main.rs        # Win32 GUI entrypoint, `Opt-1` routing, async budget, Explorer reveal, Surprise Me, callbacks
 │       │   ├── portable.rs    # Adjacent `ribbon-settings.json` I/O (zero Registry/`%AppData%`), Cozy/Playful/Discreet prefs
@@ -74,6 +75,7 @@ flower-ribbon/
 │   │       │   └── scatter.rs # Deterministic `ChaCha20` Durstenfeld Fisher-Yates shuffler
 │   │       └── format/
 │   │           ├── mod.rs     # `BootstrapBlock` (40B), `Manifest` (256B LE, `PayloadKind` at 246), AAD builders
+│   │           ├── dual.rs    # Opt-in `Dual-Ribbon` Decoy Vault A + wet-paper STC Hidden Vault B
 │   │           ├── sanitize.rs# Windows/POSIX basename & DOS-device filename sanitizer
 │   │           └── vault.rs   # Multi-file `RibbonVault` (`RVLT`) binary pack/unpack, BLAKE3 & bomb caps
 │   └── ribbon-eval/           # Quantitative evaluation & steganalysis crate
@@ -113,6 +115,7 @@ flower-ribbon/
 │       └── 艦上LOYALTY.txt
 └── tests/                     # Cross-crate integration, benchmark & security fault matrix
     ├── bench_v1_vs_v2.rs      # Side-by-side PNG v1 vs. PNG v2 (HILL+STC) & JPEG benchmarks
+    ├── dual_vault.rs          # PNG v4 ternary ±1 STC & Dual-Ribbon Decoy/Hidden cross-unlock isolation
     ├── experimental_cascade.rs# PNG v3 (`h=10`), opt-in AEGIS-256 cascade (`0x02`/`0x03`) & benchmarks
     ├── fault_matrix.rs        # Wrong password, 3-region bit flips, traversal, bombs, bad PNGs
     ├── roundtrip_jpeg.rs      # Baseline JPEG round-trips, zero shrinkage, EXIF & SOF2 checks
@@ -126,11 +129,11 @@ flower-ribbon/
 | --- | --- |
 | `Cargo.toml` / `Cargo.lock` | Workspace manifest (`resolver = "3"`, `edition = "2024"`, MSRV `1.88`), pinned v1.0 dependencies, and hardened `[profile.release]`. |
 | `.cargo/config.toml` | Strips local workspace path prefixes and links static CRT (`+crt-static`) for portable Windows `x86_64` MSVC builds. |
-| `crates/ribbon-core/` | Core library implementing `error.rs`, `crypto/` (Argon2id, BLAKE3 key tree, `ChaCha20` scattering, XChaCha20-Poly1305 AEAD, opt-in `AEGIS-256` cascade, quarantined `research_ascon`, `VirtualLock` + `zeroize`), `codec/` (adaptive Zstd + bomb caps), `format/` (40B bootstrap, 256B LE manifest w/ `PayloadKind`, Windows filename sanitizer, multi-file `RibbonVault`), `carrier/{stc,hill,png,jpeg}.rs` (PNG v1/v2/v3 + Baseline JPEG), and `pipeline.rs` (atomic single-file & vault hide/extract) with zero UI dependencies. |
+| `crates/ribbon-core/` | Core library implementing `error.rs`, `crypto/` (Argon2id, BLAKE3 key tree incl. `HiddenKeys`, `ChaCha20` scattering, XChaCha20-Poly1305 AEAD, opt-in `AEGIS-256` cascade, quarantined `research_ascon`, `VirtualLock` + `zeroize`), `codec/` (adaptive Zstd + bomb caps), `format/` (40B bootstrap, 256B LE manifest w/ `PayloadKind`, Windows filename sanitizer, `RibbonVault`, opt-in `Dual-Ribbon`), `carrier/{stc,hill,png,jpeg}.rs` (PNG v1–v4 incl. Ternary ±1 & wet-paper STC + Baseline JPEG), and `pipeline.rs` with zero UI dependencies. |
 | `crates/ribbon-eval/` | Quantitative evaluation library implementing RGB PSNR, 11×11 Gaussian SSIM, Chi-Square PoV, RS Steganalysis, JPEG `bpnzAC` + APP segment preservation checks, peak RSS tracking, file-size deltas, single-pass `evaluate_*_with_stego`, and BLAKE3 round-trip reporting. |
-| `apps/ribbon-cli/` | Headless CLI (`inspect`, `hide`, `ls`, `extract`, `eval`) with multi-file `--payload` / `--payload-dir`, `--only`, `--keep-timestamps`, `--mode png-v1\|png-v2\|png-v3`, `--experimental-cascade`, and JSON reporting. |
-| `tests/` | Cross-crate integration tests (`roundtrip_png`, `roundtrip_jpeg`, `vault_roundtrip`, `experimental_cascade`), benchmarks (`bench_v1_vs_v2`), and 6-category security fault matrix (`fault_matrix`). |
-| `apps/ribbon-ui/` | Portable native Windows `x86_64` Slint `1.19` (`renderer-femtovg`) desktop app with skippable onboarding tutorial (`Show on startup` clickable fix & `Try Demo`), `Cozy / Simple Mode` vs. `Pro / Lab Mode` (`FUN-1`), zero-disk inline `"Write Note..."` composer (`FUN-2`), 3 Hide quality pills + `"Surprise Me!"` theme dice (`FUN-3`), optional playful uniform keepsake copy (`FUN-4`), Explorer `"Show in Folder"` + Safe Sharing strip (`FUN-5`), `"Try Demo Picture"` in-RAM postcard playground (`FUN-6`), 4 themes + `"Paper & Ink"` live preview (`UX-5`), optional background patterns, `reduced-motion` support, custom vector `RibbonIcon`s (`evenodd`), `"Ribbon-Wrap"` unlock (`UX-1`), Signature Bloom gauge (`UX-3`), Vault File Manager, `640px` Keepsake Drawer PNG+JPEG RAM preview + 15s clipboard auto-clear (`Opt-2` + `UX-4`), auto-lock (`Opt-3` + `UX-6`), single-pass `Analyze` diff heatmap (`UX-7`), Discreet Viewer (`Opt-5`), and `Opt-1` image launch routing. |
+| `apps/ribbon-cli/` | Headless CLI (`inspect`, `hide`, `hide-dual`, `ls`, `extract`, `eval`) with multi-file `--payload` / `--payload-dir`, `--only`, `--keep-timestamps`, `--mode png-v1\|png-v2\|png-v3\|png-v4`, `--experimental-cascade`, and JSON reporting. |
+| `tests/` | Cross-crate integration tests (`roundtrip_png`, `roundtrip_jpeg`, `vault_roundtrip`, `dual_vault`, `experimental_cascade`), benchmarks (`bench_v1_vs_v2`), and 6-category security fault matrix (`fault_matrix`). |
+| `apps/ribbon-ui/` | Portable native Windows `x86_64` Slint `1.19` (`renderer-femtovg`) desktop app with `Palette.color-scheme` dark/light native input sync (`VIS-1`), `flower_ribbon_64.png` titlebar icon (`VIS-5`), skippable onboarding tutorial, `Cozy / Simple Mode` vs. `Pro / Lab Mode` (`FUN-1`), zero-disk inline `"Write Note..."` composer (`FUN-2`), 4 PNG Hide quality pills + offline `UX-8` Word-Ribbon passphrase generator + off-by-default `"Optional: Decoy Vault"` (`Dual-Ribbon`), `"Surprise Me!"` theme dice (`FUN-3`), optional playful uniform keepsake copy (`FUN-4`), Explorer `"Show in Folder"` + Safe Sharing strip (`FUN-5`), `"Try Demo Picture"` in-RAM postcard (`FUN-6`), 4 themes + patterns, `"Ribbon-Wrap"` unlock (`UX-1`), Signature Bloom gauge (`UX-3`), Vault File Manager, `640px` Keepsake Drawer, auto-lock (`Opt-3` + `UX-6`), single-pass `Analyze` diff heatmap (`UX-7`), Discreet Viewer (`Opt-5`), and `Opt-1` launch routing. |
 | `scripts/` | `package-portable.ps1` release packager generating the zero-install portable Windows `.zip` (with `LICENSE-MIT` & `LICENSE-APACHE`) and `SHA256SUMS.txt`. |
 | `docs/architecture.md` | Crate dependency boundaries, 6-stage pipeline diagram, and 3-region bitstream contract. |
 | `docs/threat-model.md` | Protected assets, adversary mitigations, and non-goals. |

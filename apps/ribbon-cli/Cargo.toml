@@ -50,3 +50,7 @@ path = "../../tests/experimental_cascade.rs"
 [[test]]
 name = "vault_roundtrip"
 path = "../../tests/vault_roundtrip.rs"
+
+[[test]]
+name = "dual_vault"
+path = "../../tests/dual_vault.rs"

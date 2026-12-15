@@ -11,7 +11,7 @@ use ribbon_core::format::vault::{RibbonVault, VaultEntry};
 use ribbon_core::format::{CarrierTypeId, EmbeddingMode};
 use ribbon_core::pipeline::{
     ExtractOptions, HideOptions, detect_carrier_type, extract_vault_from_memory,
-    extract_vault_to_dir, hide_vault_to_file, inspect_carrier_capacity,
+    extract_vault_to_dir, hide_dual_vault_to_file, hide_vault_to_file, inspect_carrier_capacity,
 };
 use ribbon_eval::report::{evaluate_jpeg_roundtrip, evaluate_png_roundtrip};
 use serde::Serialize;
@@ -28,6 +28,8 @@ pub enum CliPngMode {
     PngV2,
     /// PNG v3: Pure-Rust HILL cost map + high-efficiency Syndrome-Trellis Codes (`h = 10`).
     PngV3,
+    /// PNG v4: Pure-Rust HILL cost map + ternary `±1` Syndrome-Trellis Codes (`h = 7`, ~1.585 bits/coeff).
+    PngV4,
 }
 
 impl From<CliPngMode> for EmbeddingMode {
@@ -36,6 +38,7 @@ impl From<CliPngMode> for EmbeddingMode {
             CliPngMode::PngV1 => Self::PngV1Lsb,
             CliPngMode::PngV2 => Self::PngV2HillStc7,
             CliPngMode::PngV3 => Self::PngV3HillStc10,
+            CliPngMode::PngV4 => Self::PngV4TernaryStc,
         }
     }
 }
@@ -45,8 +48,10 @@ impl From<CliPngMode> for EmbeddingMode {
 pub enum Command {
     /// Inspect PNG or Baseline JPEG carrier eligibility, capacity, and stealth budget density.
     Inspect(InspectArgs),
-    /// Compress, encrypt, and embed one or more payload files into a PNG (v1–v3) or Baseline JPEG.
+    /// Compress, encrypt, and embed one or more payload files into a PNG (v1–v4) or Baseline JPEG.
     Hide(HideArgs),
+    /// Embed both an outer Decoy Vault (Password A) and an inner Hidden Vault (Password B) into a PNG image.
+    HideDual(HideDualArgs),
     /// List files inside an authenticated stego image vault in memory without writing to disk.
     Ls(LsArgs),
     /// Authenticate, decrypt, decompress, and safely extract hidden file(s).
@@ -100,7 +105,7 @@ pub struct HideArgs {
     #[arg(long)]
     pub keep_timestamps: bool,
 
-    /// PNG embedding mode (`png-v1` ±1 LSB, `png-v2` HILL+STC h=7, `png-v3` HILL+STC h=10).
+    /// PNG embedding mode (`png-v1` ±1 LSB, `png-v2` HILL+STC h=7, `png-v3` HILL+STC h=10, `png-v4` Ternary ±1 STC).
     #[arg(long, value_enum, default_value_t = CliPngMode::PngV1)]
     pub mode: CliPngMode,
 
@@ -118,6 +123,65 @@ pub struct HideArgs {
 
     #[command(flatten)]
     pub password: PasswordArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct HideDualArgs {
+    /// Cover 8-bit non-interlaced RGB/RGBA PNG image.
+    #[arg(long, value_name = "IMAGE")]
+    pub cover: PathBuf,
+
+    /// Outer Decoy Vault file(s) unlocked by Password A (repeatable).
+    #[arg(long, value_name = "FILE", required = true)]
+    pub decoy_payload: Vec<PathBuf>,
+
+    /// Inner Hidden Vault file(s) unlocked by Password B (repeatable).
+    #[arg(long, value_name = "FILE", required = true)]
+    pub hidden_payload: Vec<PathBuf>,
+
+    /// Destination dual-vault PNG path (written atomically).
+    #[arg(long, value_name = "IMAGE")]
+    pub out: PathBuf,
+
+    /// Preserve source file modification timestamps inside both vaults (default strips timestamps).
+    #[arg(long)]
+    pub keep_timestamps: bool,
+
+    /// Hidden Vault embedding mode (`png-v2`, `png-v3`, or `png-v4`).
+    #[arg(long, value_enum, default_value_t = CliPngMode::PngV2)]
+    pub mode: CliPngMode,
+
+    /// Opt-in Phase 6 randomized cascade (`XChaCha20 <-> AEGIS-256`, requires feature build).
+    #[arg(long)]
+    pub experimental_cascade: bool,
+
+    /// Zstandard compression level (`0..=19`).
+    #[arg(long, default_value_t = DEFAULT_ZSTD_LEVEL, value_parser = clap::value_parser!(i32).range(0..=i64::from(MAX_ZSTD_LEVEL)))]
+    pub compression_level: i32,
+
+    /// Lossless `oxipng` optimization preset (`0..=6`, PNG only).
+    #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u8).range(0..=6))]
+    pub oxipng_preset: u8,
+
+    /// Environment variable holding Decoy Vault Password A.
+    #[arg(long, value_name = "ENV_VAR", conflicts_with = "decoy_password_file")]
+    pub decoy_password_env: Option<String>,
+
+    /// UTF-8 file containing Decoy Vault Password A (first line).
+    #[arg(long, value_name = "FILE", conflicts_with = "decoy_password_env")]
+    pub decoy_password_file: Option<PathBuf>,
+
+    /// Environment variable holding Hidden Vault Password B.
+    #[arg(long, value_name = "ENV_VAR", conflicts_with = "hidden_password_file")]
+    pub hidden_password_env: Option<String>,
+
+    /// UTF-8 file containing Hidden Vault Password B (first line).
+    #[arg(long, value_name = "FILE", conflicts_with = "hidden_password_env")]
+    pub hidden_password_file: Option<PathBuf>,
+
+    /// Emit JSON instead of human-readable text.
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Debug, Args)]
@@ -170,7 +234,7 @@ pub struct EvalArgs {
     #[arg(long, value_name = "FILE")]
     pub payload: PathBuf,
 
-    /// PNG embedding mode (`png-v1`, `png-v2`, or `png-v3`; ignored for JPEG).
+    /// PNG embedding mode (`png-v1`, `png-v2`, `png-v3`, or `png-v4`; ignored for JPEG).
     #[arg(long, value_enum, default_value_t = CliPngMode::PngV1)]
     pub mode: CliPngMode,
 
@@ -286,6 +350,7 @@ pub fn execute(cmd: Command) -> Result<(), String> {
     match cmd {
         Command::Inspect(args) => run_inspect(args),
         Command::Hide(args) => run_hide(args),
+        Command::HideDual(args) => run_hide_dual(args),
         Command::Ls(args) => run_ls(args),
         Command::Extract(args) => run_extract(args),
         Command::Eval(args) => run_eval(args),
@@ -486,6 +551,161 @@ fn run_hide(args: HideArgs) -> Result<(), String> {
         out.stats.eligible_channels,
         out.stats.post_oxipng_bytes,
     );
+    Ok(())
+}
+
+#[derive(Debug, Serialize)]
+struct HideDualJson {
+    out_path: String,
+    width: u32,
+    height: u32,
+    hidden_mode: String,
+    decoy_files: usize,
+    hidden_files: usize,
+    decoy_cipher_bytes: u64,
+    hidden_cipher_bytes: u64,
+    combined_bpp: f64,
+    combined_budget_tier: &'static str,
+    stego_file_bytes: usize,
+}
+
+fn resolve_named_password(
+    label: &str,
+    env_var: Option<&str>,
+    file_path: Option<&PathBuf>,
+) -> Result<Zeroizing<String>, String> {
+    if let Some(var) = env_var {
+        let val = std::env::var(var)
+            .map_err(|_| format!("environment variable '{var}' for {label} passphrase is not set"))?;
+        let trimmed = val.trim_end_matches(['\r', '\n']).to_owned();
+        if trimmed.is_empty() {
+            return Err(format!("{label} passphrase cannot be empty"));
+        }
+        return Ok(Zeroizing::new(trimmed));
+    }
+    if let Some(path) = file_path {
+        let raw = fs::read_to_string(path).map_err(|e| {
+            format!(
+                "failed to read {label} passphrase file '{}': {e}",
+                path.display()
+            )
+        })?;
+        let trimmed = raw
+            .lines()
+            .next()
+            .unwrap_or("")
+            .trim_end_matches('\r')
+            .to_owned();
+        if trimmed.is_empty() {
+            return Err(format!("{label} passphrase file cannot be empty"));
+        }
+        return Ok(Zeroizing::new(trimmed));
+    }
+    let first = Zeroizing::new(
+        rpassword::prompt_password(format!("Enter {label} passphrase: "))
+            .map_err(|e| format!("failed to read {label} passphrase: {e}"))?,
+    );
+    if first.is_empty() {
+        return Err(format!("{label} passphrase cannot be empty"));
+    }
+    let confirm = Zeroizing::new(
+        rpassword::prompt_password(format!("Confirm {label} passphrase: "))
+            .map_err(|e| format!("failed to confirm {label} passphrase: {e}"))?,
+    );
+    if *first != *confirm {
+        return Err(format!("{label} passphrases did not match"));
+    }
+    Ok(first)
+}
+
+fn run_hide_dual(args: HideDualArgs) -> Result<(), String> {
+    let hidden_mode: EmbeddingMode = args.mode.into();
+    if matches!(hidden_mode, EmbeddingMode::PngV1Lsb) {
+        return Err(
+            "Dual-Ribbon hidden vault requires HILL+STC mode (`--mode png-v2`, `png-v3`, or `png-v4`)"
+                .into(),
+        );
+    }
+
+    let decoy_pw = resolve_named_password(
+        "decoy (Password A)",
+        args.decoy_password_env.as_deref(),
+        args.decoy_password_file.as_ref(),
+    )?;
+    let hidden_pw = resolve_named_password(
+        "hidden (Password B)",
+        args.hidden_password_env.as_deref(),
+        args.hidden_password_file.as_ref(),
+    )?;
+    if *decoy_pw == *hidden_pw {
+        return Err(
+            "Dual-Ribbon decoy and hidden passphrases must be distinct".into(),
+        );
+    }
+
+    let mut opts = HideOptions::default();
+    opts.compression_level = args.compression_level;
+    opts.oxipng_preset = args.oxipng_preset;
+    opts.embedding_mode = hidden_mode;
+    opts.experimental_cascade = args.experimental_cascade;
+
+    let out = hide_dual_vault_to_file(
+        &args.cover,
+        &args.decoy_payload,
+        decoy_pw.as_bytes(),
+        &args.hidden_payload,
+        hidden_pw.as_bytes(),
+        &args.out,
+        !args.keep_timestamps,
+        &opts,
+    )
+    .map_err(|e| e.to_string())?;
+
+    if matches!(
+        out.combined_tier,
+        StealthBudgetTier::Yellow | StealthBudgetTier::Red
+    ) {
+        eprintln!(
+            "Warning: combined dual-vault density is {:.4} bpp ({} tier).",
+            out.combined_bpp,
+            tier_label(out.combined_tier)
+        );
+    }
+
+    if args.json {
+        let dto = HideDualJson {
+            out_path: args.out.display().to_string(),
+            width: out.decoy_stats.width,
+            height: out.decoy_stats.height,
+            hidden_mode: format!("{:?}", out.hidden_mode),
+            decoy_files: args.decoy_payload.len(),
+            hidden_files: args.hidden_payload.len(),
+            decoy_cipher_bytes: out.decoy_cipher_len,
+            hidden_cipher_bytes: out.hidden_cipher_len,
+            combined_bpp: out.combined_bpp,
+            combined_budget_tier: tier_label(out.combined_tier),
+            stego_file_bytes: out.hidden_stats.post_oxipng_bytes,
+        };
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&dto).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!(
+            "Embedded Dual-Ribbon PNG into {} ({}x{}, hidden_mode={:?}, decoy={} file(s) {}B, hidden={} file(s) {}B, combined={:.4} bpp [{}], size={}B)",
+            args.out.display(),
+            out.decoy_stats.width,
+            out.decoy_stats.height,
+            out.hidden_mode,
+            args.decoy_payload.len(),
+            out.decoy_cipher_len,
+            args.hidden_payload.len(),
+            out.hidden_cipher_len,
+            out.combined_bpp,
+            tier_label(out.combined_tier),
+            out.hidden_stats.post_oxipng_bytes,
+        );
+    }
     Ok(())
 }
 

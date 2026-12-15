@@ -2,6 +2,8 @@
 
 use argon2::{Algorithm, Argon2, Params, Version};
 
+use zeroize::Zeroize;
+
 use crate::crypto::mem::LockedKey;
 use crate::error::{Result, RibbonError};
 
@@ -22,6 +24,12 @@ pub const CTX_MANIFEST_KEY: &str = "flower-ribbon v1 manifest-key";
 pub const CTX_PAYLOAD_OUTER_KEY: &str = "flower-ribbon v1 payload-outer-key";
 /// BLAKE3 `derive_key` context for `K_payload_inner`.
 pub const CTX_PAYLOAD_INNER_KEY: &str = "flower-ribbon v1 payload-inner-key";
+/// BLAKE3 `derive_key` context for Alpha 3 Dual-Ribbon hidden coordinate scattering.
+pub const CTX_HIDDEN_SCATTER_KEY: &str = "flower-ribbon v3 hidden-scatter-key";
+/// BLAKE3 `derive_key` context for Alpha 3 Dual-Ribbon hidden Manifest sealing.
+pub const CTX_HIDDEN_MANIFEST_KEY: &str = "flower-ribbon v3 hidden-manifest-key";
+/// BLAKE3 `derive_key` context for Alpha 3 Dual-Ribbon deterministic hidden Manifest nonce.
+pub const CTX_HIDDEN_MANIFEST_NONCE: &str = "flower-ribbon v3 hidden-manifest-nonce";
 
 /// Argon2id tuning parameters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,6 +140,43 @@ pub fn derive_payload_inner_key(master_key: &LockedKey<32>) -> LockedKey<32> {
         CTX_PAYLOAD_INNER_KEY,
         master_key.as_bytes(),
     ))
+}
+
+/// Domain-separated subkeys and nonce derived for an opt-in Alpha 3 Dual-Ribbon hidden vault.
+pub struct HiddenKeys {
+    pub scatter_key: LockedKey<32>,
+    pub manifest_key: LockedKey<32>,
+    pub manifest_nonce: [u8; 24],
+}
+
+/// Derives `K_scatter_hidden`, `K_manifest_hidden`, and `manifest_nonce_B` from a single
+/// `RootKey` and shared Region 1 metadata without running a second Argon2id pass.
+#[must_use]
+pub fn derive_hidden_keys(
+    root_key: &LockedKey<32>,
+    salt: &[u8; 16],
+    manifest_nonce_a: &[u8; 24],
+) -> HiddenKeys {
+    let scatter_key = LockedKey::from_bytes(blake3::derive_key(
+        CTX_HIDDEN_SCATTER_KEY,
+        root_key.as_bytes(),
+    ));
+    let manifest_key = LockedKey::from_bytes(blake3::derive_key(
+        CTX_HIDDEN_MANIFEST_KEY,
+        root_key.as_bytes(),
+    ));
+    let mut seed = [0u8; 40];
+    seed[..16].copy_from_slice(salt);
+    seed[16..].copy_from_slice(manifest_nonce_a);
+    let nonce_digest = blake3::derive_key(CTX_HIDDEN_MANIFEST_NONCE, &seed);
+    seed.zeroize();
+    let mut manifest_nonce = [0u8; 24];
+    manifest_nonce.copy_from_slice(&nonce_digest[..24]);
+    HiddenKeys {
+        scatter_key,
+        manifest_key,
+        manifest_nonce,
+    }
 }
 
 #[cfg(test)]

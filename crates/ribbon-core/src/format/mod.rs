@@ -1,5 +1,6 @@
 //! Versioned binary framing (`BootstrapBlock`, `Manifest`) and AAD builders.
 
+pub mod dual;
 pub mod sanitize;
 pub mod vault;
 
@@ -74,6 +75,8 @@ pub enum EmbeddingMode {
     PngV2HillStc7 = 0x02,
     /// PNG v3: HILL cost map + High-Efficiency STC (`h = 10` / ternary).
     PngV3HillStc10 = 0x03,
+    /// PNG v4: HILL cost map + double-layered ternary `±1` STC (`h = 7`).
+    PngV4TernaryStc = 0x04,
     /// Baseline JPEG: UERD cost map + Wet-Paper STC (`h = 7`).
     JpegUerdStc7 = 0x11,
 }
@@ -86,6 +89,7 @@ impl TryFrom<u8> for EmbeddingMode {
             0x01 => Ok(Self::PngV1Lsb),
             0x02 => Ok(Self::PngV2HillStc7),
             0x03 => Ok(Self::PngV3HillStc10),
+            0x04 => Ok(Self::PngV4TernaryStc),
             0x11 => Ok(Self::JpegUerdStc7),
             _ => Err(RibbonError::AuthenticationFailed),
         }

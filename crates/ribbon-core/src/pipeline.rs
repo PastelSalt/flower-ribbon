@@ -16,7 +16,8 @@ use crate::carrier::jpeg::{
 };
 use crate::carrier::png::{
     PngImage, capacity_of_image, decode_validated_png, embed_bytes_hill_stc_h10_u32,
-    embed_bytes_hill_stc_u32, embed_bytes_pm1_u32, encode_and_optimize_png, extract_bytes_lsb_u32,
+    embed_bytes_hill_stc_ternary_u32, embed_bytes_hill_stc_u32, embed_bytes_pm1_u32,
+    encode_and_optimize_png, extract_bytes_lsb_u32, extract_bytes_stc_ternary_u32,
     inspect_png_capacity, partition_bootstrap_and_remaining_u32,
 };
 use crate::carrier::stc::{bits_to_bytes_lsb, stc_extract_h10, stc_extract_h7};
@@ -44,6 +45,8 @@ use crate::format::{
     BOOTSTRAP_LEN, BootstrapBlock, CarrierTypeId, EmbeddingMode, MAX_FILENAME_LEN, Manifest,
     PayloadKind, manifest_aad, payload_aad,
 };
+
+pub use crate::format::dual::{DualHideOutput, hide_dual_png_in_memory, hide_dual_vault_to_file};
 
 const MANIFEST_BITS: usize = MANIFEST_CIPHERTEXT_LEN * 8;
 const PNG_MAGIC: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
@@ -78,7 +81,7 @@ impl Default for HideOptions {
     }
 }
 
-fn resolve_hide_suite(options: &HideOptions) -> Result<Box<dyn CipherSuite>> {
+pub(crate) fn resolve_hide_suite(options: &HideOptions) -> Result<Box<dyn CipherSuite>> {
     if let Some(id) = options.cipher_suite_override {
         return suite_for_id(id).map_err(|_| {
             RibbonError::InvalidInput(
@@ -238,7 +241,10 @@ fn hide_png_with_kind(
 ) -> Result<HideOutput> {
     if !matches!(
         options.embedding_mode,
-        EmbeddingMode::PngV1Lsb | EmbeddingMode::PngV2HillStc7 | EmbeddingMode::PngV3HillStc10
+        EmbeddingMode::PngV1Lsb
+            | EmbeddingMode::PngV2HillStc7
+            | EmbeddingMode::PngV3HillStc10
+            | EmbeddingMode::PngV4TernaryStc
     ) {
         return Err(RibbonError::InvalidInput(format!(
             "embedding mode {:?} is not supported for PNG encoding",
@@ -342,6 +348,12 @@ fn hide_png_with_kind(
             modified_channels +=
                 embed_bytes_hill_stc_h10_u32(&mut img, &stc_coords, &payload_ciphertext)?;
         }
+        EmbeddingMode::PngV4TernaryStc => {
+            let rest_len = remaining_coords.len().saturating_sub(shuffler.cursor());
+            let stc_coords = shuffler.take_n(&mut remaining_coords, rest_len);
+            modified_channels +=
+                embed_bytes_hill_stc_ternary_u32(&mut img, &stc_coords, &payload_ciphertext)?;
+        }
         _ => unreachable!(),
     }
 
@@ -408,12 +420,29 @@ pub fn extract_png_from_memory(
 
     let m_aad = manifest_aad(&boot.salt, CarrierTypeId::Png);
     let manifest_pt =
-        decrypt_manifest(&k_manifest, &boot.manifest_nonce, &sealed_manifest, &m_aad)?;
+        match decrypt_manifest(&k_manifest, &boot.manifest_nonce, &sealed_manifest, &m_aad) {
+            Ok(pt) => pt,
+            Err(_) => {
+                // Zero-extra-Argon2id Dual-Ribbon fallback: attempt inner Hidden Vault B using RootKey.
+                let (_, mut fresh_non_boot) = partition_bootstrap_and_remaining_u32(&img)
+                    .map_err(|_| RibbonError::AuthenticationFailed)?;
+                return crate::format::dual::try_extract_hidden_png(
+                    &img,
+                    &boot,
+                    &mut fresh_non_boot,
+                    &root_key,
+                    options,
+                );
+            }
+        };
     let manifest = Manifest::from_bytes(&manifest_pt)?;
 
     if !matches!(
         manifest.embedding_mode,
-        EmbeddingMode::PngV1Lsb | EmbeddingMode::PngV2HillStc7 | EmbeddingMode::PngV3HillStc10
+        EmbeddingMode::PngV1Lsb
+            | EmbeddingMode::PngV2HillStc7
+            | EmbeddingMode::PngV3HillStc10
+            | EmbeddingMode::PngV4TernaryStc
     ) {
         return Err(RibbonError::UnsupportedCarrier(format!(
             "embedding mode {:?} is not supported in this decoder version",
@@ -455,6 +484,14 @@ pub fn extract_png_from_memory(
             let stego_bits: Vec<u8> = stc_coords.iter().map(|&c| img.pixels[c as usize] & 1).collect();
             let msg_bits = stc_extract_h10(&stego_bits, cipher_bits);
             bits_to_bytes_lsb(&msg_bits)
+        }
+        EmbeddingMode::PngV4TernaryStc => {
+            let stc_coords = shuffler.take_n(&mut remaining_coords, available_remaining);
+            extract_bytes_stc_ternary_u32(
+                &img.pixels,
+                &stc_coords,
+                manifest.payload_cipher_len as usize,
+            )?
         }
         _ => unreachable!(),
     };

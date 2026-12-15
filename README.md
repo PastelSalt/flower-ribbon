@@ -4,13 +4,13 @@ Flower Ribbon is a native Windows (`x86_64`) steganography utility and empirical
 
 ## Current Status
 
-**Alpha 2.4 (`v0.1.0-alpha.2.4`) — Security Hygiene, `840px` Layout & `O(1)` HILL Refinement** | Maintainer: `PastelSalt`  
-Alpha 2.4 refines Alpha 2.3's zero-install portable Windows utility (`+crt-static`, zero Registry/`%AppData%` writes, optional adjacent `ribbon-settings.json`, embedded `.ico`, `LICENSE-MIT` / `LICENSE-APACHE`, and `scripts/package-portable.ps1`) with full E2E audit fixes while maintaining **100% binary compatibility** (`FORMAT_VERSION = 1`, `RibbonVault` v1):
-- **Core & UI Performance (`P-1`–`P-6`, `A2.4-06`):** Non-blocking background Stealth Budget with cached `CapacityInfo` & monotonic cancellation (`P-1`), `640px` in-RAM UI thumbnail/heatmap downscaling (`P-2`), parallel `f32` true `O(1)` sliding-window HILL distortion (`P-3` / `A2.4-06`), `f32` Viterbi + checkpointed linear-space STC traceback capping HD/4K `PNG v3` memory (`P-4`), `u32` coordinate pools + fast pre-`oxipng` encoding (`P-5`), and `std::thread::scope` parallel `ribbon-eval` metrics (`P-6`).
-- **Cozy / Casual UX Mode & Strict Discreet Mode Isolation (`FUN-1`–`FUN-6`, `A2.4-01`–`A2.4-07`):** Friendly `Cozy / Simple Mode` (default ON, strictly overridden across UI & background workers by `Opt-5` Discreet Viewer Mode, toggleable anytime to `Pro / Lab Mode`), zero-disk sanitized **"Write Note..."** Quick Note RAM composer in Hide & unlocked Vault (`FUN-2`, auto-wiped on `Ctrl+L` / idle / minimize vault lock), 3 PNG Hide quality pills automatically swapped for Baseline JPEG guidance (`FUN-3`, `A2.4-04`), **"Surprise Me!"** theme preset dice, optional playful uniform keepsake copy (`FUN-4`), Win32-quoted **"Show in Folder"** Explorer reveal + Safe Sharing strip (`FUN-5`, `A2.4-05`), zero-disk **"Try Demo Picture"** postcard playground locked with `"ribbon"` (`FUN-6`), and verified clean `min-width: 840px` layout (`A2.4-03`).
-- **Multi-file `RibbonVault` (`RVLT`), Clean-Image Trick & Onboarding Fix:** Hide multiple files/notes inside one PNG or Baseline JPEG, prompt uniformly for any clean image with progressive `1s -> 4s` cooldown, view/edit in zero-disk RAM `"Keepsake Drawer"`, inspect diffs in single-pass `Analyze`, and click the fixed `"Show on startup"` text label inside onboarding (`A2.3-01`).
+**Alpha 3 (`v0.1.0-alpha.3`) — Live Visual UI Remediation, `PNG v4` Ternary STC, Word-Ribbon Generator & Opt-In `Dual-Ribbon` Decoy Vault** | Maintainer: `PastelSalt`  
+Alpha 3 builds on Alpha 2.4's zero-install portable Windows utility (`+crt-static`, zero Registry/`%AppData%` writes, optional adjacent `ribbon-settings.json`, embedded `.ico`, `LICENSE-MIT` / `LICENSE-APACHE`, and `scripts/package-portable.ps1`) with **100% binary compatibility** (`FORMAT_VERSION = 1`, `RibbonVault` v1):
+- **Live Visual Audit Fixes (`VIS-1`–`VIS-8`):** Explicit Slint `Palette.color-scheme` sync so native inputs stay high-contrast regardless of Windows OS Light/Dark preference (`VIS-1`), `840×600` `ScrollView` wrapping/eliding (`VIS-2`), `alignment: start` card layouts (`VIS-3`), compact above-fold Hide primary CTA at `1020×710` (`VIS-4`), embedded runtime `flower_ribbon_64.png` titlebar icon (`VIS-5`), shrunk `ExtractView` sash + Cozy Mode onboarding/`StealthBudgetMeter` copy (`VIS-6`), instant `Discreet Viewer Mode` budget sync (`VIS-7`), and multi-theme `PrintWindow` screenshot verification (`VIS-8`).
+- **`PNG v4` Ternary `±1` STC & `UX-8` Offline Word-Ribbon Generator:** Promoted Phase 6's `PngV4TernaryStc` (`0x04`, `~1.585` bits/coeff HILL + ternary `±1` STC) into `ribbon-core`, `ribbon-cli` (`--mode png-v4`), `ribbon-eval`, and `ribbon-ui`; added an offline CSPRNG 4-word botanical/stationery + 2-digit passphrase generator (`+ Generate` / `Show`/`Hide` in Hide).
+- **Strictly Opt-In `Dual-Ribbon` Decoy Vault (PNG Only):** Disabled by default (`hide` CLI and Hide GUI keep single-vault untouched). When explicitly enabled (`hide-dual` CLI or the **Optional: Decoy Vault** switch), **Password A** unlocks an outer Decoy Vault in `±1 LSB` while distinct **Password B** derives domain-separated `HiddenKeys` (`Manifest B` + `Payload B`) embedded strictly inside non-modified wet-paper HILL+STC (`v2`/`v3`/`v4`) slots. Wrong passwords and clean images still spend a single Argon2id evaluation and fail identically.
 
-See [`docs/plans/README.md`](./docs/plans/README.md), [`docs/plans/alpha-2.3-onboarding-fix.md`](./docs/plans/alpha-2.3-onboarding-fix.md), and [`docs/plans/alpha-2.4-audit-fixes.md`](./docs/plans/alpha-2.4-audit-fixes.md) for details (`Alpha 3` Decoy Vault draft is strictly opt-in).
+See [`docs/plans/README.md`](./docs/plans/README.md) and [`docs/plans/alpha-3-decoy-vault.md`](./docs/plans/alpha-3-decoy-vault.md) for details.
 
 ## Building, Running & Checking
 
@@ -23,15 +23,16 @@ cargo test --workspace
 cargo run -p ribbon-ui
 cargo run -p ribbon-ui -- stego.jpg
 
-# Build portable ZIP release (`dist/flower-ribbon-v0.1.0-alpha.2.4-win64-portable.zip` + SHA256SUMS.txt)
+# Build portable ZIP release (`dist/flower-ribbon-v0.1.0-alpha.3-win64-portable.zip` + SHA256SUMS.txt)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-portable.ps1
 
 # Inspect cover capacity & stealth budget preview (PNG or Baseline JPEG)
 cargo run -p ribbon-cli -- inspect --cover samples\sample-1.png --payload samples\payload\艦上LOYALTY.txt
 
-# Hide single or multi-file RibbonVault & list / extract (`--mode png-v2` / `png-v3` enables HILL + STC)
-cargo run -p ribbon-cli -- hide --cover cover.png --payload secret1.txt --payload secret2.png --out stego.png --mode png-v2
+# Hide single or multi-file RibbonVault (`--mode png-v2|png-v3|png-v4`)
+cargo run -p ribbon-cli -- hide --cover cover.png --payload secret1.txt --payload secret2.png --out stego.png --mode png-v4
 cargo run -p ribbon-cli -- hide --cover cover.jpg --payload-dir .\secrets --out stego.jpg
+cargo run -p ribbon-cli -- hide-dual --cover cover.png --decoy-payload decoy.txt --hidden-payload secret.txt --out dual.png --mode png-v4
 cargo run -p ribbon-cli -- ls --stego stego.png --json
 cargo run -p ribbon-cli -- extract --stego stego.png --out-dir .\extracted --only secret1.txt
 

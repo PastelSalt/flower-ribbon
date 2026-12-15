@@ -9,13 +9,14 @@ use zeroize::Zeroizing;
 
 use crate::carrier::hill::{compute_hill_costs, compute_hill_costs_f32};
 use crate::carrier::stc::{
-    bytes_to_bits_lsb, stc_embed_h10, stc_embed_h10_f32, stc_embed_h7, stc_embed_h7_f32,
+    bits_to_bytes_lsb, bytes_to_bits_lsb, stc_embed_h10, stc_embed_h10_f32, stc_embed_h7,
+    stc_embed_h7_f32, stc_embed_ternary_pm1_h7_f32, stc_extract_ternary_pm1_h7,
 };
 use crate::carrier::{CapacityInfo, HEADER_OVERHEAD_BITS};
 use crate::crypto::kdf::{derive_bootstrap_key, fill_random};
 use crate::crypto::scatter::shuffle_prefix;
 use crate::error::{Result, RibbonError};
-use crate::format::{BOOTSTRAP_LEN, CarrierTypeId};
+use crate::format::{BOOTSTRAP_LEN, CarrierTypeId, EmbeddingMode};
 
 /// Number of bits in Region 1 (`40 * 8 = 320` bits).
 pub const BOOTSTRAP_BITS: usize = BOOTSTRAP_LEN * 8;
@@ -354,6 +355,122 @@ pub fn embed_bytes_hill_stc_h10_u32(
     data: &[u8],
 ) -> Result<u64> {
     embed_bytes_hill_stc_height_u32(img, coords, data, true)
+}
+
+/// Compact `u32` Region 3 embedding using `f32` HILL + double-layered ternary `±1` STC (`PNG v4`).
+pub fn embed_bytes_hill_stc_ternary_u32(
+    img: &mut PngImage,
+    coords: &[u32],
+    data: &[u8],
+) -> Result<u64> {
+    embed_bytes_hill_stc_ternary_wet_u32(img, coords, &[], data)
+}
+
+/// Wet-paper-aware ternary `±1` STC (`PNG v4`) embedder leaving any `wet_mask[c] == true` untouched.
+pub fn embed_bytes_hill_stc_ternary_wet_u32(
+    img: &mut PngImage,
+    coords: &[u32],
+    wet_mask: &[bool],
+    data: &[u8],
+) -> Result<u64> {
+    let msg_bits = bytes_to_bits_lsb(data);
+    let hill_costs = compute_hill_costs_f32(img);
+    let cover_pixels: Vec<u8> = coords.iter().map(|&c| img.pixels[c as usize]).collect();
+    let coord_costs: Vec<f32> = coords
+        .iter()
+        .map(|&c| {
+            let idx = c as usize;
+            if wet_mask.get(idx).copied().unwrap_or(false) {
+                f32::INFINITY
+            } else {
+                hill_costs[idx]
+            }
+        })
+        .collect();
+
+    let stego_pixels = stc_embed_ternary_pm1_h7_f32(&cover_pixels, &coord_costs, &msg_bits)?;
+    let mut modified: u64 = 0;
+    for (&c, (&before, &after)) in coords.iter().zip(cover_pixels.iter().zip(stego_pixels.iter())) {
+        if before != after {
+            img.pixels[c as usize] = after;
+            modified += 1;
+        }
+    }
+    Ok(modified)
+}
+
+/// Wet-paper-aware `h = 7` STC embedder (`1.0` dry cost, `f32::INFINITY` wet cost) for fixed slice headers.
+pub fn embed_bytes_stc_h7_wet_u32(
+    img: &mut PngImage,
+    coords: &[u32],
+    wet_mask: &[bool],
+    data: &[u8],
+) -> Result<u64> {
+    let msg_bits = bytes_to_bits_lsb(data);
+    let cover_bits: Vec<u8> = coords.iter().map(|&c| img.pixels[c as usize] & 1).collect();
+    let costs: Vec<f32> = coords
+        .iter()
+        .map(|&c| {
+            if wet_mask.get(c as usize).copied().unwrap_or(false) {
+                f32::INFINITY
+            } else {
+                1.0
+            }
+        })
+        .collect();
+    let stego_bits = stc_embed_h7_f32(&cover_bits, &costs, &msg_bits)?;
+    apply_stc_pm1_flips_u32(&mut img.pixels, coords, &cover_bits, &stego_bits)
+}
+
+/// Wet-paper-aware HILL + STC embedder supporting `PngV2HillStc7`, `PngV3HillStc10`, and `PngV4TernaryStc`.
+pub fn embed_bytes_hill_stc_wet_u32(
+    img: &mut PngImage,
+    coords: &[u32],
+    wet_mask: &[bool],
+    data: &[u8],
+    mode: EmbeddingMode,
+) -> Result<u64> {
+    if mode == EmbeddingMode::PngV4TernaryStc {
+        return embed_bytes_hill_stc_ternary_wet_u32(img, coords, wet_mask, data);
+    }
+    let msg_bits = bytes_to_bits_lsb(data);
+    let hill_costs = compute_hill_costs_f32(img);
+    let cover_bits: Vec<u8> = coords.iter().map(|&c| img.pixels[c as usize] & 1).collect();
+    let coord_costs: Vec<f32> = coords
+        .iter()
+        .map(|&c| {
+            let idx = c as usize;
+            if wet_mask.get(idx).copied().unwrap_or(false) {
+                f32::INFINITY
+            } else {
+                hill_costs[idx]
+            }
+        })
+        .collect();
+
+    let stego_bits = match mode {
+        EmbeddingMode::PngV3HillStc10 => stc_embed_h10_f32(&cover_bits, &coord_costs, &msg_bits)?,
+        _ => stc_embed_h7_f32(&cover_bits, &coord_costs, &msg_bits)?,
+    };
+
+    apply_stc_pm1_flips_u32(&mut img.pixels, coords, &cover_bits, &stego_bits)
+}
+
+/// Extracts `byte_len` bytes encoded via `PNG v4` double-layered ternary `±1` STC (`h = 7`).
+pub fn extract_bytes_stc_ternary_u32(
+    pixels: &[u8],
+    coords: &[u32],
+    byte_len: usize,
+) -> Result<Vec<u8>> {
+    let needed_bits = byte_len
+        .checked_mul(8)
+        .ok_or(RibbonError::AuthenticationFailed)?;
+    let stego_pixels: Vec<u8> = coords.iter().map(|&c| pixels[c as usize]).collect();
+    if stego_pixels.len() < needed_bits {
+        return Err(RibbonError::AuthenticationFailed);
+    }
+    let msg_bits = stc_extract_ternary_pm1_h7(&stego_pixels, needed_bits);
+    Ok(bits_to_bytes_lsb(&msg_bits))
 }
 
 fn embed_bytes_hill_stc_height(

@@ -5,14 +5,17 @@ import { RibbonButton, RibbonCard } from "../components/widgets.slint";
 
 export component AboutView inherits ScrollView {
     in property <bool> busy: false;
-    in property <string> version-text: "Flower Ribbon v0.1.0-alpha.2.4 (Binary Format v1)";
+    in property <string> version-text: "Flower Ribbon v0.1.0-alpha.3 (Binary Format v1)";
 
     callback replay-onboarding();
     callback load-demo();
 
+    content-width: self.visible-width;
+
     VerticalLayout {
-        padding: 24px;
-        spacing: 16px;
+        alignment: start;
+        padding: 20px;
+        spacing: 14px;
 
         HorizontalLayout {
             alignment: space-between;
@@ -48,6 +51,7 @@ export component AboutView inherits ScrollView {
 
         RibbonCard {
             VerticalLayout {
+                alignment: start;
                 padding: 18px;
                 spacing: 10px;
                 HorizontalLayout {
@@ -63,9 +67,10 @@ export component AboutView inherits ScrollView {
                             color: RibbonTheme.text-primary;
                         }
                         Text {
-                            text: "Argon2id (128 MiB) • BLAKE3 • XChaCha20-Poly1305 • Zstd • PNG v1–v3 • Baseline JPEG • oxipng";
+                            text: "Argon2id (128 MiB) • BLAKE3 • XChaCha20-Poly1305 • Zstd • PNG v1–v4 • Dual-Ribbon • Baseline JPEG";
                             font-size: 12px;
                             color: RibbonTheme.text-secondary;
+                            wrap: word-wrap;
                         }
                     }
                 }
@@ -80,6 +85,7 @@ export component AboutView inherits ScrollView {
 
         RibbonCard {
             VerticalLayout {
+                alignment: start;
                 padding: 18px;
                 spacing: 8px;
                 Text {

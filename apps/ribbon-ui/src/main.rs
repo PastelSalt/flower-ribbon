@@ -28,7 +28,8 @@ use crate::portable::{
 };
 use crate::state::{
     PackSource, RamPreviewContent, UnlockedVaultState, build_ram_preview, build_vault_rows,
-    estimate_password_strength, format_bytes, load_image_preview_from_bytes,
+    estimate_password_strength, format_bytes, generate_word_ribbon_passphrase,
+    load_image_preview_from_bytes,
 };
 use crate::worker::ContainerSource;
 
@@ -57,6 +58,7 @@ fn apply_portable_settings(app: &AppWindow, s: &PortableSettings) {
     app.set_oxipng_preset(s.oxipng_preset);
     app.set_png_mode(s.png_mode);
     app.set_experimental_cascade(s.experimental_cascade && app.get_experimental_cascade_available());
+    app.invoke_sync_native_palette();
 }
 
 fn collect_portable_settings(app: &AppWindow) -> PortableSettings {
@@ -84,12 +86,10 @@ fn collect_portable_settings(app: &AppWindow) -> PortableSettings {
     }
 }
 
-fn sync_pack_queue_ui(
-    app: &AppWindow,
+fn build_pack_rows_and_summary(
     queue: &[PackSource],
-    cached_cap: &Rc<RefCell<Option<CapacityInfo>>>,
-    budget_req_id: &Arc<AtomicU64>,
-) {
+    empty_msg: &str,
+) -> (ModelRc<PackFileItem>, String) {
     let mut rows = Vec::with_capacity(queue.len());
     let mut total_bytes: usize = 0;
     for src in queue {
@@ -101,34 +101,112 @@ fn sync_pack_queue_ui(
             size_text: format_bytes(len).into(),
         });
     }
-    app.set_hide_pack_files(ModelRc::new(VecModel::from(rows)));
-    if queue.is_empty() {
-        app.set_hide_pack_summary("Nothing queued yet — add files or write a Quick Note".into());
+    let summary = if queue.is_empty() {
+        empty_msg.to_owned()
     } else {
-        app.set_hide_pack_summary(
-            format!("{} item(s) • {}", queue.len(), format_bytes(total_bytes)).into(),
-        );
+        format!("{} item(s) • {}", queue.len(), format_bytes(total_bytes))
+    };
+    (ModelRc::new(VecModel::from(rows)), summary)
+}
+
+fn sync_pack_queue_ui(
+    app: &AppWindow,
+    queue: &[PackSource],
+    hidden_queue: &[PackSource],
+    cached_cap: &Rc<RefCell<Option<CapacityInfo>>>,
+    budget_req_id: &Arc<AtomicU64>,
+) {
+    let (model, summary) =
+        build_pack_rows_and_summary(queue, "Nothing queued yet — add files or write a Quick Note");
+    app.set_hide_pack_files(model);
+    app.set_hide_pack_summary(summary.into());
+    update_hide_budget_ui(app, queue, hidden_queue, cached_cap, budget_req_id);
+}
+
+fn sync_hidden_pack_queue_ui(
+    app: &AppWindow,
+    queue: &[PackSource],
+    hidden_queue: &[PackSource],
+    cached_cap: &Rc<RefCell<Option<CapacityInfo>>>,
+    budget_req_id: &Arc<AtomicU64>,
+) {
+    let (model, summary) =
+        build_pack_rows_and_summary(hidden_queue, "No hidden files queued yet");
+    app.set_hide_hidden_pack_files(model);
+    app.set_hide_hidden_pack_summary(summary.into());
+    update_hide_budget_ui(app, queue, hidden_queue, cached_cap, budget_req_id);
+}
+
+fn push_picked_files_to_queue(queue: &mut Vec<PackSource>) -> bool {
+    let Some(paths) = FileDialog::new().pick_files() else {
+        return false;
+    };
+    for p in paths {
+        let already = queue
+            .iter()
+            .any(|item| matches!(item, PackSource::DiskFile(existing) if existing == &p));
+        if !already {
+            queue.push(PackSource::DiskFile(p));
+        }
     }
-    update_hide_budget_ui(app, queue, cached_cap, budget_req_id);
+    true
+}
+
+fn append_memory_note_to_queue(
+    app: &AppWindow,
+    queue: &mut Vec<PackSource>,
+    title: &str,
+    body: &str,
+) -> bool {
+    if body.trim().is_empty() {
+        app.set_hide_status_kind(2);
+        app.set_hide_status_message("Write something inside your Quick Note first.".into());
+        return false;
+    }
+    let raw_name = title.trim();
+    let mut safe_name = if raw_name.is_empty() {
+        "secret-note.txt".to_owned()
+    } else {
+        raw_name.to_owned()
+    };
+    if Path::new(&safe_name).extension().is_none() {
+        safe_name.push_str(".txt");
+    }
+    let safe_name = sanitize_filename(&safe_name);
+    let safe_name = if safe_name.is_empty() {
+        "secret-note.txt".to_owned()
+    } else {
+        safe_name
+    };
+    queue.push(PackSource::MemoryNote {
+        name: safe_name,
+        content: Zeroizing::new(body.into()),
+    });
+    true
 }
 
 fn update_hide_budget_ui(
     app: &AppWindow,
     queue: &[PackSource],
+    hidden_queue: &[PackSource],
     cached_cap: &Rc<RefCell<Option<CapacityInfo>>>,
     budget_req_id: &Arc<AtomicU64>,
 ) {
     let cover = app.get_hide_cover_path().to_string();
     let discreet_mode = app.global::<RibbonTheme>().get_discreet_mode();
     let simple_mode = app.global::<RibbonTheme>().get_simple_mode() && !discreet_mode;
+    let dual_enabled =
+        app.get_hide_dual_enabled() && !app.get_hide_cover_is_jpeg() && !discreet_mode;
     let cap_opt = *cached_cap.borrow();
-    if cover.is_empty() || queue.is_empty() || cap_opt.is_none() {
+    if cover.is_empty() || queue.is_empty() || (dual_enabled && hidden_queue.is_empty()) || cap_opt.is_none() {
         budget_req_id.fetch_add(1, Ordering::SeqCst);
         app.set_hide_budget_tier(0);
         app.set_hide_budget_ratio(0.0);
         app.set_hide_budget_bpp("--".into());
         app.set_hide_budget_label(
-            if simple_mode {
+            if dual_enabled && !queue.is_empty() && hidden_queue.is_empty() {
+                "Add files or a note to Hidden Vault B"
+            } else if simple_mode {
                 "Pick a photo & secret item"
             } else {
                 "Select cover & secret files"
@@ -149,17 +227,32 @@ fn update_hide_budget_ui(
 
     if let Some(cap) = cap_opt {
         let req_id = budget_req_id.fetch_add(1, Ordering::SeqCst) + 1;
-        worker::spawn_budget_job(
-            app.as_weak(),
-            cap,
-            queue.to_vec(),
-            app.get_compression_level(),
-            app.get_strip_timestamps(),
-            app.get_experimental_cascade(),
-            simple_mode,
-            req_id,
-            Arc::clone(budget_req_id),
-        );
+        if dual_enabled {
+            worker::spawn_dual_budget_job(
+                app.as_weak(),
+                cap,
+                queue.to_vec(),
+                hidden_queue.to_vec(),
+                app.get_compression_level(),
+                app.get_strip_timestamps(),
+                app.get_experimental_cascade(),
+                simple_mode,
+                req_id,
+                Arc::clone(budget_req_id),
+            );
+        } else {
+            worker::spawn_budget_job(
+                app.as_weak(),
+                cap,
+                queue.to_vec(),
+                app.get_compression_level(),
+                app.get_strip_timestamps(),
+                app.get_experimental_cascade(),
+                simple_mode,
+                req_id,
+                Arc::clone(budget_req_id),
+            );
+        }
     }
 }
 
@@ -275,6 +368,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     let pack_queue: Rc<RefCell<Vec<PackSource>>> = Rc::new(RefCell::new(Vec::new()));
+    let hidden_pack_queue: Rc<RefCell<Vec<PackSource>>> = Rc::new(RefCell::new(Vec::new()));
     let cached_hide_capacity: Rc<RefCell<Option<CapacityInfo>>> = Rc::new(RefCell::new(None));
     let budget_req_id: Arc<AtomicU64> = Arc::new(AtomicU64::new(0));
     let shared_vault: Arc<Mutex<Option<UnlockedVaultState>>> = Arc::new(Mutex::new(None));
@@ -307,6 +401,7 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let weak = app.as_weak();
         let queue_rc = pack_queue.clone();
+        let hidden_rc = hidden_pack_queue.clone();
         let cap_rc = cached_hide_capacity.clone();
         let req_arc = budget_req_id.clone();
         app.on_pick_hide_cover(move || {
@@ -327,7 +422,11 @@ fn main() -> Result<(), slint::PlatformError> {
                             app.set_hide_has_cover_preview(false);
                         }
                         app.set_hide_cover_path(path.display().to_string().into());
-                        app.set_hide_cover_is_jpeg(cap.carrier_type == CarrierTypeId::Jpeg);
+                        let is_jpeg = cap.carrier_type == CarrierTypeId::Jpeg;
+                        app.set_hide_cover_is_jpeg(is_jpeg);
+                        if is_jpeg && app.get_hide_dual_enabled() {
+                            app.set_hide_dual_enabled(false);
+                        }
                         let discreet_mode = app.global::<RibbonTheme>().get_discreet_mode();
                         let simple_mode = app.global::<RibbonTheme>().get_simple_mode() && !discreet_mode;
                         let desc = if simple_mode {
@@ -371,7 +470,13 @@ fn main() -> Result<(), slint::PlatformError> {
                         }
                         app.set_hide_last_output_path("".into());
                         app.set_hide_status_kind(0);
-                        update_hide_budget_ui(&app, &queue_rc.borrow(), &cap_rc, &req_arc);
+                        update_hide_budget_ui(
+                            &app,
+                            &queue_rc.borrow(),
+                            &hidden_rc.borrow(),
+                            &cap_rc,
+                            &req_arc,
+                        );
                     }
                     Err(err) => {
                         app.set_hide_status_kind(2);
@@ -389,70 +494,41 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let weak = app.as_weak();
         let queue_rc = pack_queue.clone();
+        let hidden_rc = hidden_pack_queue.clone();
         let cap_rc = cached_hide_capacity.clone();
         let req_arc = budget_req_id.clone();
         app.on_add_hide_pack_files(move || {
             let Some(app) = weak.upgrade() else { return };
-            let Some(paths) = FileDialog::new().pick_files() else {
+            if !push_picked_files_to_queue(&mut queue_rc.borrow_mut()) {
                 return;
-            };
-            {
-                let mut q = queue_rc.borrow_mut();
-                for p in paths {
-                    let already = q
-                        .iter()
-                        .any(|item| matches!(item, PackSource::DiskFile(existing) if existing == &p));
-                    if !already {
-                        q.push(PackSource::DiskFile(p));
-                    }
-                }
             }
             app.set_hide_status_kind(0);
-            sync_pack_queue_ui(&app, &queue_rc.borrow(), &cap_rc, &req_arc);
+            sync_pack_queue_ui(&app, &queue_rc.borrow(), &hidden_rc.borrow(), &cap_rc, &req_arc);
         });
     }
 
     {
         let weak = app.as_weak();
         let queue_rc = pack_queue.clone();
+        let hidden_rc = hidden_pack_queue.clone();
         let cap_rc = cached_hide_capacity.clone();
         let req_arc = budget_req_id.clone();
         app.on_add_hide_note(move |title, body| {
             let Some(app) = weak.upgrade() else { return };
-            if body.trim().is_empty() {
-                app.set_hide_status_kind(2);
-                app.set_hide_status_message("Write something inside your Quick Note first.".into());
+            if !append_memory_note_to_queue(&app, &mut queue_rc.borrow_mut(), &title, &body) {
                 return;
             }
-            let raw_name = title.trim();
-            let mut safe_name = if raw_name.is_empty() {
-                "secret-note.txt".to_owned()
-            } else {
-                raw_name.to_owned()
-            };
-            if Path::new(&safe_name).extension().is_none() {
-                safe_name.push_str(".txt");
-            }
-            let safe_name = sanitize_filename(&safe_name);
-            let safe_name = if safe_name.is_empty() {
-                "secret-note.txt".to_owned()
-            } else {
-                safe_name
-            };
-            queue_rc.borrow_mut().push(PackSource::MemoryNote {
-                name: safe_name,
-                content: Zeroizing::new(body.into()),
-            });
             app.set_hide_note_body("".into());
             app.set_hide_note_open(false);
             app.set_hide_status_kind(0);
-            sync_pack_queue_ui(&app, &queue_rc.borrow(), &cap_rc, &req_arc);
+            sync_pack_queue_ui(&app, &queue_rc.borrow(), &hidden_rc.borrow(), &cap_rc, &req_arc);
         });
     }
 
     {
         let weak = app.as_weak();
         let queue_rc = pack_queue.clone();
+        let hidden_rc = hidden_pack_queue.clone();
         let cap_rc = cached_hide_capacity.clone();
         let req_arc = budget_req_id.clone();
         app.on_remove_hide_pack_file(move |idx| {
@@ -463,19 +539,108 @@ fn main() -> Result<(), slint::PlatformError> {
                     q.remove(idx as usize);
                 }
             }
-            sync_pack_queue_ui(&app, &queue_rc.borrow(), &cap_rc, &req_arc);
+            sync_pack_queue_ui(&app, &queue_rc.borrow(), &hidden_rc.borrow(), &cap_rc, &req_arc);
         });
     }
 
     {
         let weak = app.as_weak();
         let queue_rc = pack_queue.clone();
+        let hidden_rc = hidden_pack_queue.clone();
         let cap_rc = cached_hide_capacity.clone();
         let req_arc = budget_req_id.clone();
         app.on_clear_hide_pack_files(move || {
             let Some(app) = weak.upgrade() else { return };
             queue_rc.borrow_mut().clear();
-            sync_pack_queue_ui(&app, &queue_rc.borrow(), &cap_rc, &req_arc);
+            sync_pack_queue_ui(&app, &queue_rc.borrow(), &hidden_rc.borrow(), &cap_rc, &req_arc);
+        });
+    }
+
+    // Opt-in Dual-Ribbon Hidden Vault B queue callbacks
+    {
+        let weak = app.as_weak();
+        let queue_rc = pack_queue.clone();
+        let hidden_rc = hidden_pack_queue.clone();
+        let cap_rc = cached_hide_capacity.clone();
+        let req_arc = budget_req_id.clone();
+        app.on_dual_vault_toggled(move || {
+            let Some(app) = weak.upgrade() else { return };
+            if app.get_hide_dual_enabled() && app.get_hide_cover_is_jpeg() {
+                app.set_hide_dual_enabled(false);
+                app.set_hide_status_kind(2);
+                app.set_hide_status_message("Dual-Ribbon decoy vaults are supported on PNG images only.".into());
+            } else {
+                if app.get_hide_dual_enabled() && app.get_png_mode() == 0 {
+                    app.set_png_mode(1);
+                }
+                app.set_hide_status_kind(0);
+            }
+            update_hide_budget_ui(&app, &queue_rc.borrow(), &hidden_rc.borrow(), &cap_rc, &req_arc);
+        });
+    }
+
+    {
+        let weak = app.as_weak();
+        let queue_rc = pack_queue.clone();
+        let hidden_rc = hidden_pack_queue.clone();
+        let cap_rc = cached_hide_capacity.clone();
+        let req_arc = budget_req_id.clone();
+        app.on_add_hidden_pack_files(move || {
+            let Some(app) = weak.upgrade() else { return };
+            if !push_picked_files_to_queue(&mut hidden_rc.borrow_mut()) {
+                return;
+            }
+            app.set_hide_status_kind(0);
+            sync_hidden_pack_queue_ui(&app, &queue_rc.borrow(), &hidden_rc.borrow(), &cap_rc, &req_arc);
+        });
+    }
+
+    {
+        let weak = app.as_weak();
+        let queue_rc = pack_queue.clone();
+        let hidden_rc = hidden_pack_queue.clone();
+        let cap_rc = cached_hide_capacity.clone();
+        let req_arc = budget_req_id.clone();
+        app.on_add_hidden_note(move |title, body| {
+            let Some(app) = weak.upgrade() else { return };
+            if !append_memory_note_to_queue(&app, &mut hidden_rc.borrow_mut(), &title, &body) {
+                return;
+            }
+            app.set_hide_hidden_note_body("".into());
+            app.set_hide_hidden_note_open(false);
+            app.set_hide_status_kind(0);
+            sync_hidden_pack_queue_ui(&app, &queue_rc.borrow(), &hidden_rc.borrow(), &cap_rc, &req_arc);
+        });
+    }
+
+    {
+        let weak = app.as_weak();
+        let queue_rc = pack_queue.clone();
+        let hidden_rc = hidden_pack_queue.clone();
+        let cap_rc = cached_hide_capacity.clone();
+        let req_arc = budget_req_id.clone();
+        app.on_remove_hidden_pack_file(move |idx| {
+            let Some(app) = weak.upgrade() else { return };
+            if idx >= 0 {
+                let mut q = hidden_rc.borrow_mut();
+                if (idx as usize) < q.len() {
+                    q.remove(idx as usize);
+                }
+            }
+            sync_hidden_pack_queue_ui(&app, &queue_rc.borrow(), &hidden_rc.borrow(), &cap_rc, &req_arc);
+        });
+    }
+
+    {
+        let weak = app.as_weak();
+        let queue_rc = pack_queue.clone();
+        let hidden_rc = hidden_pack_queue.clone();
+        let cap_rc = cached_hide_capacity.clone();
+        let req_arc = budget_req_id.clone();
+        app.on_clear_hidden_pack_files(move || {
+            let Some(app) = weak.upgrade() else { return };
+            hidden_rc.borrow_mut().clear();
+            sync_hidden_pack_queue_ui(&app, &queue_rc.borrow(), &hidden_rc.borrow(), &cap_rc, &req_arc);
         });
     }
 
@@ -512,12 +677,55 @@ fn main() -> Result<(), slint::PlatformError> {
 
     {
         let weak = app.as_weak();
+        app.on_generate_hide_password(move || {
+            let Some(app) = weak.upgrade() else { return };
+            let generated = generate_word_ribbon_passphrase();
+            let (score, label) = estimate_password_strength(&generated);
+            app.set_hide_password(generated.into());
+            app.set_hide_password_visible(true);
+            app.set_hide_password_strength(score);
+            app.set_hide_password_label(label.into());
+        });
+    }
+
+    {
+        let weak = app.as_weak();
+        app.on_hidden_password_edited(move |pw| {
+            let Some(app) = weak.upgrade() else { return };
+            let (score, label) = estimate_password_strength(pw.as_str());
+            app.set_hide_hidden_password_strength(score);
+            app.set_hide_hidden_password_label(label.into());
+        });
+    }
+
+    {
+        let weak = app.as_weak();
+        app.on_generate_hidden_password(move || {
+            let Some(app) = weak.upgrade() else { return };
+            let generated = generate_word_ribbon_passphrase();
+            let (score, label) = estimate_password_strength(&generated);
+            app.set_hide_hidden_password(generated.into());
+            app.set_hide_hidden_password_visible(true);
+            app.set_hide_hidden_password_strength(score);
+            app.set_hide_hidden_password_label(label.into());
+        });
+    }
+
+    {
+        let weak = app.as_weak();
         let queue_rc = pack_queue.clone();
+        let hidden_rc = hidden_pack_queue.clone();
         let cap_rc = cached_hide_capacity.clone();
         let req_arc = budget_req_id.clone();
         app.on_refresh_hide_budget(move || {
             if let Some(app) = weak.upgrade() {
-                update_hide_budget_ui(&app, &queue_rc.borrow(), &cap_rc, &req_arc);
+                update_hide_budget_ui(
+                    &app,
+                    &queue_rc.borrow(),
+                    &hidden_rc.borrow(),
+                    &cap_rc,
+                    &req_arc,
+                );
             }
         });
     }
@@ -525,11 +733,21 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let weak = app.as_weak();
         let queue_rc = pack_queue.clone();
+        let hidden_rc = hidden_pack_queue.clone();
         app.on_run_hide(move || {
             let Some(app) = weak.upgrade() else { return };
             let cover_str = app.get_hide_cover_path().to_string();
             let out_str = app.get_hide_output_path().to_string();
             let payloads = queue_rc.borrow().clone();
+            let discreet_mode = app.global::<RibbonTheme>().get_discreet_mode();
+            let dual_enabled =
+                app.get_hide_dual_enabled() && !app.get_hide_cover_is_jpeg() && !discreet_mode;
+            let hidden_payloads = if dual_enabled {
+                hidden_rc.borrow().clone()
+            } else {
+                Vec::new()
+            };
+
             if cover_str.is_empty() || payloads.is_empty() || out_str.is_empty() {
                 app.set_hide_status_kind(2);
                 app.set_hide_status_message(
@@ -537,15 +755,45 @@ fn main() -> Result<(), slint::PlatformError> {
                 );
                 return;
             }
-            let password = Zeroizing::new(app.get_hide_password().to_string());
-            app.set_hide_password("".into());
-            app.set_hide_password_strength(0);
-            app.set_hide_password_label("Enter passphrase".into());
+            if dual_enabled && hidden_payloads.is_empty() {
+                app.set_hide_status_kind(2);
+                app.set_hide_status_message(
+                    "Dual-Ribbon requires at least one file or Quick Note in BOTH Decoy Vault A and Hidden Vault B.".into(),
+                );
+                return;
+            }
 
+            let password = Zeroizing::new(app.get_hide_password().to_string());
+            let hidden_password = Zeroizing::new(app.get_hide_hidden_password().to_string());
             if password.is_empty() {
                 app.set_hide_status_kind(2);
                 app.set_hide_status_message("Passphrase must not be empty.".into());
                 return;
+            }
+            if dual_enabled {
+                if hidden_password.is_empty() {
+                    app.set_hide_status_kind(2);
+                    app.set_hide_status_message("Hidden Vault B passphrase must not be empty.".into());
+                    return;
+                }
+                if *password == *hidden_password {
+                    app.set_hide_status_kind(2);
+                    app.set_hide_status_message(
+                        "Decoy Password A and Hidden Password B must be distinct.".into(),
+                    );
+                    return;
+                }
+            }
+
+            app.set_hide_password("".into());
+            app.set_hide_password_visible(false);
+            app.set_hide_password_strength(0);
+            app.set_hide_password_label("Enter passphrase".into());
+            if dual_enabled {
+                app.set_hide_hidden_password("".into());
+                app.set_hide_hidden_password_visible(false);
+                app.set_hide_hidden_password_strength(0);
+                app.set_hide_hidden_password_label("Enter hidden passphrase".into());
             }
 
             let cover = PathBuf::from(cover_str);
@@ -557,25 +805,43 @@ fn main() -> Result<(), slint::PlatformError> {
             let png_mode = app.get_png_mode();
             let strip_timestamps = app.get_strip_timestamps();
             let experimental_cascade = app.get_experimental_cascade();
-            let discreet_mode = app.global::<RibbonTheme>().get_discreet_mode();
             let simple_mode = app.global::<RibbonTheme>().get_simple_mode() && !discreet_mode;
 
             app.set_busy(true);
             app.set_hide_status_kind(0);
-            worker::spawn_hide_job(
-                app.as_weak(),
-                cover,
-                payloads,
-                output,
-                password,
-                compression_level,
-                oxipng_preset,
-                png_mode,
-                strip_timestamps,
-                experimental_cascade,
-                simple_mode,
-                discreet_mode,
-            );
+            if dual_enabled {
+                worker::spawn_dual_hide_job(
+                    app.as_weak(),
+                    cover,
+                    payloads,
+                    hidden_payloads,
+                    output,
+                    password,
+                    hidden_password,
+                    compression_level,
+                    oxipng_preset,
+                    png_mode,
+                    strip_timestamps,
+                    experimental_cascade,
+                    simple_mode,
+                    discreet_mode,
+                );
+            } else {
+                worker::spawn_hide_job(
+                    app.as_weak(),
+                    cover,
+                    payloads,
+                    output,
+                    password,
+                    compression_level,
+                    oxipng_preset,
+                    png_mode,
+                    strip_timestamps,
+                    experimental_cascade,
+                    simple_mode,
+                    discreet_mode,
+                );
+            }
         });
     }
 
@@ -1282,6 +1548,7 @@ fn main() -> Result<(), slint::PlatformError> {
             theme.set_theme_id(chosen.0);
             theme.set_accent_id(chosen.1);
             theme.set_pattern_id(chosen.2);
+            app.invoke_sync_native_palette();
             app.set_settings_status_kind(1);
             app.set_settings_status_message(format!("Applied \"{}\" preset!", chosen.3).into());
         });

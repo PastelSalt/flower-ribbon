@@ -33,9 +33,12 @@ export component SettingsView inherits ScrollView {
     callback save-portable-settings();
     callback reset-portable-settings();
 
+    content-width: self.visible-width;
+
     VerticalLayout {
-        padding: 24px;
-        spacing: 16px;
+        alignment: start;
+        padding: 20px;
+        spacing: 14px;
 
         Text {
             text: "Settings & Appearance";
@@ -47,12 +50,15 @@ export component SettingsView inherits ScrollView {
         // UX-5: Interactive "Paper & Ink" Theme Studio
         RibbonCard {
             VerticalLayout {
-                padding: 18px;
-                spacing: 14px;
+                alignment: start;
+                padding: 16px;
+                spacing: 12px;
 
                 HorizontalLayout {
                     alignment: space-between;
+                    spacing: 12px;
                     VerticalLayout {
+                        horizontal-stretch: 1;
                         spacing: 2px;
                         Text {
                             text: "Paper & Ink Theme Studio";
@@ -64,6 +70,7 @@ export component SettingsView inherits ScrollView {
                             text: "Customize palette, accent swatches, and optional canvas backdrop patterns live.";
                             font-size: 11px;
                             color: RibbonTheme.text-secondary;
+                            wrap: word-wrap;
                         }
                     }
                     RibbonButton {
@@ -148,7 +155,9 @@ export component SettingsView inherits ScrollView {
 
                 HorizontalLayout {
                     alignment: space-between;
+                    spacing: 12px;
                     VerticalLayout {
+                        horizontal-stretch: 1;
                         spacing: 2px;
                         Text {
                             text: "Theme Preset";
@@ -160,12 +169,14 @@ export component SettingsView inherits ScrollView {
                             text: "Includes Midnight Petal high-contrast dark theme.";
                             font-size: 11px;
                             color: RibbonTheme.text-secondary;
+                            wrap: word-wrap;
                         }
                     }
                     ComboBox {
                         width: 210px;
                         model: ["Sakura Blossom", "Lavender Mist", "Matcha Cream", "Midnight Petal (Dark)"];
                         current-index <=> RibbonTheme.theme-id;
+                        selected(_) => { root.settings-changed(); }
                     }
                 }
 
@@ -198,7 +209,9 @@ export component SettingsView inherits ScrollView {
 
                 HorizontalLayout {
                     alignment: space-between;
+                    spacing: 12px;
                     VerticalLayout {
+                        horizontal-stretch: 1;
                         spacing: 2px;
                         Text {
                             text: "Canvas Background Pattern (Optional)";
@@ -210,6 +223,7 @@ export component SettingsView inherits ScrollView {
                             text: "Soft vector backdrop behind cards (automatically Solid under Discreet Viewer Mode).";
                             font-size: 11px;
                             color: RibbonTheme.text-secondary;
+                            wrap: word-wrap;
                         }
                     }
                     ComboBox {
@@ -244,7 +258,10 @@ export component SettingsView inherits ScrollView {
                         HorizontalLayout {
                             spacing: 10px;
                             Text { text: "Discreet Viewer Mode"; font-size: 12px; font-weight: 700; color: RibbonTheme.text-primary; vertical-alignment: center; }
-                            Switch { checked <=> RibbonTheme.discreet-mode; }
+                            Switch {
+                                checked <=> RibbonTheme.discreet-mode;
+                                toggled => { root.settings-changed(); }
+                            }
                         }
                     }
                 }
@@ -254,8 +271,9 @@ export component SettingsView inherits ScrollView {
         // Onboarding & Privacy / Vault Hygiene (Opt-3, Opt-4, UX-6)
         RibbonCard {
             VerticalLayout {
-                padding: 18px;
-                spacing: 14px;
+                alignment: start;
+                padding: 16px;
+                spacing: 12px;
 
                 Text {
                     text: "Onboarding, Privacy & Vault Safety";
@@ -266,10 +284,12 @@ export component SettingsView inherits ScrollView {
 
                 HorizontalLayout {
                     alignment: space-between;
+                    spacing: 12px;
                     VerticalLayout {
+                        horizontal-stretch: 1;
                         spacing: 2px;
                         Text { text: "Show Startup Onboarding Tutorial"; font-size: 13px; font-weight: 700; color: RibbonTheme.text-primary; }
-                        Text { text: "Shows the skippable 4-step walkthrough on normal launch (bypassed when opening an image via Explorer)."; font-size: 11px; color: RibbonTheme.text-secondary; }
+                        Text { text: "Shows the skippable 4-step walkthrough on normal launch (bypassed when opening an image via Explorer)."; font-size: 11px; color: RibbonTheme.text-secondary; wrap: word-wrap; }
                     }
                     HorizontalLayout {
                         spacing: 10px;
@@ -331,10 +351,12 @@ export component SettingsView inherits ScrollView {
 
                 HorizontalLayout {
                     alignment: space-between;
+                    spacing: 12px;
                     VerticalLayout {
+                        horizontal-stretch: 1;
                         spacing: 2px;
                         Text { text: "Cozy / Simple Mode (Friendly Labels)"; font-size: 13px; font-weight: 700; color: RibbonTheme.text-primary; }
-                        Text { text: "Uses warm, beginner-friendly labels and hides advanced crypto controls (Discreet Mode always overrides)."; font-size: 11px; color: RibbonTheme.text-secondary; }
+                        Text { text: "Uses warm, beginner-friendly labels and hides advanced crypto controls (Discreet Mode always overrides)."; font-size: 11px; color: RibbonTheme.text-secondary; wrap: word-wrap; }
                     }
                     Switch {
                         checked <=> RibbonTheme.simple-mode;
@@ -344,10 +366,12 @@ export component SettingsView inherits ScrollView {
 
                 HorizontalLayout {
                     alignment: space-between;
+                    spacing: 12px;
                     VerticalLayout {
+                        horizontal-stretch: 1;
                         spacing: 2px;
                         Text { text: "Playful Keepsake Messages"; font-size: 13px; font-weight: 700; color: RibbonTheme.text-primary; }
-                        Text { text: "Shows warm ribbon wording when opening keepsakes; clean images and wrong passwords still respond identically."; font-size: 11px; color: RibbonTheme.text-secondary; }
+                        Text { text: "Shows warm ribbon wording when opening keepsakes; clean images and wrong passwords still respond identically."; font-size: 11px; color: RibbonTheme.text-secondary; wrap: word-wrap; }
                     }
                     Switch { checked <=> root.playful-copy; }
                 }
@@ -389,8 +413,9 @@ export component SettingsView inherits ScrollView {
         // Core Engine Settings (collapsed in Cozy / Simple Mode)
         if !RibbonTheme.simple-mode : RibbonCard {
             VerticalLayout {
-                padding: 18px;
-                spacing: 14px;
+                alignment: start;
+                padding: 16px;
+                spacing: 12px;
 
                 Text {
                     text: "Cryptographic & Steganographic Engine";
@@ -445,14 +470,16 @@ export component SettingsView inherits ScrollView {
 
                 HorizontalLayout {
                     alignment: space-between;
+                    spacing: 12px;
                     VerticalLayout {
+                        horizontal-stretch: 1;
                         spacing: 2px;
                         Text { text: "PNG Embedding Mode"; font-size: 13px; font-weight: 700; color: RibbonTheme.text-primary; }
-                        Text { text: "v1 (±1 LSB), v2 (HILL + STC h=7), or v3 (HILL + STC h=10). Baseline JPEG always uses UERD + Wet-Paper STC."; font-size: 11px; color: RibbonTheme.text-secondary; }
+                        Text { text: "v1 (±1 LSB), v2 (HILL + STC h=7), v3 (HILL + STC h=10), or v4 (Ternary ±1 STC). Baseline JPEG always uses UERD + Wet-Paper STC."; font-size: 11px; color: RibbonTheme.text-secondary; wrap: word-wrap; }
                     }
                     ComboBox {
-                        width: 210px;
-                        model: ["PNG v1 (±1 LSB)", "PNG v2 (HILL + STC h=7)", "PNG v3 (HILL + STC h=10)"];
+                        width: 224px;
+                        model: ["PNG v1 (±1 LSB)", "PNG v2 (HILL + STC h=7)", "PNG v3 (HILL + STC h=10)", "PNG v4 (Ternary ±1 STC)"];
                         current-index <=> root.png-mode;
                         selected(_) => { root.settings-changed(); }
                     }
@@ -460,13 +487,16 @@ export component SettingsView inherits ScrollView {
 
                 HorizontalLayout {
                     alignment: space-between;
+                    spacing: 12px;
                     VerticalLayout {
+                        horizontal-stretch: 1;
                         spacing: 2px;
                         Text {
                             text: "Experimental Randomized Cascade (AEGIS-256 + XChaCha20)";
                             font-size: 13px;
                             font-weight: 700;
                             color: root.experimental-cascade-available ? RibbonTheme.text-primary : RibbonTheme.text-secondary;
+                            wrap: word-wrap;
                         }
                         Text {
                             text: root.experimental-cascade-available
@@ -474,6 +504,7 @@ export component SettingsView inherits ScrollView {
                                 : "Requires building with --features experimental-cascade (default uses audited XChaCha20-Poly1305).";
                             font-size: 11px;
                             color: RibbonTheme.text-secondary;
+                            wrap: word-wrap;
                         }
                     }
                     Switch {
@@ -488,11 +519,14 @@ export component SettingsView inherits ScrollView {
         // Portable Settings Card (Zero Registry / AppData)
         RibbonCard {
             VerticalLayout {
-                padding: 18px;
+                alignment: start;
+                padding: 16px;
                 spacing: 10px;
                 HorizontalLayout {
                     alignment: space-between;
+                    spacing: 12px;
                     VerticalLayout {
+                        horizontal-stretch: 1;
                         spacing: 2px;
                         Text {
                             text: "Portable Configuration (Zero Registry / AppData)";
@@ -506,6 +540,7 @@ export component SettingsView inherits ScrollView {
                                 : "In-RAM only: nothing written to disk until you explicitly click Save Portable Settings.";
                             font-size: 11px;
                             color: RibbonTheme.text-secondary;
+                            wrap: word-wrap;
                         }
                     }
                     HorizontalLayout {

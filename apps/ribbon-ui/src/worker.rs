@@ -13,7 +13,7 @@ use ribbon_core::format::vault::RibbonVault;
 use ribbon_core::format::{CarrierTypeId, EmbeddingMode};
 use ribbon_core::pipeline::{
     ExtractOptions, HideOptions, detect_carrier_type, extract_vault_from_memory,
-    hide_vault_in_memory, write_bytes_atomic,
+    hide_dual_png_in_memory, hide_vault_in_memory, write_bytes_atomic,
 };
 use ribbon_eval::report::{
     EvalReport, JpegEvalReport, evaluate_jpeg_roundtrip_with_stego,
@@ -23,8 +23,9 @@ use slint::{ComponentHandle, ModelRc, VecModel, Weak};
 use zeroize::Zeroizing;
 
 use crate::state::{
-    PackSource, UnlockedVaultState, build_demo_keepsake_png, build_vault_rows,
-    compute_diff_heatmap_image, compute_hide_budget_cached, load_image_preview_from_bytes,
+    BudgetPreview, PackSource, UnlockedVaultState, build_demo_keepsake_png, build_vault_rows,
+    compute_diff_heatmap_image, compute_dual_hide_budget_cached, compute_hide_budget_cached,
+    load_image_preview_from_bytes,
 };
 use crate::{AppWindow, RibbonTheme, VaultFileItem};
 
@@ -32,6 +33,29 @@ use crate::{AppWindow, RibbonTheme, VaultFileItem};
 pub enum ContainerSource {
     DiskFile(PathBuf),
     InMemory(Vec<u8>),
+}
+
+fn apply_budget_preview_to_app(app: &AppWindow, res: Result<BudgetPreview, String>) {
+    match res {
+        Ok(b) => {
+            app.set_hide_budget_tier(b.tier_code);
+            app.set_hide_budget_ratio(b.fill_ratio);
+            app.set_hide_budget_bpp(b.bpp_text.into());
+            app.set_hide_budget_label(b.tier_label.into());
+            app.set_hide_budget_bloom_state(b.bloom_state);
+            app.set_hide_budget_coaching_tip(b.coaching_tip.into());
+        }
+        Err(err) => {
+            app.set_hide_budget_tier(4);
+            app.set_hide_budget_ratio(1.0);
+            app.set_hide_budget_bpp("Error".into());
+            app.set_hide_budget_label("Could not check photo".into());
+            app.set_hide_budget_bloom_state(3);
+            app.set_hide_budget_coaching_tip(err.clone().into());
+            app.set_hide_status_kind(2);
+            app.set_hide_status_message(err.into());
+        }
+    }
 }
 
 /// Spawns a background Stealth Budget calculation cancelling stale rapid edits (`P-1`).
@@ -66,28 +90,49 @@ pub fn spawn_budget_job(
             if latest_req_id.load(Ordering::Acquire) != req_id {
                 return;
             }
-            let Some(app) = weak_app.upgrade() else {
+            if let Some(app) = weak_app.upgrade() {
+                apply_budget_preview_to_app(&app, res);
+            }
+        });
+    });
+}
+
+/// Spawns a background Dual-Ribbon Stealth Budget calculation across Decoy A + Hidden B queues.
+#[allow(clippy::too_many_arguments)]
+pub fn spawn_dual_budget_job(
+    weak_app: Weak<AppWindow>,
+    cap: CapacityInfo,
+    decoy_sources: Vec<PackSource>,
+    hidden_sources: Vec<PackSource>,
+    compression_level: i32,
+    strip_timestamps: bool,
+    experimental_cascade: bool,
+    simple_mode: bool,
+    req_id: u64,
+    latest_req_id: Arc<AtomicU64>,
+) {
+    std::thread::spawn(move || {
+        if latest_req_id.load(Ordering::Acquire) != req_id {
+            return;
+        }
+        let res = compute_dual_hide_budget_cached(
+            &cap,
+            &decoy_sources,
+            &hidden_sources,
+            compression_level,
+            strip_timestamps,
+            experimental_cascade,
+            simple_mode,
+        );
+        if latest_req_id.load(Ordering::Acquire) != req_id {
+            return;
+        }
+        let _ = slint::invoke_from_event_loop(move || {
+            if latest_req_id.load(Ordering::Acquire) != req_id {
                 return;
-            };
-            match res {
-                Ok(b) => {
-                    app.set_hide_budget_tier(b.tier_code);
-                    app.set_hide_budget_ratio(b.fill_ratio);
-                    app.set_hide_budget_bpp(b.bpp_text.into());
-                    app.set_hide_budget_label(b.tier_label.into());
-                    app.set_hide_budget_bloom_state(b.bloom_state);
-                    app.set_hide_budget_coaching_tip(b.coaching_tip.into());
-                }
-                Err(err) => {
-                    app.set_hide_budget_tier(4);
-                    app.set_hide_budget_ratio(1.0);
-                    app.set_hide_budget_bpp("Error".into());
-                    app.set_hide_budget_label("Could not check photo".into());
-                    app.set_hide_budget_bloom_state(3);
-                    app.set_hide_budget_coaching_tip(err.clone().into());
-                    app.set_hide_status_kind(2);
-                    app.set_hide_status_message(err.into());
-                }
+            }
+            if let Some(app) = weak_app.upgrade() {
+                apply_budget_preview_to_app(&app, res);
             }
         });
     });
@@ -97,6 +142,7 @@ fn png_mode_from_index(idx: i32) -> EmbeddingMode {
     match idx {
         1 => EmbeddingMode::PngV2HillStc7,
         2 => EmbeddingMode::PngV3HillStc10,
+        3 => EmbeddingMode::PngV4TernaryStc,
         _ => EmbeddingMode::PngV1Lsb,
     }
 }
@@ -649,6 +695,116 @@ pub fn spawn_eval_job(
                 Err(err) => {
                     app.set_analyze_status_kind(2);
                     app.set_analyze_status_message(err.into());
+                }
+            }
+        });
+    });
+}
+
+fn build_vault_from_sources(
+    sources: &[PackSource],
+    strip_timestamps: bool,
+) -> Result<RibbonVault, String> {
+    let mut entries = Vec::with_capacity(sources.len());
+    for src in sources {
+        entries.push(src.to_vault_entry(strip_timestamps)?);
+    }
+    let mut vault = RibbonVault { entries };
+    vault.normalize_names();
+    Ok(vault)
+}
+
+/// Spawns a background thread to pack both Decoy Vault A and Hidden Vault B into one PNG (`Dual-Ribbon`).
+#[allow(clippy::too_many_arguments)]
+pub fn spawn_dual_hide_job(
+    weak_app: Weak<AppWindow>,
+    cover_path: PathBuf,
+    decoy_sources: Vec<PackSource>,
+    hidden_sources: Vec<PackSource>,
+    output_path: PathBuf,
+    decoy_password: Zeroizing<String>,
+    hidden_password: Zeroizing<String>,
+    compression_level: i32,
+    oxipng_preset: u8,
+    png_mode: i32,
+    strip_timestamps: bool,
+    experimental_cascade: bool,
+    simple_mode: bool,
+    discreet_mode: bool,
+) {
+    std::thread::spawn(move || {
+        let decoy_count = decoy_sources.len();
+        let hidden_count = hidden_sources.len();
+        let out_display = output_path.display().to_string();
+        let work = (|| -> Result<String, String> {
+            if *decoy_password == *hidden_password {
+                return Err("Decoy and Hidden passphrases must be distinct.".to_owned());
+            }
+            let cover_bytes =
+                fs::read(&cover_path).map_err(|e| format!("failed to read cover: {e}"))?;
+            if detect_carrier_type(&cover_bytes).map_err(|e| e.to_string())? != CarrierTypeId::Png {
+                return Err("Dual-Ribbon decoy vaults are supported on PNG images only.".to_owned());
+            }
+            let decoy_vault = build_vault_from_sources(&decoy_sources, strip_timestamps)?;
+            let hidden_vault = build_vault_from_sources(&hidden_sources, strip_timestamps)?;
+
+            let mut opts = HideOptions::default();
+            opts.compression_level = compression_level;
+            opts.oxipng_preset = oxipng_preset;
+            opts.experimental_cascade = experimental_cascade;
+            opts.embedding_mode = match png_mode_from_index(png_mode) {
+                EmbeddingMode::PngV1Lsb => EmbeddingMode::PngV2HillStc7,
+                other => other,
+            };
+
+            let dual = hide_dual_png_in_memory(
+                &cover_bytes,
+                &decoy_vault,
+                decoy_password.as_bytes(),
+                &hidden_vault,
+                hidden_password.as_bytes(),
+                &opts,
+            )
+            .map_err(|e| e.to_string())?;
+            write_bytes_atomic(&output_path, &dual.stego_png).map_err(|e| e.to_string())?;
+
+            let friendly = if discreet_mode {
+                format!("Saved Dual-Container PNG ({out_display}).")
+            } else if simple_mode {
+                format!(
+                    "Dual-Ribbon PNG saved! Decoy ({decoy_count} item(s)) + Hidden ({hidden_count} item(s)) packed cleanly at {} ({:.3} bpp).",
+                    output_path.file_name().and_then(|n| n.to_str()).unwrap_or("stego.png"),
+                    dual.combined_bpp,
+                )
+            } else {
+                format!(
+                    "Dual-Ribbon PNG saved -> {out_display} | Decoy: {decoy_count} item(s) ({} B) | Hidden ({:?}): {hidden_count} item(s) ({} B) | Combined {:.4} bpp",
+                    dual.decoy_cipher_len,
+                    dual.hidden_mode,
+                    dual.hidden_cipher_len,
+                    dual.combined_bpp,
+                )
+            };
+            Ok(friendly)
+        })();
+        drop(decoy_password);
+        drop(hidden_password);
+
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(app) = weak_app.upgrade() else {
+                return;
+            };
+            app.set_busy(false);
+            match work {
+                Ok(msg) => {
+                    app.set_hide_last_output_path(out_display.into());
+                    app.set_hide_status_kind(1);
+                    app.set_hide_status_message(msg.into());
+                }
+                Err(err) => {
+                    app.set_hide_last_output_path("".into());
+                    app.set_hide_status_kind(2);
+                    app.set_hide_status_message(err.into());
                 }
             }
         });

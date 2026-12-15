@@ -54,9 +54,12 @@ export component ExtractView inherits ScrollView {
     callback repack-fresh-cover();
     callback reveal-in-explorer(string);
 
+    content-width: self.visible-width;
+
     VerticalLayout {
-        padding: 24px;
-        spacing: 16px;
+        alignment: start;
+        padding: 20px;
+        spacing: 14px;
 
         HorizontalLayout {
             alignment: space-between;
@@ -113,24 +116,25 @@ export component ExtractView inherits ScrollView {
 
                 // Diagonal decorative Ribbon Sash in top-right corner (suppressed in Discreet Mode)
                 if !RibbonTheme.discreet-mode : Path {
-                    width: 96px;
-                    height: 96px;
-                    x: parent.width - 96px;
+                    width: 64px;
+                    height: 64px;
+                    x: parent.width - 64px;
                     y: 0px;
-                    viewbox-width: 96;
-                    viewbox-height: 96;
+                    viewbox-width: 64;
+                    viewbox-height: 64;
                     fill: RibbonTheme.accent-pink-soft;
-                    commands: "M24 0 L96 72 L96 96 L0 0 Z";
+                    commands: "M16 0 L64 48 L64 64 L0 0 Z";
                 }
                 if !RibbonTheme.discreet-mode : RibbonIcon {
                     icon-name: "lock";
-                    icon-size: 18px;
-                    x: parent.width - 32px;
-                    y: 12px;
+                    icon-size: 16px;
+                    x: parent.width - 24px;
+                    y: 8px;
                     tint: RibbonTheme.accent-pink;
                 }
 
                 VerticalLayout {
+                    alignment: start;
                     padding: 18px;
                     spacing: 14px;
 
@@ -165,6 +169,7 @@ export component ExtractView inherits ScrollView {
                         VerticalLayout {
                             spacing: 8px;
                             alignment: center;
+                            padding-right: 40px;
                             Text {
                                 text: RibbonTheme.discreet-mode
                                     ? "Inspect Image / Protected Access"
@@ -240,6 +245,7 @@ export component ExtractView inherits ScrollView {
         // UNLOCKED STATE: Embedded In-RAM Vault File Manager (Workstream B)
         if root.vault-unlocked : RibbonCard {
             VerticalLayout {
+                alignment: start;
                 padding: 16px;
                 spacing: 12px;
 
@@ -469,6 +475,7 @@ export component ExtractView inherits ScrollView {
         // Slide-in Zero-Disk "Keepsake Drawer" RAM Preview (Opt-2 + UX-4)
         if root.vault-unlocked && root.ram-preview-kind != 0 : RibbonCard {
             VerticalLayout {
+                alignment: start;
                 padding: 16px;
                 spacing: 10px;
 

@@ -8,6 +8,8 @@ use ribbon_core::carrier::png::{PngImage, decode_validated_png, encode_and_optim
 use ribbon_core::carrier::{CapacityInfo, StealthBudgetTier};
 use ribbon_core::codec::compress_adaptive;
 use ribbon_core::crypto::aead::{AEAD_TAG_LEN, CASCADE_TAG_OVERHEAD};
+use ribbon_core::crypto::kdf::fill_random;
+use ribbon_core::format::dual::manifest_b_prefix_len;
 use ribbon_core::format::vault::{RibbonVault, VaultEntry};
 use ribbon_core::format::{CarrierTypeId, EmbeddingMode};
 use ribbon_core::pipeline::{
@@ -257,6 +259,45 @@ pub fn build_ram_preview(entry: &VaultEntry) -> RamPreviewContent {
 }
 
 /// Estimates passphrase strength on a `0..=4` scale for the UI indicator.
+/// Offline curated Word-Ribbon passphrase dictionary (128 memorable, distinct botanical/stationery words).
+const WORD_RIBBON_WORDS: [&str; 128] = [
+    "acacia", "almond", "amber", "anemone", "apricot", "ash", "aster", "azalea",
+    "bamboo", "banyan", "barley", "basil", "begonia", "berry", "birch", "blossom",
+    "borage", "boulder", "briar", "brook", "buttercup", "camellia", "candle", "canyon",
+    "cardamom", "cedar", "chamomile", "cherry", "chestnut", "clover", "cobalt", "comfrey",
+    "coral", "coriander", "cosmos", "cottage", "cotton", "cowslip", "crocus", "cypress",
+    "dahlia", "daisy", "dandelion", "daphne", "dewdrop", "dove", "elder", "elm",
+    "ember", "emerald", "fennel", "fern", "fig", "finch", "flax", "flora",
+    "forest", "foxglove", "freesia", "gardenia", "garland", "gentian", "ginger", "gingko",
+    "glade", "glacier", "hazel", "heather", "hemlock", "hibiscus", "hickory", "holly",
+    "honey", "hyacinth", "indigo", "iris", "ivory", "ivy", "jasmine", "juniper",
+    "kestrel", "lantern", "larch", "larkspur", "laurel", "lavender", "lemon", "lilac",
+    "lily", "linden", "linen", "lotus", "lupine", "magnolia", "maple", "marigold",
+    "meadow", "mint", "mist", "moss", "mulberry", "myrtle", "nectar", "nutmeg",
+    "oak", "olive", "orchid", "orris", "pansy", "papyrus", "parchment", "peach",
+    "pebble", "peony", "petal", "pine", "plum", "poppy", "primrose", "quill",
+    "reed", "ribbon", "rose", "rosemary", "rowan", "saffron", "sage", "sakura",
+];
+
+/// Generates an offline memorable passphrase (`word1-word2-word3-word4-NN`) via OS CSPRNG (`UX-8`).
+#[must_use]
+pub fn generate_word_ribbon_passphrase() -> String {
+    let mut entropy = [0u8; 6];
+    fill_random(&mut entropy).expect("OS CSPRNG unavailable");
+    let mut picked = [usize::MAX; 4];
+    let mut words = Vec::with_capacity(4);
+    for i in 0..4 {
+        let mut idx = (entropy[i] as usize) & 0x7F;
+        while picked[..i].contains(&idx) {
+            idx = (idx + 17) & 0x7F;
+        }
+        picked[i] = idx;
+        words.push(WORD_RIBBON_WORDS[idx]);
+    }
+    let suffix = (u16::from_le_bytes([entropy[4], entropy[5]]) % 90) + 10;
+    format!("{}-{}-{}-{}-{suffix}", words[0], words[1], words[2], words[3])
+}
+
 #[must_use]
 pub fn estimate_password_strength(pw: &str) -> (i32, &'static str) {
     if pw.is_empty() {
@@ -284,6 +325,37 @@ pub fn estimate_password_strength(pw: &str) -> (i32, &'static str) {
     }
 }
 
+fn compressed_sources_len(
+    sources: &[PackSource],
+    compression_level: i32,
+    strip_timestamps: bool,
+) -> Result<usize, String> {
+    if sources.len() == 1 && strip_timestamps {
+        let payload_bytes: Zeroizing<Vec<u8>> = match &sources[0] {
+            PackSource::DiskFile(p) => Zeroizing::new(
+                fs::read(p).map_err(|e| format!("failed to read payload: {e}"))?,
+            ),
+            PackSource::MemoryNote { content, .. } => {
+                Zeroizing::new(content.as_bytes().to_vec())
+            }
+        };
+        let (_, compressed) =
+            compress_adaptive(&payload_bytes, compression_level).map_err(|e| e.to_string())?;
+        Ok(compressed.len())
+    } else {
+        let mut entries = Vec::with_capacity(sources.len());
+        for src in sources {
+            entries.push(src.to_vault_entry(strip_timestamps)?);
+        }
+        let mut vault = RibbonVault { entries };
+        vault.normalize_names();
+        let vault_bytes = vault.to_bytes().map_err(|e| e.to_string())?;
+        let (_, compressed) =
+            compress_adaptive(&vault_bytes, compression_level).map_err(|e| e.to_string())?;
+        Ok(compressed.len())
+    }
+}
+
 /// Computes live Stealth Budget + Bloom Gauge preview from cached cover capacity (`P-1`, `FUN-1`, `FUN-2`).
 pub fn compute_hide_budget_cached(
     cap: &CapacityInfo,
@@ -296,40 +368,77 @@ pub fn compute_hide_budget_cached(
     if sources.is_empty() {
         return Err("Select at least one secret file or note".to_owned());
     }
-
-    let compressed_len = if sources.len() == 1 && strip_timestamps {
-        let payload_bytes: Zeroizing<Vec<u8>> = match &sources[0] {
-            PackSource::DiskFile(p) => Zeroizing::new(
-                fs::read(p).map_err(|e| format!("failed to read payload: {e}"))?,
-            ),
-            PackSource::MemoryNote { content, .. } => {
-                Zeroizing::new(content.as_bytes().to_vec())
-            }
-        };
-        let (_, compressed) =
-            compress_adaptive(&payload_bytes, compression_level).map_err(|e| e.to_string())?;
-        compressed.len()
-    } else {
-        let mut entries = Vec::with_capacity(sources.len());
-        for src in sources {
-            entries.push(src.to_vault_entry(strip_timestamps)?);
-        }
-        let mut vault = RibbonVault { entries };
-        vault.normalize_names();
-        let vault_bytes = vault.to_bytes().map_err(|e| e.to_string())?;
-        let (_, compressed) =
-            compress_adaptive(&vault_bytes, compression_level).map_err(|e| e.to_string())?;
-        compressed.len()
-    };
-
+    let compressed_len = compressed_sources_len(sources, compression_level, strip_timestamps)?;
     let tag_len = if experimental_cascade {
         CASCADE_TAG_OVERHEAD
     } else {
         AEAD_TAG_LEN
     };
     let cipher_len = (compressed_len + tag_len) as u64;
+    Ok(build_budget_preview(cap, cipher_len, false, simple_mode))
+}
 
-    let (density, tier) = cap.evaluate_budget(cipher_len);
+/// Computes combined Dual-Ribbon Stealth Budget + Bloom Gauge across outer Decoy A and inner Hidden B vaults.
+pub fn compute_dual_hide_budget_cached(
+    cap: &CapacityInfo,
+    decoy_sources: &[PackSource],
+    hidden_sources: &[PackSource],
+    compression_level: i32,
+    strip_timestamps: bool,
+    experimental_cascade: bool,
+    simple_mode: bool,
+) -> Result<BudgetPreview, String> {
+    if cap.carrier_type != CarrierTypeId::Png {
+        return Err("Dual-Ribbon decoy vaults require a PNG cover image".to_owned());
+    }
+    if decoy_sources.is_empty() || hidden_sources.is_empty() {
+        return Err("Queue at least one file or note in BOTH Decoy Vault A and Hidden Vault B".to_owned());
+    }
+    let decoy_compressed = compressed_sources_len(decoy_sources, compression_level, strip_timestamps)?;
+    let hidden_compressed = compressed_sources_len(hidden_sources, compression_level, strip_timestamps)?;
+    let tag_len = if experimental_cascade {
+        CASCADE_TAG_OVERHEAD
+    } else {
+        AEAD_TAG_LEN
+    };
+    let decoy_cipher = (decoy_compressed + tag_len) as u64;
+    let hidden_cipher = (hidden_compressed + tag_len) as u64;
+
+    // Account for Bootstrap (512 bits), Manifest A (896 bits), and deterministic Manifest B prefix slice
+    let non_boot_units = (cap.eligible_units as usize).saturating_sub(512);
+    let prefix_len = manifest_b_prefix_len(non_boot_units);
+    let decoy_total_bits = ((decoy_cipher + 112) as usize).saturating_mul(8);
+    let hidden_payload_bits = (hidden_cipher as usize).saturating_mul(8);
+    let payload_b_region = non_boot_units.saturating_sub(prefix_len);
+    let wet_fraction = if non_boot_units == 0 {
+        1.0
+    } else {
+        (decoy_total_bits as f64 / non_boot_units as f64).min(1.0)
+    };
+    let est_dry_b = ((1.0 - wet_fraction) * payload_b_region as f64) as usize;
+    let force_over = decoy_total_bits >= non_boot_units
+        || est_dry_b < hidden_payload_bits.saturating_mul(9) / 8;
+
+    Ok(build_budget_preview(
+        cap,
+        decoy_cipher.saturating_add(hidden_cipher),
+        force_over,
+        simple_mode,
+    ))
+}
+
+fn build_budget_preview(
+    cap: &CapacityInfo,
+    cipher_len: u64,
+    force_over_capacity: bool,
+    simple_mode: bool,
+) -> BudgetPreview {
+    let (density, raw_tier) = cap.evaluate_budget(cipher_len);
+    let tier = if force_over_capacity {
+        StealthBudgetTier::OverCapacity
+    } else {
+        raw_tier
+    };
     let (tier_code, tier_label, bloom_state) = if simple_mode {
         match tier {
             StealthBudgetTier::Green => (1, "Safe & Subtle", 1),
@@ -420,14 +529,14 @@ pub fn compute_hide_budget_cached(
         format!("{density:.4} {unit} ({cipher_len} cipher B)")
     };
 
-    Ok(BudgetPreview {
+    BudgetPreview {
         tier_code,
         fill_ratio,
         bpp_text,
         tier_label,
         bloom_state,
         coaching_tip,
-    })
+    }
 }
 
 /// Computes live Stealth Budget + Bloom Gauge preview for a PNG/JPEG cover and 1..N disk paths.
@@ -895,5 +1004,17 @@ mod tests {
         assert_eq!(extracted.vault.entries.len(), 2);
         assert_eq!(extracted.vault.entries[0].sanitized_name, "welcome-note.txt");
         assert_eq!(extracted.vault.entries[1].sanitized_name, "mini-flower.png");
+    }
+
+    #[test]
+    fn word_ribbon_passphrase_is_well_formed_and_random() {
+        let p1 = super::generate_word_ribbon_passphrase();
+        let p2 = super::generate_word_ribbon_passphrase();
+        let parts: Vec<&str> = p1.split('-').collect();
+        assert_eq!(parts.len(), 5);
+        assert!(parts[..4].iter().all(|w| super::WORD_RIBBON_WORDS.contains(w)));
+        let num: u16 = parts[4].parse().expect("2-digit suffix");
+        assert!((10..=99).contains(&num));
+        assert_ne!(p1, p2);
     }
 }

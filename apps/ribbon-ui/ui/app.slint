@@ -1,4 +1,4 @@
-import { ProgressIndicator } from "std-widgets.slint";
+import { Palette, ProgressIndicator } from "std-widgets.slint";
 import { PackFileItem, RibbonTheme, VaultFileItem } from "theme.slint";
 import { BackgroundPattern } from "components/background_pattern.slint";
 import { FlowerMark } from "components/flower_mark.slint";
@@ -14,6 +14,7 @@ export { PackFileItem, VaultFileItem, RibbonTheme }
 
 export component AppWindow inherits Window {
     title: RibbonTheme.discreet-mode ? "Image Viewer" : "Flower Ribbon";
+    icon: @image-url("../assets/flower_ribbon_64.png");
     preferred-width: 1020px;
     preferred-height: 710px;
     min-width: 840px;
@@ -46,8 +47,20 @@ export component AppWindow inherits Window {
     in-out property <string> hide-output-path;
     in-out property <string> hide-last-output-path: "";
     in-out property <string> hide-password;
+    in-out property <bool> hide-password-visible: false;
     in-out property <int> hide-password-strength: 0;
     in-out property <string> hide-password-label: "Enter passphrase";
+    // Opt-in Dual-Ribbon (Decoy Vault A + Hidden Vault B) properties
+    in-out property <bool> hide-dual-enabled: false;
+    in-out property <[PackFileItem]> hide-hidden-pack-files: [];
+    in-out property <string> hide-hidden-pack-summary: "No hidden files queued yet";
+    in-out property <bool> hide-hidden-note-open: false;
+    in-out property <string> hide-hidden-note-title: "vault-secret.txt";
+    in-out property <string> hide-hidden-note-body: "";
+    in-out property <string> hide-hidden-password;
+    in-out property <bool> hide-hidden-password-visible: false;
+    in-out property <int> hide-hidden-password-strength: 0;
+    in-out property <string> hide-hidden-password-label: "Enter hidden passphrase";
     in-out property <int> hide-budget-tier: 0;
     in-out property <float> hide-budget-ratio: 0.0;
     in-out property <string> hide-budget-bpp: "--";
@@ -119,13 +132,20 @@ export component AppWindow inherits Window {
     in-out property <bool> playful-copy: true;
     in-out property <int> settings-status-kind: 0;
     in-out property <string> settings-status-message: "";
-    in-out property <string> app-version-text: "Flower Ribbon v0.1.0-alpha.2.4 (Binary Format v1)";
+    in-out property <string> app-version-text: "Flower Ribbon v0.1.0-alpha.3 (Binary Format v1)";
+
+    public function sync-native-palette() {
+        Palette.color-scheme = (RibbonTheme.is-dark && !RibbonTheme.discreet-mode)
+            ? ColorScheme.dark
+            : ColorScheme.light;
+    }
 
     public function focus-shortcuts() {
         key-scope.focus();
     }
 
     init => {
+        root.sync-native-palette();
         key-scope.focus();
     }
 
@@ -140,6 +160,14 @@ export component AppWindow inherits Window {
     callback clear-hide-pack-files();
     callback pick-hide-output();
     callback hide-password-edited(string);
+    callback generate-hide-password();
+    callback dual-vault-toggled();
+    callback add-hidden-pack-files();
+    callback add-hidden-note(string, string);
+    callback remove-hidden-pack-file(int);
+    callback clear-hidden-pack-files();
+    callback hidden-password-edited(string);
+    callback generate-hidden-password();
     callback run-hide();
     callback reveal-in-explorer(string);
 
@@ -214,7 +242,7 @@ export component AppWindow inherits Window {
                                 color: RibbonTheme.text-primary;
                             }
                             Text {
-                                text: RibbonTheme.discreet-mode ? "v0.1.0-alpha.2.4 • Viewer" : "v0.1.0-alpha.2.4 • Portable";
+                                text: RibbonTheme.discreet-mode ? "v0.1.0-alpha.3 • Viewer" : "v0.1.0-alpha.3 • Portable";
                                 font-size: 11px;
                                 color: RibbonTheme.text-secondary;
                             }
@@ -317,8 +345,19 @@ export component AppWindow inherits Window {
                     output-path: root.hide-output-path;
                     last-output-path: root.hide-last-output-path;
                     password <=> root.hide-password;
+                    password-visible <=> root.hide-password-visible;
                     password-strength: root.hide-password-strength;
                     password-label: root.hide-password-label;
+                    dual-enabled <=> root.hide-dual-enabled;
+                    hidden-pack-files: root.hide-hidden-pack-files;
+                    hidden-pack-summary: root.hide-hidden-pack-summary;
+                    hidden-note-composer-open <=> root.hide-hidden-note-open;
+                    hidden-note-title <=> root.hide-hidden-note-title;
+                    hidden-note-body <=> root.hide-hidden-note-body;
+                    hidden-password <=> root.hide-hidden-password;
+                    hidden-password-visible <=> root.hide-hidden-password-visible;
+                    hidden-password-strength: root.hide-hidden-password-strength;
+                    hidden-password-label: root.hide-hidden-password-label;
                     png-mode <=> root.png-mode;
                     budget-tier: root.hide-budget-tier;
                     budget-ratio: root.hide-budget-ratio;
@@ -336,6 +375,14 @@ export component AppWindow inherits Window {
                     clear-pack-files => { root.clear-hide-pack-files(); }
                     pick-output => { root.pick-hide-output(); }
                     password-edited(val) => { root.hide-password-edited(val); }
+                    generate-password => { root.generate-hide-password(); }
+                    dual-vault-toggled => { root.dual-vault-toggled(); }
+                    add-hidden-pack-files => { root.add-hidden-pack-files(); }
+                    add-hidden-note(title, body) => { root.add-hidden-note(title, body); }
+                    remove-hidden-pack-file(idx) => { root.remove-hidden-pack-file(idx); }
+                    clear-hidden-pack-files => { root.clear-hidden-pack-files(); }
+                    hidden-password-edited(val) => { root.hidden-password-edited(val); }
+                    generate-hidden-password => { root.generate-hidden-password(); }
                     quality-changed => { root.refresh-hide-budget(); }
                     run-hide => { root.run-hide(); }
                     reveal-in-explorer(p) => { root.reveal-in-explorer(p); }
@@ -435,7 +482,7 @@ export component AppWindow inherits Window {
                     portable-saved-on-disk: root.portable-saved-on-disk;
                     settings-status-kind: root.settings-status-kind;
                     settings-status-message: root.settings-status-message;
-                    settings-changed => { root.refresh-hide-budget(); }
+                    settings-changed => { root.sync-native-palette(); root.refresh-hide-budget(); }
                     idle-lock-changed => { root.idle-lock-changed(); }
                     replay-onboarding => { root.replay-onboarding(); }
                     surprise-theme => { root.surprise-theme(); }

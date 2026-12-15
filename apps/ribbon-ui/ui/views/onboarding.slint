@@ -43,7 +43,7 @@ export component OnboardingOverlay inherits Rectangle {
                             color: RibbonTheme.text-primary;
                         }
                         Text {
-                            text: "Alpha 2.4 Portable Guide • PastelSalt";
+                            text: "Alpha 3 Portable Guide • PastelSalt";
                             font-size: 11px;
                             color: RibbonTheme.text-secondary;
                         }
@@ -104,10 +104,15 @@ export component OnboardingOverlay inherits Rectangle {
                     }
 
                     Text {
-                        text: root.step == 0 ? "1. Pack Secret Files Into One Image"
-                            : root.step == 1 ? "2. Open Vaults & Deter Casual Probing"
-                            : root.step == 2 ? "3. Watch the Bloom Gauge & Stay Portable"
-                            : "4. Share Originals Safely (No Lossy Apps)";
+                        text: RibbonTheme.simple-mode && !RibbonTheme.discreet-mode
+                            ? (root.step == 0 ? "1. Tuck Secret Files Inside Any Photo"
+                                : root.step == 1 ? "2. Open Keepsakes Safely in Memory"
+                                : root.step == 2 ? "3. Watch the Bloom Meter & Stay Portable"
+                                : "4. Send Photos As Originals (Skip Chat Compression)")
+                            : (root.step == 0 ? "1. Pack Secret Files Into One Image (PNG v1–v4)"
+                                : root.step == 1 ? "2. Open Vaults & Optional Dual-Ribbon Decoys"
+                                : root.step == 2 ? "3. Watch the Bloom Gauge & Stay Portable"
+                                : "4. Share Originals Safely (No Lossy Apps)");
                         font-size: 16px;
                         font-weight: 700;
                         horizontal-alignment: center;
@@ -115,10 +120,15 @@ export component OnboardingOverlay inherits Rectangle {
                     }
 
                     Text {
-                        text: root.step == 0 ? "Bundle 1 or multiple secret files (notes, keys, small images) inside an 8-bit PNG (v1–v3 HILL+STC) or Baseline JPEG. Everything is compressed with Zstd and encrypted with Argon2id + XChaCha20-Poly1305 with zero plaintext headers."
-                            : root.step == 1 ? "Drop or browse any PNG/JPEG in Vault — even completely clean, unmodified images ask for a passphrase and spend full verification work before failing identically. Valid containers untie into an in-RAM File Manager without touching disk."
-                            : root.step == 2 ? "The Signature Bloom Gauge tracks pixel/DCT density (Green / Yellow / Red). Flower Ribbon runs portably from any folder or USB drive with zero Registry or AppData traces — customize themes, swatches, and patterns in Settings."
-                            : "Send stego images strictly as unmodified files or documents. Chat apps (Discord, WhatsApp, Messenger, X) re-encode images and destroy hidden bits. Copy text previews safely with our 15-second clipboard auto-wipe.";
+                        text: RibbonTheme.simple-mode && !RibbonTheme.discreet-mode
+                            ? (root.step == 0 ? "Hide one or more notes, pictures, or files inside an ordinary PNG or JPEG photo. Everything stays locked behind your own secret passphrase with no visible clues."
+                                : root.step == 1 ? "Open any photo in the Vault tab — even untouched photos gently ask for a passphrase before saying it couldn't open. Valid keepsakes open right in memory without cluttering your disk."
+                                : root.step == 2 ? "The little flower meter turns green when your photo has plenty of room. Flower Ribbon runs portably from any folder or USB stick and lets you pick colors & patterns in Settings."
+                                : "Share your keepsake photo as a File/Document, ZIP, or Email attachment. Chat apps like Discord or WhatsApp shrink photos and erase hidden keepsakes. Copied text auto-clears in 15s.")
+                            : (root.step == 0 ? "Bundle 1 or multiple secret files inside an 8-bit PNG (v1 ±1 LSB, v2–v3 HILL+STC, or v4 Ternary ±1 STC) or Baseline JPEG. Compressed with Zstd and encrypted with Argon2id + XChaCha20-Poly1305."
+                                : root.step == 1 ? "Drop any PNG/JPEG in Vault — clean images and wrong passwords take the exact same Argon2id verification path. Enable Optional Decoy Vault in Hide to pair a harmless Password A with a Hidden Password B."
+                                : root.step == 2 ? "The Signature Bloom Gauge tracks pixel/DCT density (Green / Yellow / Red). Runs strictly portable from any folder with zero Registry or AppData traces — customize themes and patterns in Settings."
+                                : "Send stego images strictly as unmodified files or documents. Lossy re-encoding (Discord, WhatsApp, IG, X) destroys stego bits. Copy text previews safely with our 15-second clipboard auto-wipe.");
                         font-size: 12px;
                         wrap: word-wrap;
                         horizontal-alignment: center;

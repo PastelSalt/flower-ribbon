@@ -486,6 +486,18 @@ pub fn stc_embed_ternary_pm1_h7(
     costs: &[f64],
     message_bits: &[u8],
 ) -> Result<Vec<u8>> {
+    let costs_f32: Vec<f32> = costs.iter().map(|&c| c as f32).collect();
+    stc_embed_ternary_pm1_h7_f32(cover_pixels, &costs_f32, message_bits)
+}
+
+/// Compact `f32` double-layered ternary `±1` STC (`h = 7`) embedder (`PNG v4`).
+///
+/// Wet slots (`costs[i].is_infinite()`) remain untouched (`stego[i] == cover_pixels[i]`).
+pub fn stc_embed_ternary_pm1_h7_f32(
+    cover_pixels: &[u8],
+    costs: &[f32],
+    message_bits: &[u8],
+) -> Result<Vec<u8>> {
     let n = cover_pixels.len();
     let k = message_bits.len();
     if costs.len() != n {
@@ -500,13 +512,13 @@ pub fn stc_embed_ternary_pm1_h7(
 
     let k1 = k / 3;
     let cover_b1: Vec<u8> = cover_pixels.iter().map(|&p| (p >> 1) & 1).collect();
-    let costs_b1: Vec<f64> = cover_pixels
+    let costs_b1: Vec<f32> = cover_pixels
         .iter()
         .zip(costs.iter())
-        .map(|(&p, &rho)| if p == 0 || p == u8::MAX { f64::INFINITY } else { rho })
+        .map(|(&p, &rho)| if p == 0 || p == u8::MAX { f32::INFINITY } else { rho })
         .collect();
 
-    let stego_b1 = stc_embed_h7(&cover_b1, &costs_b1, &message_bits[..k1])?;
+    let stego_b1 = stc_embed_h7_f32(&cover_b1, &costs_b1, &message_bits[..k1])?;
 
     let mut intermediate = cover_pixels.to_vec();
     let mut costs_b0 = Vec::with_capacity(n);
@@ -519,14 +531,14 @@ pub fn stc_embed_ternary_pm1_h7(
             intermediate[i] = (i16::from(p) + delta) as u8;
             layer1_flipped[i] = true;
             // Bit 0 is already locked by the unique ±1 step that flipped bit 1.
-            costs_b0.push(f64::INFINITY);
+            costs_b0.push(f32::INFINITY);
         } else {
             costs_b0.push(costs[i]);
         }
     }
 
     let cover_b0: Vec<u8> = intermediate.iter().map(|&p| p & 1).collect();
-    let stego_b0 = stc_embed_h7(&cover_b0, &costs_b0, &message_bits[k1..])?;
+    let stego_b0 = stc_embed_h7_f32(&cover_b0, &costs_b0, &message_bits[k1..])?;
 
     for i in 0..n {
         if !layer1_flipped[i] && stego_b0[i] != cover_b0[i] {
