@@ -3,14 +3,17 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use ribbon_core::carrier::CapacityInfo;
 use ribbon_core::carrier::png::decode_validated_png;
 use ribbon_core::codec::CompressionId;
+use ribbon_core::format::vault::RibbonVault;
 use ribbon_core::format::{CarrierTypeId, EmbeddingMode};
 use ribbon_core::pipeline::{
     ExtractOptions, HideOptions, detect_carrier_type, extract_vault_from_memory,
-    hide_vault_in_memory, hide_vault_to_file, write_bytes_atomic,
+    hide_vault_in_memory, write_bytes_atomic,
 };
 use ribbon_eval::report::{
     EvalReport, JpegEvalReport, evaluate_jpeg_roundtrip_with_stego,
@@ -20,10 +23,75 @@ use slint::{ComponentHandle, ModelRc, VecModel, Weak};
 use zeroize::Zeroizing;
 
 use crate::state::{
-    UnlockedVaultState, build_vault_rows, compute_diff_heatmap_image,
-    load_image_preview_from_bytes,
+    PackSource, UnlockedVaultState, build_demo_keepsake_png, build_vault_rows,
+    compute_diff_heatmap_image, compute_hide_budget_cached, load_image_preview_from_bytes,
 };
 use crate::{AppWindow, RibbonTheme, VaultFileItem};
+
+/// Source container passed to unlock worker (`FUN-6` zero-disk demo or disk file).
+pub enum ContainerSource {
+    DiskFile(PathBuf),
+    InMemory(Vec<u8>),
+}
+
+/// Spawns a background Stealth Budget calculation cancelling stale rapid edits (`P-1`).
+#[allow(clippy::too_many_arguments)]
+pub fn spawn_budget_job(
+    weak_app: Weak<AppWindow>,
+    cap: CapacityInfo,
+    sources: Vec<PackSource>,
+    compression_level: i32,
+    strip_timestamps: bool,
+    experimental_cascade: bool,
+    simple_mode: bool,
+    req_id: u64,
+    latest_req_id: Arc<AtomicU64>,
+) {
+    std::thread::spawn(move || {
+        if latest_req_id.load(Ordering::Acquire) != req_id {
+            return;
+        }
+        let res = compute_hide_budget_cached(
+            &cap,
+            &sources,
+            compression_level,
+            strip_timestamps,
+            experimental_cascade,
+            simple_mode,
+        );
+        if latest_req_id.load(Ordering::Acquire) != req_id {
+            return;
+        }
+        let _ = slint::invoke_from_event_loop(move || {
+            if latest_req_id.load(Ordering::Acquire) != req_id {
+                return;
+            }
+            let Some(app) = weak_app.upgrade() else {
+                return;
+            };
+            match res {
+                Ok(b) => {
+                    app.set_hide_budget_tier(b.tier_code);
+                    app.set_hide_budget_ratio(b.fill_ratio);
+                    app.set_hide_budget_bpp(b.bpp_text.into());
+                    app.set_hide_budget_label(b.tier_label.into());
+                    app.set_hide_budget_bloom_state(b.bloom_state);
+                    app.set_hide_budget_coaching_tip(b.coaching_tip.into());
+                }
+                Err(err) => {
+                    app.set_hide_budget_tier(4);
+                    app.set_hide_budget_ratio(1.0);
+                    app.set_hide_budget_bpp("Error".into());
+                    app.set_hide_budget_label("Could not check photo".into());
+                    app.set_hide_budget_bloom_state(3);
+                    app.set_hide_budget_coaching_tip(err.clone().into());
+                    app.set_hide_status_kind(2);
+                    app.set_hide_status_message(err.into());
+                }
+            }
+        });
+    });
+}
 
 fn png_mode_from_index(idx: i32) -> EmbeddingMode {
     match idx {
@@ -33,12 +101,12 @@ fn png_mode_from_index(idx: i32) -> EmbeddingMode {
     }
 }
 
-/// Spawns a background thread to pack 1 or more payload files into a PNG or Baseline JPEG.
+/// Spawns a background thread to pack 1 or more disk files / Quick Notes into a PNG or Baseline JPEG.
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_hide_job(
     weak_app: Weak<AppWindow>,
     cover_path: PathBuf,
-    payload_paths: Vec<PathBuf>,
+    sources: Vec<PackSource>,
     output_path: PathBuf,
     password: Zeroizing<String>,
     compression_level: i32,
@@ -46,6 +114,7 @@ pub fn spawn_hide_job(
     png_mode: i32,
     strip_timestamps: bool,
     experimental_cascade: bool,
+    simple_mode: bool,
 ) {
     std::thread::spawn(move || {
         let mut opts = HideOptions::default();
@@ -54,15 +123,24 @@ pub fn spawn_hide_job(
         opts.embedding_mode = png_mode_from_index(png_mode);
         opts.experimental_cascade = experimental_cascade;
 
-        let count = payload_paths.len();
-        let res = hide_vault_to_file(
-            &cover_path,
-            &payload_paths,
-            &output_path,
-            password.as_bytes(),
-            strip_timestamps,
-            &opts,
-        );
+        let count = sources.len();
+        let res = (|| -> Result<_, String> {
+            if sources.is_empty() {
+                return Err("Select at least one secret file or write a Quick Note.".to_owned());
+            }
+            let cover_bytes =
+                fs::read(&cover_path).map_err(|e| format!("Failed to read cover photo: {e}"))?;
+            let mut entries = Vec::with_capacity(sources.len());
+            for src in &sources {
+                entries.push(src.to_vault_entry(strip_timestamps)?);
+            }
+            let mut vault = RibbonVault { entries };
+            vault.normalize_names();
+            let out = hide_vault_in_memory(&cover_bytes, &vault, password.as_bytes(), &opts)
+                .map_err(|e| e.to_string())?;
+            write_bytes_atomic(&output_path, &out.stego_bytes).map_err(|e| e.to_string())?;
+            Ok(out)
+        })();
         drop(password);
 
         let _ = slint::invoke_from_event_loop(move || {
@@ -72,33 +150,44 @@ pub fn spawn_hide_job(
             app.set_busy(false);
             match res {
                 Ok(out) => {
-                    let codec = match out.compression {
-                        CompressionId::Raw => "RAW",
-                        CompressionId::Zstd => "Zstd",
-                    };
-                    let unit = match out.carrier_type {
-                        CarrierTypeId::Png => "bpp",
-                        CarrierTypeId::Jpeg => "bpnzAC",
-                    };
+                    let path_str = output_path.display().to_string();
+                    app.set_hide_last_output_path(path_str.clone().into());
                     app.set_hide_status_kind(1);
-                    app.set_hide_status_message(
-                        format!(
-                            "Packed {count} file(s) ({:?}, {:?}, {:?}, codec={codec}, {:.4} {unit}, {} B final, {}/{} slots) -> {}",
-                            out.embedding_mode,
-                            out.cipher_suite,
-                            out.payload_kind,
-                            out.stats.bpp,
-                            out.stats.post_oxipng_bytes,
-                            out.stats.modified_channels,
-                            out.stats.eligible_channels,
-                            output_path.display()
-                        )
-                        .into(),
-                    );
+                    if simple_mode {
+                        app.set_hide_status_message(
+                            format!(
+                                "All wrapped! Saved {count} secret item(s) safely inside -> {path_str}"
+                            )
+                            .into(),
+                        );
+                    } else {
+                        let codec = match out.compression {
+                            CompressionId::Raw => "RAW",
+                            CompressionId::Zstd => "Zstd",
+                        };
+                        let unit = match out.carrier_type {
+                            CarrierTypeId::Png => "bpp",
+                            CarrierTypeId::Jpeg => "bpnzAC",
+                        };
+                        app.set_hide_status_message(
+                            format!(
+                                "Packed {count} item(s) ({:?}, {:?}, {:?}, codec={codec}, {:.4} {unit}, {} B final, {}/{} slots) -> {path_str}",
+                                out.embedding_mode,
+                                out.cipher_suite,
+                                out.payload_kind,
+                                out.stats.bpp,
+                                out.stats.post_oxipng_bytes,
+                                out.stats.modified_channels,
+                                out.stats.eligible_channels,
+                            )
+                            .into(),
+                        );
+                    }
                 }
                 Err(err) => {
+                    app.set_hide_last_output_path("".into());
                     app.set_hide_status_kind(2);
-                    app.set_hide_status_message(err.to_string().into());
+                    app.set_hide_status_message(err.into());
                 }
             }
         });
@@ -110,22 +199,34 @@ pub fn spawn_hide_job(
 /// Both clean unmodified images and wrong-passphrase stego images fail identically after real KDF.
 pub fn spawn_unlock_vault_job(
     weak_app: Weak<AppWindow>,
-    stego_path: PathBuf,
+    source: ContainerSource,
     password: Zeroizing<String>,
     max_decompressed_mb: u64,
+    playful_copy: bool,
     shared_vault: Arc<Mutex<Option<UnlockedVaultState>>>,
 ) {
     std::thread::spawn(move || {
         let mut opts = ExtractOptions::default();
         opts.max_decompressed_bytes = max_decompressed_mb.saturating_mul(1024 * 1024);
 
-        let work = fs::read(&stego_path)
-            .map_err(|err| format!("Unable to read container file: {err}"))
-            .and_then(|bytes| {
-                extract_vault_from_memory(&bytes, password.as_bytes(), &opts).map_err(|_| {
-                    "Unable to unlock — incorrect passphrase or unreadable container.".to_owned()
-                })
-            });
+        let (stego_path, raw_res) = match source {
+            ContainerSource::DiskFile(p) => {
+                let bytes_res = fs::read(&p).map_err(|err| format!("Unable to read container file: {err}"));
+                (p, bytes_res)
+            }
+            ContainerSource::InMemory(bytes) => (PathBuf::new(), Ok(bytes)),
+        };
+
+        let failure_msg = if playful_copy {
+            "Hmm, that ribbon didn't untie — double-check your passphrase or make sure this photo wasn't re-saved by a chat app."
+        } else {
+            "Unable to unlock — incorrect passphrase or unreadable container."
+        };
+
+        let work = raw_res.and_then(|bytes| {
+            extract_vault_from_memory(&bytes, password.as_bytes(), &opts)
+                .map_err(|_| failure_msg.to_owned())
+        });
 
         let _ = slint::invoke_from_event_loop(move || {
             let Some(app) = weak_app.upgrade() else {
@@ -137,10 +238,14 @@ pub fn spawn_unlock_vault_job(
                     let rows = build_vault_rows(&extracted.vault.entries);
 
                     let entry_count = rows.len();
-                    let mode_label = format!(
-                        "{:?} • {:?} • {} file(s) unlocked in RAM",
-                        extracted.embedding_mode, extracted.payload_kind, entry_count
-                    );
+                    let mode_label = if playful_copy {
+                        format!("{entry_count} secret item(s) tucked safely in memory")
+                    } else {
+                        format!(
+                            "{:?} • {:?} • {entry_count} file(s) unlocked in RAM",
+                            extracted.embedding_mode, extracted.payload_kind
+                        )
+                    };
 
                     if let Ok(mut guard) = shared_vault.lock() {
                         *guard = Some(UnlockedVaultState {
@@ -165,9 +270,13 @@ pub fn spawn_unlock_vault_job(
                     app.set_vault_cooldown_secs(0);
                     app.set_extract_status_kind(1);
                     app.set_extract_status_message(
-                        format!(
-                            "Ribbon untied — authenticated {entry_count} secret file(s) strictly in RAM."
-                        )
+                        if playful_copy {
+                            format!("Ribbon untied! {entry_count} keepsake(s) ready to view in memory.")
+                        } else {
+                            format!(
+                                "Ribbon untied — authenticated {entry_count} secret file(s) strictly in RAM."
+                            )
+                        }
                         .into(),
                     );
                 }
@@ -216,6 +325,49 @@ pub fn spawn_unlock_vault_job(
     });
 }
 
+/// Builds an instant in-memory Demo Keepsake PNG (`FUN-6`) and navigates to the Unlock prompt.
+pub fn spawn_demo_keepsake_job(
+    weak_app: Weak<AppWindow>,
+    in_memory_stego: Arc<Mutex<Option<Vec<u8>>>>,
+) {
+    std::thread::spawn(move || {
+        let res = build_demo_keepsake_png();
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(app) = weak_app.upgrade() else {
+                return;
+            };
+            app.set_busy(false);
+            match res {
+                Ok(bytes) => {
+                    if let Some(img) = load_image_preview_from_bytes(&bytes) {
+                        app.set_extract_stego_preview(img);
+                        app.set_extract_has_stego_preview(true);
+                    } else {
+                        app.set_extract_has_stego_preview(false);
+                    }
+                    if let Ok(mut guard) = in_memory_stego.lock() {
+                        *guard = Some(bytes);
+                    }
+                    app.set_show_onboarding(false);
+                    app.set_active_tab(1);
+                    app.set_extract_stego_path("(In-RAM Demo Keepsake)".into());
+                    app.set_extract_password("ribbon".into());
+                    app.set_repack_last_output_path("".into());
+                    app.set_extract_status_kind(1);
+                    app.set_extract_status_message(
+                        "Demo postcard ready in memory! Passphrase \"ribbon\" is pre-filled — click Unlock to untie it."
+                            .into(),
+                    );
+                }
+                Err(err) => {
+                    app.set_extract_status_kind(2);
+                    app.set_extract_status_message(err.into());
+                }
+            }
+        });
+    });
+}
+
 /// Spawns a background thread re-packing the unlocked in-RAM vault onto a **fresh** cover image.
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_repack_vault_job(
@@ -226,6 +378,7 @@ pub fn spawn_repack_vault_job(
     oxipng_preset: u8,
     png_mode: i32,
     experimental_cascade: bool,
+    simple_mode: bool,
     shared_vault: Arc<Mutex<Option<UnlockedVaultState>>>,
 ) {
     let vault_and_pw = shared_vault.lock().ok().and_then(|guard| {
@@ -251,17 +404,24 @@ pub fn spawn_repack_vault_job(
                 .map_err(|e| e.to_string())?;
             write_bytes_atomic(&output_path, &out.stego_bytes).map_err(|e| e.to_string())?;
 
+            let out_str = output_path.display().to_string();
+            let msg = if simple_mode {
+                format!("Saved your updated keepsake photo with {} item(s) -> {out_str}", vault.entries.len())
+            } else {
+                format!(
+                    "Re-packed {} file(s) onto fresh cover ({:?}, {} B) -> {out_str}",
+                    vault.entries.len(),
+                    out.embedding_mode,
+                    out.stats.post_oxipng_bytes,
+                )
+            };
+
             Ok((
                 vault.entries.len(),
                 out.embedding_mode,
                 out.payload_kind,
-                format!(
-                    "Re-packed {} file(s) onto fresh cover ({:?}, {} B) -> {}",
-                    vault.entries.len(),
-                    out.embedding_mode,
-                    out.stats.post_oxipng_bytes,
-                    output_path.display()
-                ),
+                out_str,
+                msg,
             ))
         })();
 
@@ -271,15 +431,21 @@ pub fn spawn_repack_vault_job(
             };
             app.set_busy(false);
             match work {
-                Ok((count, mode, kind, msg)) => {
+                Ok((count, mode, kind, out_str, msg)) => {
                     app.set_vault_dirty(false);
+                    app.set_repack_last_output_path(out_str.into());
                     app.set_vault_summary_text(
-                        format!("{mode:?} • {kind:?} • {count} file(s) unlocked in RAM").into(),
+                        if simple_mode {
+                            format!("{count} secret item(s) tucked safely in memory").into()
+                        } else {
+                            format!("{mode:?} • {kind:?} • {count} file(s) unlocked in RAM").into()
+                        },
                     );
                     app.set_extract_status_kind(1);
                     app.set_extract_status_message(msg.into());
                 }
                 Err(err) => {
+                    app.set_repack_last_output_path("".into());
                     app.set_extract_status_kind(2);
                     app.set_extract_status_message(err.into());
                 }

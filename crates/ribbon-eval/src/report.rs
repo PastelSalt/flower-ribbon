@@ -126,12 +126,26 @@ pub fn evaluate_png_roundtrip_with_stego(
         ));
     }
 
-    let psnr_db = compute_psnr_rgb(&cover_img, &stego_img)?;
-    let ssim = compute_ssim(&cover_img, &stego_img)?;
-    let cover_chi_square = compute_chi_square_pov(&cover_img);
-    let stego_chi_square = compute_chi_square_pov(&stego_img);
-    let cover_rs = compute_rs_analysis(&cover_img);
-    let stego_rs = compute_rs_analysis(&stego_img);
+    let (psnr_res, ssim_res, cover_chi_square, stego_chi_square, cover_rs, stego_rs) =
+        std::thread::scope(|s| {
+            let h_psnr = s.spawn(|| compute_psnr_rgb(&cover_img, &stego_img));
+            let h_ssim = s.spawn(|| compute_ssim(&cover_img, &stego_img));
+            let h_c_chi = s.spawn(|| compute_chi_square_pov(&cover_img));
+            let h_s_chi = s.spawn(|| compute_chi_square_pov(&stego_img));
+            let h_c_rs = s.spawn(|| compute_rs_analysis(&cover_img));
+            let h_s_rs = s.spawn(|| compute_rs_analysis(&stego_img));
+
+            (
+                h_psnr.join().expect("psnr thread panicked"),
+                h_ssim.join().expect("ssim thread panicked"),
+                h_c_chi.join().expect("cover chi thread panicked"),
+                h_s_chi.join().expect("stego chi thread panicked"),
+                h_c_rs.join().expect("cover rs thread panicked"),
+                h_s_rs.join().expect("stego rs thread panicked"),
+            )
+        });
+    let psnr_db = psnr_res?;
+    let ssim = ssim_res?;
 
     let cover_file_bytes = cover_png.len();
     let stego_file_bytes = hidden.stego_png.len();

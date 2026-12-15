@@ -1,4 +1,4 @@
-import { CheckBox, LineEdit, ScrollView } from "std-widgets.slint";
+import { CheckBox, LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
 import { RibbonTheme, VaultFileItem } from "../theme.slint";
 import { RibbonIcon } from "../components/icons.slint";
 import { RibbonButton, RibbonCard, StatusBanner } from "../components/widgets.slint";
@@ -18,6 +18,12 @@ export component ExtractView inherits ScrollView {
     in property <float> shake-x: 0.0;
     in property <int> cooldown-secs: 0;
     in property <int> idle-secs-remaining: 0;
+    in property <string> repack-last-output-path: "";
+
+    // Inline Quick Note composer inside unlocked vault (`FUN-2`)
+    in-out property <bool> vault-note-open: false;
+    in-out property <string> vault-note-title: "secret-note.txt";
+    in-out property <string> vault-note-body: "";
 
     // Keepsake Drawer In-RAM Preview (Opt-2 + UX-4)
     // preview-kind: 0=closed, 1=utf8 text, 2=png image, 3=binary summary
@@ -32,11 +38,13 @@ export component ExtractView inherits ScrollView {
     in property <string> status-message;
 
     callback pick-stego();
+    callback load-demo();
     callback run-unlock();
     callback lock-and-wipe();
     callback toggle-vault-item(int);
     callback select-all-vault(bool);
     callback add-vault-files();
+    callback add-vault-note(string, string);
     callback remove-vault-item(int);
     callback preview-vault-item(int);
     callback close-ram-preview();
@@ -44,6 +52,7 @@ export component ExtractView inherits ScrollView {
     callback extract-selected();
     callback extract-all();
     callback repack-fresh-cover();
+    callback reveal-in-explorer(string);
 
     VerticalLayout {
         padding: 24px;
@@ -54,7 +63,9 @@ export component ExtractView inherits ScrollView {
             Text {
                 text: RibbonTheme.discreet-mode && !root.vault-unlocked
                     ? "Image Viewer"
-                    : root.vault-unlocked ? "Unlocked Vault File Manager" : "Open Image Container";
+                    : root.vault-unlocked
+                        ? (RibbonTheme.simple-mode ? "Unlocked Keepsake Vault" : "Unlocked Vault File Manager")
+                        : (RibbonTheme.simple-mode ? "Open a Keepsake Photo" : "Open Image Container");
                 font-size: 22px;
                 font-weight: 700;
                 color: RibbonTheme.text-primary;
@@ -157,13 +168,15 @@ export component ExtractView inherits ScrollView {
                             Text {
                                 text: RibbonTheme.discreet-mode
                                     ? "Inspect Image / Protected Access"
-                                    : "Protected Image Container";
+                                    : RibbonTheme.simple-mode ? "Keepsake Picture" : "Protected Image Container";
                                 font-size: 16px;
                                 font-weight: 700;
                                 color: RibbonTheme.text-primary;
                             }
                             Text {
-                                text: "Enter the container passphrase to unlock hidden files in RAM (works uniformly for all valid PNG and Baseline JPEG images).";
+                                text: RibbonTheme.simple-mode && !RibbonTheme.discreet-mode
+                                    ? "Pick a photo (or try our instant Demo Keepsake) and enter your passphrase to peek inside safely in memory."
+                                    : "Enter the container passphrase to unlock hidden files in RAM (works uniformly for all valid PNG and Baseline JPEG images).";
                                 font-size: 11px;
                                 wrap: word-wrap;
                                 color: RibbonTheme.text-secondary;
@@ -174,12 +187,22 @@ export component ExtractView inherits ScrollView {
                                 color: RibbonTheme.text-primary;
                                 overflow: elide;
                             }
-                            RibbonButton {
-                                label: "Browse Image";
-                                primary: false;
-                                icon-name: "IMG";
-                                enabled: !root.busy;
-                                clicked => { root.pick-stego(); }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                RibbonButton {
+                                    label: RibbonTheme.simple-mode && !RibbonTheme.discreet-mode ? "Choose Photo..." : "Browse Image";
+                                    primary: false;
+                                    icon-name: "IMG";
+                                    enabled: !root.busy;
+                                    clicked => { root.pick-stego(); }
+                                }
+                                if !RibbonTheme.discreet-mode : RibbonButton {
+                                    label: "Try Demo Picture";
+                                    primary: false;
+                                    icon-name: "sparkle";
+                                    enabled: !root.busy;
+                                    clicked => { root.load-demo(); }
+                                }
                             }
                         }
                     }
@@ -269,6 +292,15 @@ export component ExtractView inherits ScrollView {
                             clicked => { root.add-vault-files(); }
                         }
                         RibbonButton {
+                            label: root.vault-note-open ? "Hide Note" : "Write Note...";
+                            primary: false;
+                            icon-name: "sparkle";
+                            btn-height: 30px;
+                            min-width: 108px;
+                            enabled: !root.busy;
+                            clicked => { root.vault-note-open = !root.vault-note-open; }
+                        }
+                        RibbonButton {
                             label: "Select All";
                             primary: false;
                             btn-height: 30px;
@@ -281,6 +313,51 @@ export component ExtractView inherits ScrollView {
                             btn-height: 30px;
                             min-width: 92px;
                             clicked => { root.select-all-vault(false); }
+                        }
+                    }
+
+                    if root.vault-note-open : Rectangle {
+                        border-radius: RibbonTheme.radius-control;
+                        background: RibbonTheme.bg-card-soft;
+                        border-width: 1px;
+                        border-color: RibbonTheme.accent-pink;
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 6px;
+                            LineEdit {
+                                placeholder-text: "Note filename (e.g. secret-note.txt)";
+                                enabled: !root.busy;
+                                text <=> root.vault-note-title;
+                            }
+                            TextEdit {
+                                height: 74px;
+                                enabled: !root.busy;
+                                wrap: word-wrap;
+                                text <=> root.vault-note-body;
+                            }
+                            HorizontalLayout {
+                                alignment: end;
+                                spacing: 8px;
+                                RibbonButton {
+                                    label: "Cancel";
+                                    primary: false;
+                                    btn-height: 28px;
+                                    min-width: 72px;
+                                    clicked => { root.vault-note-open = false; }
+                                }
+                                RibbonButton {
+                                    label: "Add to Vault in RAM";
+                                    primary: true;
+                                    btn-height: 28px;
+                                    min-width: 142px;
+                                    enabled: !root.busy && root.vault-note-body != "";
+                                    clicked => {
+                                        root.add-vault-note(root.vault-note-title, root.vault-note-body);
+                                        root.vault-note-body = "";
+                                        root.vault-note-open = false;
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -366,7 +443,9 @@ export component ExtractView inherits ScrollView {
                     spacing: 10px;
                     alignment: end;
                     RibbonButton {
-                        label: "Re-pack Fresh Cover...";
+                        label: RibbonTheme.simple-mode && !RibbonTheme.discreet-mode
+                            ? "Save onto New Photo..."
+                            : "Re-pack Fresh Cover...";
                         primary: false;
                         enabled: !root.busy && root.vault-files.length > 0;
                         clicked => { root.repack-fresh-cover(); }
@@ -378,7 +457,9 @@ export component ExtractView inherits ScrollView {
                         clicked => { root.extract-selected(); }
                     }
                     RibbonButton {
-                        label: "Extract All...";
+                        label: RibbonTheme.simple-mode && !RibbonTheme.discreet-mode
+                            ? "Save Files..."
+                            : "Extract All...";
                         primary: true;
                         enabled: !root.busy;
                         clicked => { root.extract-all(); }
@@ -485,6 +566,15 @@ export component ExtractView inherits ScrollView {
         StatusBanner {
             kind: root.status-kind;
             message: root.status-message;
+        }
+
+        if root.repack-last-output-path != "" && root.status-kind == 1 : HorizontalLayout {
+            alignment: end;
+            RibbonButton {
+                label: "Show Saved Photo in Folder";
+                primary: false;
+                clicked => { root.reveal-in-explorer(root.repack-last-output-path); }
+            }
         }
     }
 }

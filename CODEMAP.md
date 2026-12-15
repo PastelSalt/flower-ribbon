@@ -1,6 +1,6 @@
 # Codebase Map
 
-> Describes the **current** repository contents (**Alpha 2.2 `v0.1.0-alpha.2.2`** — full E2E hardening & UI polish over Alpha 2: unlocked Vault Add/Remove, native in-RAM JPEG previews via `zune-jpeg`, single-pass `Analyze` heatmaps, `reduced-motion` & responsive `840px` Slint layout, static-CRT portable `.zip` w/ `LICENSE-MIT` & `LICENSE-APACHE`).
+> Describes the **current** repository contents (**Alpha 2.3 `v0.1.0-alpha.2.3`** — `P-1`–`P-6` performance/RAM optimizations across UI thumbnails, async budget, parallel `O(1)` HILL, bounded-memory checkpointed STC `h=7`/`h=10`, `u32` coordinate pools, parallel `ribbon-eval`; plus `FUN-1`–`FUN-6` Cozy UX mode, zero-disk Quick Note composer, quality preset pills, `"Surprise Me!"` swatches, `"Show in Folder"`, `"Try Demo Picture"`, and onboarding `"Show on startup"` fix `A2.3-01`).
 
 ## Repository Structure
 
@@ -10,7 +10,7 @@ flower-ribbon/
 │   └── config.toml            # Release --remap-path-prefix & +crt-static for x86_64-pc-windows-msvc
 ├── .gitignore                 # Ignores /target, /samples, /dist, editor/OS temp files
 ├── Cargo.lock                 # Pinned Rust 1.88+ compatible workspace lockfile
-├── Cargo.toml                 # 4-member Workspace (v0.1.0-alpha.2.2, Edition 2024, MSRV 1.88, release hardening)
+├── Cargo.toml                 # 4-member Workspace (v0.1.0-alpha.2.3, Edition 2024, MSRV 1.88, release hardening)
 ├── LICENSE-APACHE             # Apache License 2.0 (`PastelSalt`)
 ├── LICENSE-MIT                # MIT License (`PastelSalt`)
 ├── CODEMAP.md                 # Current repository index (this file)
@@ -31,25 +31,25 @@ flower-ribbon/
 │       ├── assets/
 │       │   └── flower_ribbon.ico # Multi-size RGBA icon (`32x32`, `64x64`, `256x256`)
 │       ├── src/
-│       │   ├── main.rs        # Win32 GUI entrypoint, `Opt-1` launch-arg routing, timers, `rfd`, callbacks
-│       │   ├── portable.rs    # Adjacent `ribbon-settings.json` I/O (zero Registry/`%AppData%`), Discreet state
-│       │   ├── state.rs       # Passphrase strength, multi-file Bloom budget, RAM preview & diff heatmap
-│       │   └── worker.rs      # Non-blocking hide/unlock/repack/eval workers (`invoke_from_event_loop`)
+│       │   ├── main.rs        # Win32 GUI entrypoint, `Opt-1` routing, async budget, Explorer reveal, Surprise Me, callbacks
+│       │   ├── portable.rs    # Adjacent `ribbon-settings.json` I/O (zero Registry/`%AppData%`), Cozy/Playful/Discreet prefs
+│       │   ├── state.rs       # Strength meter, `PackSource`, cached Bloom budget, `640px` RAM previews & Demo Keepsake
+│       │   └── worker.rs      # Non-blocking budget/hide/unlock/demo/repack/eval workers (`invoke_from_event_loop`)
 │       └── ui/
-│           ├── app.slint      # Root `AppWindow`, `Ctrl+L` lock, onboarding overlay, portable pill (`UX-6`)
-│           ├── theme.slint    # Reactive 4 themes (`Midnight Petal` dark), accent swatches & motion tokens
+│           ├── app.slint      # Root `AppWindow`, `Ctrl+L` lock, Cozy/Discreet/Pro nav, onboarding overlay, portable pill
+│           ├── theme.slint    # Reactive 4 themes, `simple-mode`, accent swatches & motion tokens
 │           ├── components/
 │           │   ├── background_pattern.slint # Optional canvas patterns (`Polka`, `Stripes`, `Petal`, `Glow`)
 │           │   ├── flower_mark.slint # Vector 4-petal flower emblem
 │           │   ├── icons.slint       # Custom pure-Slint vector `RibbonIcon` glyph set
 │           │   └── widgets.slint     # `RibbonCard`, `"Ribbon-Wrap"` card (`UX-1`), Signature Bloom gauge (`UX-3`)
 │           └── views/
-│               ├── about.slint       # Overview, Replay Tutorial trigger, honest limitations & `AboutSlint`
-│               ├── analyze.slint     # Side-by-side previews, amplified pixel-diff heatmap (`UX-7`), eval grid
-│               ├── extract.slint     # Uniform unlock prompt, cooldown/shake, Vault Manager & Keepsake Drawer
-│               ├── hide.slint        # Cover + multi-file pack queue, Bloom budget & timestamp-strip toggle
-│               ├── onboarding.slint  # Always-on skippable 4-step startup walkthrough overlay
-│               └── settings.slint    # Theme Studio + live `"Paper & Ink"` preview (`UX-5`), crypto/carrier prefs
+│               ├── about.slint       # Overview, Try Demo Keepsake, Replay Tutorial, honest limitations & `AboutSlint`
+│               ├── analyze.slint     # Side-by-side previews, bounded pixel-diff heatmap (`UX-7`), eval grid
+│               ├── extract.slint     # Uniform unlock prompt, Demo Keepsake, Vault Manager, Quick Note & Keepsake Drawer
+│               ├── hide.slint        # Cover + queue/`Write Note...`, 3 quality pills, Safe Sharing & Bloom budget
+│               ├── onboarding.slint  # Always-on skippable 4-step walkthrough (`Show on startup` clickable fix, `Try Demo`)
+│               └── settings.slint    # Theme Studio w/ `"Surprise Me!"`, Cozy/Pro & Playful switches, crypto/carrier prefs
 ├── crates/
 │   ├── ribbon-core/           # Core engine crate (zero UI dependencies)
 │   │   ├── Cargo.toml
@@ -95,6 +95,7 @@ flower-ribbon/
 │       ├── alpha-2-refinement.md
 │       ├── alpha-2.1-hardening.md
 │       ├── alpha-2.2-ui-polish.md
+│       ├── alpha-2.3-onboarding-fix.md
 │       ├── alpha-3-decoy-vault.md
 │       ├── phase-0-feasibility.md
 │       ├── phase-1-core-engine.md
@@ -129,7 +130,7 @@ flower-ribbon/
 | `crates/ribbon-eval/` | Quantitative evaluation library implementing RGB PSNR, 11×11 Gaussian SSIM, Chi-Square PoV, RS Steganalysis, JPEG `bpnzAC` + APP segment preservation checks, peak RSS tracking, file-size deltas, single-pass `evaluate_*_with_stego`, and BLAKE3 round-trip reporting. |
 | `apps/ribbon-cli/` | Headless CLI (`inspect`, `hide`, `ls`, `extract`, `eval`) with multi-file `--payload` / `--payload-dir`, `--only`, `--keep-timestamps`, `--mode png-v1\|png-v2\|png-v3`, `--experimental-cascade`, and JSON reporting. |
 | `tests/` | Cross-crate integration tests (`roundtrip_png`, `roundtrip_jpeg`, `vault_roundtrip`, `experimental_cascade`), benchmarks (`bench_v1_vs_v2`), and 6-category security fault matrix (`fault_matrix`). |
-| `apps/ribbon-ui/` | Portable native Windows `x86_64` Slint `1.19` (`renderer-femtovg`) desktop app with skippable onboarding tutorial, 4 themes + `"Paper & Ink"` live preview (`UX-5`), optional background patterns, `reduced-motion` support, custom vector `RibbonIcon`s (`evenodd`), `"Ribbon-Wrap"` unlock (`UX-1`), Signature Bloom gauge (`UX-3`), Vault File Manager (with RAM Add/Remove + fresh-cover atomic repack), Keepsake Drawer PNG+JPEG RAM preview + 15s clipboard auto-clear (`Opt-2` + `UX-4`), auto-lock (`Opt-3` + `UX-6`), single-pass `Analyze` diff heatmap (`UX-7`), Discreet Viewer (`Opt-5`), and `Opt-1` image launch routing. |
+| `apps/ribbon-ui/` | Portable native Windows `x86_64` Slint `1.19` (`renderer-femtovg`) desktop app with skippable onboarding tutorial (`Show on startup` clickable fix & `Try Demo`), `Cozy / Simple Mode` vs. `Pro / Lab Mode` (`FUN-1`), zero-disk inline `"Write Note..."` composer (`FUN-2`), 3 Hide quality pills + `"Surprise Me!"` theme dice (`FUN-3`), optional playful uniform keepsake copy (`FUN-4`), Explorer `"Show in Folder"` + Safe Sharing strip (`FUN-5`), `"Try Demo Picture"` in-RAM postcard playground (`FUN-6`), 4 themes + `"Paper & Ink"` live preview (`UX-5`), optional background patterns, `reduced-motion` support, custom vector `RibbonIcon`s (`evenodd`), `"Ribbon-Wrap"` unlock (`UX-1`), Signature Bloom gauge (`UX-3`), Vault File Manager, `640px` Keepsake Drawer PNG+JPEG RAM preview + 15s clipboard auto-clear (`Opt-2` + `UX-4`), auto-lock (`Opt-3` + `UX-6`), single-pass `Analyze` diff heatmap (`UX-7`), Discreet Viewer (`Opt-5`), and `Opt-1` image launch routing. |
 | `scripts/` | `package-portable.ps1` release packager generating the zero-install portable Windows `.zip` (with `LICENSE-MIT` & `LICENSE-APACHE`) and `SHA256SUMS.txt`. |
 | `docs/architecture.md` | Crate dependency boundaries, 6-stage pipeline diagram, and 3-region bitstream contract. |
 | `docs/threat-model.md` | Protected assets, adversary mitigations, and non-goals. |

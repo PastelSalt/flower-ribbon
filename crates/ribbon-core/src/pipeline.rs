@@ -15,9 +15,9 @@ use crate::carrier::jpeg::{
     inspect_jpeg_capacity, partition_jpeg_header_pool, read_y_ac_at, serialize_and_verify_jpeg,
 };
 use crate::carrier::png::{
-    PngImage, capacity_of_image, decode_validated_png, embed_bytes_hill_stc,
-    embed_bytes_hill_stc_h10, embed_bytes_pm1, encode_and_optimize_png, extract_bytes_lsb,
-    inspect_png_capacity, partition_bootstrap_and_remaining,
+    PngImage, capacity_of_image, decode_validated_png, embed_bytes_hill_stc_h10_u32,
+    embed_bytes_hill_stc_u32, embed_bytes_pm1_u32, encode_and_optimize_png, extract_bytes_lsb_u32,
+    inspect_png_capacity, partition_bootstrap_and_remaining_u32,
 };
 use crate::carrier::stc::{bits_to_bytes_lsb, stc_extract_h10, stc_extract_h7};
 use crate::carrier::{CapacityInfo, EmbedStats, HEADER_OVERHEAD_BITS, StealthBudgetTier};
@@ -312,13 +312,13 @@ fn hide_png_with_kind(
         return Err(RibbonError::Crypto("ciphertext length mismatch".into()));
     }
 
-    let (boot_coords, mut remaining_coords) = partition_bootstrap_and_remaining(&img)?;
+    let (boot_coords, mut remaining_coords) = partition_bootstrap_and_remaining_u32(&img)?;
     let mut shuffler = CoordinateShuffler::new(k_scatter.as_bytes());
     let manifest_coords = shuffler.take_n(&mut remaining_coords, MANIFEST_BITS);
 
     let mut modified_channels = 0u64;
-    modified_channels += embed_bytes_pm1(&mut img.pixels, &boot_coords, &boot.to_bytes())?;
-    modified_channels += embed_bytes_pm1(&mut img.pixels, &manifest_coords, &sealed_manifest)?;
+    modified_channels += embed_bytes_pm1_u32(&mut img.pixels, &boot_coords, &boot.to_bytes())?;
+    modified_channels += embed_bytes_pm1_u32(&mut img.pixels, &manifest_coords, &sealed_manifest)?;
 
     match options.embedding_mode {
         EmbeddingMode::PngV1Lsb => {
@@ -328,18 +328,19 @@ fn hide_png_with_kind(
                 .ok_or_else(|| RibbonError::InvalidInput("payload bit count overflow".into()))?;
             let payload_coords = shuffler.take_n(&mut remaining_coords, payload_bits);
             modified_channels +=
-                embed_bytes_pm1(&mut img.pixels, &payload_coords, &payload_ciphertext)?;
+                embed_bytes_pm1_u32(&mut img.pixels, &payload_coords, &payload_ciphertext)?;
         }
         EmbeddingMode::PngV2HillStc7 => {
             let rest_len = remaining_coords.len().saturating_sub(shuffler.cursor());
             let stc_coords = shuffler.take_n(&mut remaining_coords, rest_len);
-            modified_channels += embed_bytes_hill_stc(&mut img, &stc_coords, &payload_ciphertext)?;
+            modified_channels +=
+                embed_bytes_hill_stc_u32(&mut img, &stc_coords, &payload_ciphertext)?;
         }
         EmbeddingMode::PngV3HillStc10 => {
             let rest_len = remaining_coords.len().saturating_sub(shuffler.cursor());
             let stc_coords = shuffler.take_n(&mut remaining_coords, rest_len);
             modified_channels +=
-                embed_bytes_hill_stc_h10(&mut img, &stc_coords, &payload_ciphertext)?;
+                embed_bytes_hill_stc_h10_u32(&mut img, &stc_coords, &payload_ciphertext)?;
         }
         _ => unreachable!(),
     }
@@ -378,12 +379,12 @@ pub fn extract_png_from_memory(
 ) -> Result<ExtractedPayload> {
     let img = decode_validated_png(stego_png)?;
     let (boot_coords, mut remaining_coords) =
-        partition_bootstrap_and_remaining(&img).map_err(|err| match err {
+        partition_bootstrap_and_remaining_u32(&img).map_err(|err| match err {
             RibbonError::InsufficientCapacity { .. } => RibbonError::AuthenticationFailed,
             other => other,
         })?;
 
-    let boot_raw = extract_bytes_lsb(&img.pixels, &boot_coords, BOOTSTRAP_LEN)?;
+    let boot_raw = extract_bytes_lsb_u32(&img.pixels, &boot_coords, BOOTSTRAP_LEN)?;
     let boot_arr: [u8; BOOTSTRAP_LEN] = boot_raw
         .try_into()
         .map_err(|_| RibbonError::AuthenticationFailed)?;
@@ -400,7 +401,7 @@ pub fn extract_png_from_memory(
     }
 
     let sealed_manifest_vec =
-        extract_bytes_lsb(&img.pixels, &manifest_coords, MANIFEST_CIPHERTEXT_LEN)?;
+        extract_bytes_lsb_u32(&img.pixels, &manifest_coords, MANIFEST_CIPHERTEXT_LEN)?;
     let sealed_manifest: [u8; MANIFEST_CIPHERTEXT_LEN] = sealed_manifest_vec
         .try_into()
         .map_err(|_| RibbonError::AuthenticationFailed)?;
@@ -437,7 +438,7 @@ pub fn extract_png_from_memory(
     let payload_ct = match manifest.embedding_mode {
         EmbeddingMode::PngV1Lsb => {
             let payload_coords = shuffler.take_n(&mut remaining_coords, cipher_bits);
-            extract_bytes_lsb(
+            extract_bytes_lsb_u32(
                 &img.pixels,
                 &payload_coords,
                 manifest.payload_cipher_len as usize,
@@ -445,13 +446,13 @@ pub fn extract_png_from_memory(
         }
         EmbeddingMode::PngV2HillStc7 => {
             let stc_coords = shuffler.take_n(&mut remaining_coords, available_remaining);
-            let stego_bits: Vec<u8> = stc_coords.iter().map(|&c| img.pixels[c] & 1).collect();
+            let stego_bits: Vec<u8> = stc_coords.iter().map(|&c| img.pixels[c as usize] & 1).collect();
             let msg_bits = stc_extract_h7(&stego_bits, cipher_bits);
             bits_to_bytes_lsb(&msg_bits)
         }
         EmbeddingMode::PngV3HillStc10 => {
             let stc_coords = shuffler.take_n(&mut remaining_coords, available_remaining);
-            let stego_bits: Vec<u8> = stc_coords.iter().map(|&c| img.pixels[c] & 1).collect();
+            let stego_bits: Vec<u8> = stc_coords.iter().map(|&c| img.pixels[c as usize] & 1).collect();
             let msg_bits = stc_extract_h10(&stego_bits, cipher_bits);
             bits_to_bytes_lsb(&msg_bits)
         }

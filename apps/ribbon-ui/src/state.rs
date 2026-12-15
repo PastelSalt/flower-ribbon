@@ -4,13 +4,15 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ribbon_core::carrier::StealthBudgetTier;
-use ribbon_core::carrier::png::{PngImage, decode_validated_png};
+use ribbon_core::carrier::png::{PngImage, decode_validated_png, encode_and_optimize_png};
+use ribbon_core::carrier::{CapacityInfo, StealthBudgetTier};
 use ribbon_core::codec::compress_adaptive;
 use ribbon_core::crypto::aead::{AEAD_TAG_LEN, CASCADE_TAG_OVERHEAD};
-use ribbon_core::format::CarrierTypeId;
 use ribbon_core::format::vault::{RibbonVault, VaultEntry};
-use ribbon_core::pipeline::{ExtractedVault, inspect_carrier_capacity};
+use ribbon_core::format::{CarrierTypeId, EmbeddingMode};
+use ribbon_core::pipeline::{
+    ExtractedVault, HideOptions, hide_vault_in_memory, inspect_carrier_capacity,
+};
 use slint::{Image, Rgb8Pixel, Rgba8Pixel, SharedPixelBuffer};
 use zeroize::Zeroizing;
 use zune_jpeg::JpegDecoder;
@@ -22,6 +24,95 @@ use crate::VaultFileItem;
 
 /// Maximum UTF-8 byte length eligible for instant zero-disk in-memory text preview (`512 KiB`).
 pub const MAX_RAM_TEXT_PREVIEW_BYTES: usize = 512 * 1024;
+
+/// Longest edge (pixels) for Slint UI thumbnail/preview bitmaps (`P-2`).
+pub const MAX_PREVIEW_EDGE: u32 = 640;
+
+/// Entry queued for packing into a cover image (disk file or zero-disk Quick Note, `FUN-2`).
+#[derive(Debug, Clone)]
+pub enum PackSource {
+    DiskFile(PathBuf),
+    MemoryNote {
+        name: String,
+        content: Zeroizing<String>,
+    },
+}
+
+impl PackSource {
+    /// Human-readable file name shown in the pack queue.
+    #[must_use]
+    pub fn display_name(&self) -> String {
+        match self {
+            Self::DiskFile(p) => p
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("(invalid UTF-8)")
+                .to_owned(),
+            Self::MemoryNote { name, .. } => name.clone(),
+        }
+    }
+
+    /// Subtitle/location string shown beneath the queued item name.
+    #[must_use]
+    pub fn subtitle_or_path(&self) -> String {
+        match self {
+            Self::DiskFile(p) => p.display().to_string(),
+            Self::MemoryNote { .. } => "In-RAM note (never written to disk)".to_owned(),
+        }
+    }
+
+    /// Uncompressed byte length of this item.
+    #[must_use]
+    pub fn byte_len(&self) -> usize {
+        match self {
+            Self::DiskFile(p) => fs::metadata(p).map(|m| m.len() as usize).unwrap_or(0),
+            Self::MemoryNote { content, .. } => content.len(),
+        }
+    }
+
+    /// Reads and packages this source into an in-RAM [`VaultEntry`].
+    pub fn to_vault_entry(&self, strip_timestamps: bool) -> Result<VaultEntry, String> {
+        match self {
+            Self::DiskFile(p) => {
+                let name = p
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .ok_or_else(|| "payload filename must be valid UTF-8".to_owned())?;
+                let data = fs::read(p)
+                    .map_err(|e| format!("failed to read '{}': {e}", p.display()))?;
+                let mtime = if strip_timestamps {
+                    0
+                } else {
+                    fs::metadata(p)
+                        .ok()
+                        .and_then(|m| m.modified().ok())
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0)
+                };
+                VaultEntry::from_bytes(name, data, mtime).map_err(|e| e.to_string())
+            }
+            Self::MemoryNote { name, content } => {
+                let trimmed = name.trim();
+                let safe_name = if trimmed.is_empty() {
+                    "secret-note.txt"
+                } else {
+                    trimmed
+                };
+                let mtime = if strip_timestamps {
+                    0
+                } else {
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0)
+                };
+                VaultEntry::from_bytes(safe_name, content.as_bytes().to_vec(), mtime)
+                    .map_err(|e| e.to_string())
+            }
+        }
+    }
+}
 
 /// Result of computing live Hide capacity, Stealth Budget, and Bloom Gauge state (`UX-3`).
 #[derive(Debug, Clone, PartialEq)]
@@ -193,42 +284,39 @@ pub fn estimate_password_strength(pw: &str) -> (i32, &'static str) {
     }
 }
 
-/// Computes live Stealth Budget + Bloom Gauge preview for a PNG/JPEG cover and 1..N payload files.
-pub fn compute_hide_budget(
-    cover_path: &Path,
-    payload_paths: &[PathBuf],
+/// Computes live Stealth Budget + Bloom Gauge preview from cached cover capacity (`P-1`, `FUN-1`, `FUN-2`).
+pub fn compute_hide_budget_cached(
+    cap: &CapacityInfo,
+    sources: &[PackSource],
     compression_level: i32,
     strip_timestamps: bool,
     experimental_cascade: bool,
+    simple_mode: bool,
 ) -> Result<BudgetPreview, String> {
-    if payload_paths.is_empty() {
-        return Err("Select at least one secret file".to_owned());
+    if sources.is_empty() {
+        return Err("Select at least one secret file or note".to_owned());
     }
-    let cover_bytes = fs::read(cover_path).map_err(|e| format!("failed to read cover: {e}"))?;
-    let cap = inspect_carrier_capacity(&cover_bytes).map_err(|e| e.to_string())?;
 
-    let compressed_len = if payload_paths.len() == 1 && strip_timestamps {
-        let payload_bytes = Zeroizing::new(
-            fs::read(&payload_paths[0]).map_err(|e| format!("failed to read payload: {e}"))?,
-        );
+    let compressed_len = if sources.len() == 1 && strip_timestamps {
+        let payload_bytes: Zeroizing<Vec<u8>> = match &sources[0] {
+            PackSource::DiskFile(p) => Zeroizing::new(
+                fs::read(p).map_err(|e| format!("failed to read payload: {e}"))?,
+            ),
+            PackSource::MemoryNote { content, .. } => {
+                Zeroizing::new(content.as_bytes().to_vec())
+            }
+        };
         let (_, compressed) =
             compress_adaptive(&payload_bytes, compression_level).map_err(|e| e.to_string())?;
         compressed.len()
     } else {
-        let mut entries = Vec::with_capacity(payload_paths.len());
-        for p in payload_paths {
-            let name = p
-                .file_name()
-                .and_then(|n| n.to_str())
-                .ok_or_else(|| "payload filename must be valid UTF-8".to_owned())?;
-            let data = fs::read(p)
-                .map_err(|e| format!("failed to read '{}': {e}", p.display()))?;
-            let mtime = if strip_timestamps { 0 } else { 1 };
-            entries.push(VaultEntry::from_bytes(name, data, mtime).map_err(|e| e.to_string())?);
+        let mut entries = Vec::with_capacity(sources.len());
+        for src in sources {
+            entries.push(src.to_vault_entry(strip_timestamps)?);
         }
-        let vault_bytes = (RibbonVault { entries })
-            .to_bytes()
-            .map_err(|e| e.to_string())?;
+        let mut vault = RibbonVault { entries };
+        vault.normalize_names();
+        let vault_bytes = vault.to_bytes().map_err(|e| e.to_string())?;
         let (_, compressed) =
             compress_adaptive(&vault_bytes, compression_level).map_err(|e| e.to_string())?;
         compressed.len()
@@ -242,34 +330,69 @@ pub fn compute_hide_budget(
     let cipher_len = (compressed_len + tag_len) as u64;
 
     let (density, tier) = cap.evaluate_budget(cipher_len);
-    let (tier_code, tier_label, bloom_state) = match tier {
-        StealthBudgetTier::Green => (1, "Blooming • Low Distortion", 1),
-        StealthBudgetTier::Yellow => (2, "Folded • Moderate Density", 2),
-        StealthBudgetTier::Red => (3, "Wilted • High Distortion", 3),
-        StealthBudgetTier::OverCapacity => (4, "Over Capacity", 3),
+    let (tier_code, tier_label, bloom_state) = if simple_mode {
+        match tier {
+            StealthBudgetTier::Green => (1, "Safe & Subtle", 1),
+            StealthBudgetTier::Yellow => (2, "Getting Cozy", 2),
+            StealthBudgetTier::Red => (3, "Very Full (Try Bigger Photo)", 3),
+            StealthBudgetTier::OverCapacity => (4, "Won't Fit in This Photo", 3),
+        }
+    } else {
+        match tier {
+            StealthBudgetTier::Green => (1, "Blooming • Low Distortion", 1),
+            StealthBudgetTier::Yellow => (2, "Folded • Moderate Density", 2),
+            StealthBudgetTier::Red => (3, "Wilted • High Distortion", 3),
+            StealthBudgetTier::OverCapacity => (4, "Over Capacity", 3),
+        }
     };
 
-    let coaching_tip = match (cap.carrier_type, tier) {
-        (CarrierTypeId::Png, StealthBudgetTier::Green) => {
-            "Blooming cleanly: low spatial distortion; PNG v2/v3 HILL+STC concentrates edits into edges."
+    let coaching_tip = if simple_mode {
+        match (cap.carrier_type, tier) {
+            (CarrierTypeId::Png, StealthBudgetTier::Green) => {
+                "Looking great! Plenty of room so your picture stays crystal clean."
+            }
+            (CarrierTypeId::Png, StealthBudgetTier::Yellow) => {
+                "Fits nicely! Try Balanced or Extra Sneaky quality for extra peace of mind."
+            }
+            (CarrierTypeId::Png, StealthBudgetTier::Red) => {
+                "Getting full — a larger photo gives your secret keepsake more room."
+            }
+            (CarrierTypeId::Jpeg, StealthBudgetTier::Green) => {
+                "Looking great! Minimal changes inside this JPEG photo."
+            }
+            (CarrierTypeId::Jpeg, StealthBudgetTier::Yellow) => {
+                "Fits nicely! A slightly larger photo leaves even more room."
+            }
+            (CarrierTypeId::Jpeg, StealthBudgetTier::Red) => {
+                "Getting full for a JPEG — try a bigger photo or fewer files."
+            }
+            (_, StealthBudgetTier::OverCapacity) => {
+                "Too big for this photo right now — pick a bigger picture or trim your list."
+            }
         }
-        (CarrierTypeId::Png, StealthBudgetTier::Yellow) => {
-            "Moderate density: consider enabling PNG v2/v3 (HILL+STC) or removing large attachments."
-        }
-        (CarrierTypeId::Png, StealthBudgetTier::Red) => {
-            "High statistical density (>0.25 bpp): choose a larger cover PNG or trim the payload queue."
-        }
-        (CarrierTypeId::Jpeg, StealthBudgetTier::Green) => {
-            "Blooming cleanly: minimal non-zero AC changes; zero-run Huffman stats stay calm."
-        }
-        (CarrierTypeId::Jpeg, StealthBudgetTier::Yellow) => {
-            "Moderate DCT density: suitable for casual stealth, consider a higher-resolution JPEG cover."
-        }
-        (CarrierTypeId::Jpeg, StealthBudgetTier::Red) => {
-            "High DCT density (>0.15 bpnzAC): consider a larger Baseline JPEG or 24-bit PNG cover."
-        }
-        (_, StealthBudgetTier::OverCapacity) => {
-            "Exceeds carrier capacity: pick a larger cover image or remove files from the pack queue."
+    } else {
+        match (cap.carrier_type, tier) {
+            (CarrierTypeId::Png, StealthBudgetTier::Green) => {
+                "Blooming cleanly: low spatial distortion; PNG v2/v3 HILL+STC concentrates edits into edges."
+            }
+            (CarrierTypeId::Png, StealthBudgetTier::Yellow) => {
+                "Moderate density: consider enabling PNG v2/v3 (HILL+STC) or removing large attachments."
+            }
+            (CarrierTypeId::Png, StealthBudgetTier::Red) => {
+                "High statistical density (>0.25 bpp): choose a larger cover PNG or trim the payload queue."
+            }
+            (CarrierTypeId::Jpeg, StealthBudgetTier::Green) => {
+                "Blooming cleanly: minimal non-zero AC changes; zero-run Huffman stats stay calm."
+            }
+            (CarrierTypeId::Jpeg, StealthBudgetTier::Yellow) => {
+                "Moderate DCT density: suitable for casual stealth, consider a higher-resolution JPEG cover."
+            }
+            (CarrierTypeId::Jpeg, StealthBudgetTier::Red) => {
+                "High DCT density (>0.15 bpnzAC): consider a larger Baseline JPEG or 24-bit PNG cover."
+            }
+            (_, StealthBudgetTier::OverCapacity) => {
+                "Exceeds carrier capacity: pick a larger cover image or remove files from the pack queue."
+            }
         }
     }
     .to_owned();
@@ -284,14 +407,17 @@ pub fn compute_hide_budget(
         1.0
     };
 
-    let unit = match cap.carrier_type {
-        CarrierTypeId::Png => "bpp",
-        CarrierTypeId::Jpeg => "bpnzAC",
-    };
-    let bpp_text = if density.is_finite() {
-        format!("{density:.4} {unit} ({cipher_len} cipher B)")
-    } else {
+    let bpp_text = if !density.is_finite() {
         "N/A".to_owned()
+    } else if simple_mode {
+        let pct = ((density / scale_max) * 100.0).clamp(1.0, 999.0);
+        format!("{pct:.0}% space used ({})", format_bytes(cipher_len as usize))
+    } else {
+        let unit = match cap.carrier_type {
+            CarrierTypeId::Png => "bpp",
+            CarrierTypeId::Jpeg => "bpnzAC",
+        };
+        format!("{density:.4} {unit} ({cipher_len} cipher B)")
     };
 
     Ok(BudgetPreview {
@@ -304,31 +430,104 @@ pub fn compute_hide_budget(
     })
 }
 
-/// Converts a validated [`PngImage`] into a Slint [`Image`] for thumbnail display.
+/// Computes live Stealth Budget + Bloom Gauge preview for a PNG/JPEG cover and 1..N disk paths.
+#[allow(dead_code)]
+pub fn compute_hide_budget(
+    cover_path: &Path,
+    payload_paths: &[PathBuf],
+    compression_level: i32,
+    strip_timestamps: bool,
+    experimental_cascade: bool,
+) -> Result<BudgetPreview, String> {
+    if payload_paths.is_empty() {
+        return Err("Select at least one secret file".to_owned());
+    }
+    let cover_bytes = fs::read(cover_path).map_err(|e| format!("failed to read cover: {e}"))?;
+    let cap = inspect_carrier_capacity(&cover_bytes).map_err(|e| e.to_string())?;
+    let sources: Vec<PackSource> = payload_paths
+        .iter()
+        .cloned()
+        .map(PackSource::DiskFile)
+        .collect();
+    compute_hide_budget_cached(
+        &cap,
+        &sources,
+        compression_level,
+        strip_timestamps,
+        experimental_cascade,
+        false,
+    )
+}
+
+/// Downscales dense RGB/RGBA pixel buffers in RAM so UI previews stay bounded to `max_edge` (`P-2`).
+#[must_use]
+pub fn downscale_pixels(
+    pixels: &[u8],
+    width: u32,
+    height: u32,
+    channels: usize,
+    max_edge: u32,
+) -> (Vec<u8>, u32, u32) {
+    if width == 0
+        || height == 0
+        || max_edge == 0
+        || (channels != 3 && channels != 4)
+        || width.max(height) <= max_edge
+    {
+        return (pixels.to_vec(), width, height);
+    }
+
+    let (new_w, new_h) = if width >= height {
+        let nw = max_edge;
+        let nh = ((u64::from(height) * u64::from(max_edge) + u64::from(width) / 2)
+            / u64::from(width))
+        .max(1) as u32;
+        (nw, nh)
+    } else {
+        let nh = max_edge;
+        let nw = ((u64::from(width) * u64::from(max_edge) + u64::from(height) / 2)
+            / u64::from(height))
+        .max(1) as u32;
+        (nw, nh)
+    };
+
+    let src_stride = (width as usize) * channels;
+    let mut out = Vec::with_capacity((new_w as usize) * (new_h as usize) * channels);
+    for dy in 0..new_h {
+        let sy = ((u64::from(dy) * u64::from(height)) / u64::from(new_h)) as usize;
+        let row_off = sy * src_stride;
+        for dx in 0..new_w {
+            let sx = ((u64::from(dx) * u64::from(width)) / u64::from(new_w)) as usize;
+            let idx = row_off + sx * channels;
+            out.extend_from_slice(&pixels[idx..idx + channels]);
+        }
+    }
+    (out, new_w, new_h)
+}
+
+/// Converts a validated [`PngImage`] into a UI-bounded (`<=640px`) Slint [`Image`].
 #[must_use]
 pub fn png_to_slint_image(img: &PngImage) -> Option<Image> {
-    match img.channels() {
+    let ch = img.channels();
+    if ch != 3 && ch != 4 {
+        return None;
+    }
+    let (scaled, sw, sh) = downscale_pixels(&img.pixels, img.width, img.height, ch, MAX_PREVIEW_EDGE);
+    let scaled = Zeroizing::new(scaled);
+    match ch {
         3 => {
-            let buf = SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(
-                &img.pixels,
-                img.width,
-                img.height,
-            );
+            let buf = SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(&scaled, sw, sh);
             Some(Image::from_rgb8(buf))
         }
         4 => {
-            let buf = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
-                &img.pixels,
-                img.width,
-                img.height,
-            );
+            let buf = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&scaled, sw, sh);
             Some(Image::from_rgba8(buf))
         }
         _ => None,
     }
 }
 
-/// Decodes validated PNG or JPEG bytes purely in RAM into a Slint thumbnail [`Image`] + dimensions.
+/// Decodes validated PNG or JPEG bytes purely in RAM into a bounded Slint thumbnail [`Image`] + full dimensions.
 #[must_use]
 pub fn load_image_preview_and_dims(bytes: &[u8]) -> Option<(Image, u32, u32)> {
     if let Ok(img) = decode_validated_png(bytes) {
@@ -347,7 +546,10 @@ pub fn load_image_preview_and_dims(bytes: &[u8]) -> Option<(Image, u32, u32)> {
         if pixels.len() < expected || width == 0 || height == 0 {
             return None;
         }
-        let buf = SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(&pixels[..expected], width, height);
+        let (scaled, sw, sh) =
+            downscale_pixels(&pixels[..expected], width, height, 3, MAX_PREVIEW_EDGE);
+        let scaled = Zeroizing::new(scaled);
+        let buf = SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(&scaled, sw, sh);
         return Some((Image::from_rgb8(buf), width, height));
     }
 
@@ -367,7 +569,7 @@ pub fn load_png_preview_from_bytes(bytes: &[u8]) -> Option<Image> {
     load_image_preview_from_bytes(bytes)
 }
 
-/// Computes an amplified `|cover - stego| × 128` pastel-rose diff heatmap over dimmed cover (`UX-7`).
+/// Computes a UI-bounded (`<=640px`) amplified `|cover - stego| × 128` pastel-rose diff heatmap (`UX-7`, `P-2`).
 #[must_use]
 pub fn compute_diff_heatmap_image(cover: &PngImage, stego: &PngImage) -> Option<Image> {
     if cover.width != stego.width
@@ -381,33 +583,177 @@ pub fn compute_diff_heatmap_image(cover: &PngImage, stego: &PngImage) -> Option<
         return None;
     }
 
-    let pixel_count = (cover.width as usize).saturating_mul(cover.height as usize);
-    let mut heat = Vec::with_capacity(pixel_count * 3);
-    for (c_px, s_px) in cover
-        .pixels
-        .chunks_exact(ch)
-        .zip(stego.pixels.chunks_exact(ch))
-    {
-        let diff_max = c_px[0]
-            .abs_diff(s_px[0])
-            .max(c_px[1].abs_diff(s_px[1]))
-            .max(c_px[2].abs_diff(s_px[2]));
-        if diff_max == 0 {
-            // Soft charcoal-tinted cover background so untouched zones stay legible
-            let luma = ((u16::from(c_px[0]) + u16::from(c_px[1]) + u16::from(c_px[2])) / 12) as u8;
-            heat.push(luma.saturating_add(18));
-            heat.push(luma.saturating_add(12));
-            heat.push(luma.saturating_add(16));
-        } else {
-            let amp = (u16::from(diff_max) * 128).min(255) as u8;
-            heat.push(amp);
-            heat.push((amp / 4).max(40));
-            heat.push((amp / 2).max(110));
+    let (out_w, out_h) = if cover.width.max(cover.height) <= MAX_PREVIEW_EDGE {
+        (cover.width, cover.height)
+    } else if cover.width >= cover.height {
+        let nw = MAX_PREVIEW_EDGE;
+        let nh = ((u64::from(cover.height) * u64::from(MAX_PREVIEW_EDGE)
+            + u64::from(cover.width) / 2)
+            / u64::from(cover.width))
+        .max(1) as u32;
+        (nw, nh)
+    } else {
+        let nh = MAX_PREVIEW_EDGE;
+        let nw = ((u64::from(cover.width) * u64::from(MAX_PREVIEW_EDGE)
+            + u64::from(cover.height) / 2)
+            / u64::from(cover.height))
+        .max(1) as u32;
+        (nw, nh)
+    };
+
+    let src_w = cover.width as usize;
+    let src_h = cover.height as usize;
+    let mut heat = Vec::with_capacity((out_w as usize) * (out_h as usize) * 3);
+
+    for dy in 0..out_h {
+        let y0 = ((u64::from(dy) * src_h as u64) / u64::from(out_h)) as usize;
+        let y1 = (((u64::from(dy) + 1) * src_h as u64) / u64::from(out_h))
+            .max(y0 as u64 + 1)
+            .min(src_h as u64) as usize;
+        for dx in 0..out_w {
+            let x0 = ((u64::from(dx) * src_w as u64) / u64::from(out_w)) as usize;
+            let x1 = (((u64::from(dx) + 1) * src_w as u64) / u64::from(out_w))
+                .max(x0 as u64 + 1)
+                .min(src_w as u64) as usize;
+
+            let mut diff_max = 0u8;
+            let mut luma_sample = 0u16;
+            for sy in y0..y1 {
+                for sx in x0..x1 {
+                    let off = (sy * src_w + sx) * ch;
+                    let c_px = &cover.pixels[off..off + 3];
+                    let s_px = &stego.pixels[off..off + 3];
+                    if sy == y0 && sx == x0 {
+                        luma_sample = u16::from(c_px[0]) + u16::from(c_px[1]) + u16::from(c_px[2]);
+                    }
+                    let d = c_px[0]
+                        .abs_diff(s_px[0])
+                        .max(c_px[1].abs_diff(s_px[1]))
+                        .max(c_px[2].abs_diff(s_px[2]));
+                    diff_max = diff_max.max(d);
+                }
+            }
+
+            if diff_max == 0 {
+                let luma = (luma_sample / 12) as u8;
+                heat.push(luma.saturating_add(18));
+                heat.push(luma.saturating_add(12));
+                heat.push(luma.saturating_add(16));
+            } else {
+                let amp = (u16::from(diff_max) * 128).min(255) as u8;
+                heat.push(amp);
+                heat.push((amp / 4).max(40));
+                heat.push((amp / 2).max(110));
+            }
         }
     }
 
-    let buf = SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(&heat, cover.width, cover.height);
+    let buf = SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(&heat, out_w, out_h);
     Some(Image::from_rgb8(buf))
+}
+
+fn draw_flower_postcard_png(size: u32, petals: usize) -> Result<Vec<u8>, String> {
+    let w = size as usize;
+    let h = size as usize;
+    let mut pixels = vec![0u8; w * h * 3];
+    let cx = w as f32 * 0.5;
+    let cy = h as f32 * 0.45;
+    let scale = size as f32 / 220.0;
+
+    for y in 0..h {
+        let fy = y as f32;
+        let grad_t = fy / h as f32;
+        for x in 0..w {
+            let fx = x as f32;
+            // Warm cream-to-blush textured gradient
+            let tex = (((x * 13 + y * 7) % 19) as f32 - 9.0) * 0.7;
+            let mut r = 252.0 - grad_t * 14.0 + tex;
+            let mut g = 240.0 - grad_t * 18.0 + tex * 0.6;
+            let mut b = 244.0 - grad_t * 10.0 + tex * 0.8;
+
+            // Soft sage stem below flower head
+            if fy > cy + 16.0 * scale && fy < h as f32 * 0.88 && (fx - cx).abs() < 4.5 * scale {
+                r = 122.0 + tex;
+                g = 178.0 + tex;
+                b = 142.0 + tex;
+            }
+
+            // Cute curved leaf on the right of stem
+            let lx = (fx - (cx + 20.0 * scale)) / (22.0 * scale);
+            let ly = (fy - (cy + 50.0 * scale)) / (11.0 * scale);
+            if lx * lx + ly * ly < 1.0 && fy > cy + 20.0 * scale {
+                r = 136.0 + tex;
+                g = 192.0 + tex;
+                b = 152.0 + tex;
+            }
+
+            // Flower petals (polar rose curve)
+            let dx = fx - cx;
+            let dy = fy - cy;
+            let dist = (dx * dx + dy * dy).sqrt();
+            let angle = dy.atan2(dx);
+            let petal_r = (36.0 + 18.0 * (angle * petals as f32).cos().abs()) * scale;
+            if dist < petal_r {
+                let edge_shade = (dist / petal_r).powi(2);
+                r = 248.0 - edge_shade * 18.0 + tex;
+                g = 166.0 + (1.0 - edge_shade) * 34.0 + tex * 0.5;
+                b = 196.0 + (1.0 - edge_shade) * 20.0 + tex * 0.6;
+            }
+
+            // Golden sunny flower core
+            if dist < 17.5 * scale {
+                let core_t = dist / (17.5 * scale);
+                r = 252.0 - core_t * 18.0;
+                g = 216.0 - core_t * 28.0;
+                b = 114.0 + core_t * 12.0;
+            }
+
+            let off = (y * w + x) * 3;
+            pixels[off] = r.clamp(0.0, 255.0) as u8;
+            pixels[off + 1] = g.clamp(0.0, 255.0) as u8;
+            pixels[off + 2] = b.clamp(0.0, 255.0) as u8;
+        }
+    }
+
+    let img = PngImage {
+        width: size,
+        height: size,
+        color_type: png::ColorType::Rgb,
+        pixels,
+    };
+    let (bytes, _) = encode_and_optimize_png(&img, 0).map_err(|e| e.to_string())?;
+    Ok(bytes)
+}
+
+/// Builds an instant in-memory Demo Keepsake (`FUN-6`) locked with passphrase `"ribbon"`.
+pub fn build_demo_keepsake_png() -> Result<Vec<u8>, String> {
+    let cover_png = draw_flower_postcard_png(220, 6)?;
+    let mini_flower_png = draw_flower_postcard_png(48, 5)?;
+    let note = b"Welcome to Flower Ribbon!\n\n\
+This tiny postcard picture is carrying two secret keepsakes in RAM:\n\
+1. This secret note (`welcome-note.txt`)\n\
+2. A miniature flower emblem (`mini-flower.png`)\n\n\
+Nothing was written to your disk unless you choose Save Files.\n\
+Try previewing `mini-flower.png`, adding your own Quick Note, or clicking\n\
+Lock & Wipe RAM when you finish!"
+        .to_vec();
+
+    let vault = RibbonVault {
+        entries: vec![
+            VaultEntry::from_bytes("welcome-note.txt", note, 0).map_err(|e| e.to_string())?,
+            VaultEntry::from_bytes("mini-flower.png", mini_flower_png, 0)
+                .map_err(|e| e.to_string())?,
+        ],
+    };
+
+    let mut opts = HideOptions::default();
+    opts.embedding_mode = EmbeddingMode::PngV2HillStc7;
+    opts.compression_level = 9;
+    opts.oxipng_preset = 0;
+
+    let out = hide_vault_in_memory(&cover_png, &vault, b"ribbon", &opts)
+        .map_err(|e| e.to_string())?;
+    Ok(out.stego_bytes)
 }
 
 #[cfg(test)]
@@ -487,7 +833,6 @@ mod tests {
     fn jpeg_ram_preview_and_vault_normalize_names_work() {
         use std::path::Path;
         use ribbon_core::format::vault::RibbonVault;
-        use super::load_image_preview_from_bytes;
 
         let mut vault = RibbonVault {
             entries: vec![
@@ -509,9 +854,11 @@ mod tests {
         let sample_jpg = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/sample-3.jpg");
         if sample_jpg.exists() {
             let jpg_bytes = std::fs::read(&sample_jpg).unwrap();
-            let img = load_image_preview_from_bytes(&jpg_bytes).unwrap();
-            assert_eq!(img.size().width, 736);
-            assert_eq!(img.size().height, 736);
+            let (img, orig_w, orig_h) = super::load_image_preview_and_dims(&jpg_bytes).unwrap();
+            assert_eq!(orig_w, 736);
+            assert_eq!(orig_h, 736);
+            assert_eq!(img.size().width, 640);
+            assert_eq!(img.size().height, 640);
 
             let jpg_entry = VaultEntry::from_bytes("secret.jpg", jpg_bytes, 0).unwrap();
             assert!(matches!(
@@ -519,5 +866,34 @@ mod tests {
                 RamPreviewContent::ImagePng { .. }
             ));
         }
+    }
+
+    #[test]
+    fn downscale_pixels_and_memory_note_budget_and_demo_keepsake_work() {
+        let large = vec![128u8; 2000 * 1000 * 3];
+        let (scaled, sw, sh) = super::downscale_pixels(&large, 2000, 1000, 3, 640);
+        assert_eq!((sw, sh), (640, 320));
+        assert_eq!(scaled.len(), 640 * 320 * 3);
+
+        let cover_bytes = make_rgb_png(256, 256);
+        let cap = ribbon_core::pipeline::inspect_carrier_capacity(&cover_bytes).unwrap();
+        let sources = vec![super::PackSource::MemoryNote {
+            name: "poem.txt".to_owned(),
+            content: zeroize::Zeroizing::new("Roses stay folded quietly inside the margin.".to_owned()),
+        }];
+        let cozy = super::compute_hide_budget_cached(&cap, &sources, 9, true, false, true).unwrap();
+        assert_eq!(cozy.tier_label, "Safe & Subtle");
+        assert!(cozy.bpp_text.contains("% space used"));
+
+        let demo_png = super::build_demo_keepsake_png().unwrap();
+        let extracted = ribbon_core::pipeline::extract_vault_from_memory(
+            &demo_png,
+            b"ribbon",
+            &ribbon_core::pipeline::ExtractOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(extracted.vault.entries.len(), 2);
+        assert_eq!(extracted.vault.entries[0].sanitized_name, "welcome-note.txt");
+        assert_eq!(extracted.vault.entries[1].sanitized_name, "mini-flower.png");
     }
 }

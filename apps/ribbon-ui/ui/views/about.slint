@@ -4,9 +4,10 @@ import { FlowerMark } from "../components/flower_mark.slint";
 import { RibbonButton, RibbonCard } from "../components/widgets.slint";
 
 export component AboutView inherits ScrollView {
-    in property <string> version-text: "Flower Ribbon v0.1.0-alpha.2.2 (Binary Format v1)";
+    in property <string> version-text: "Flower Ribbon v0.1.0-alpha.2.3 (Binary Format v1)";
 
     callback replay-onboarding();
+    callback load-demo();
 
     VerticalLayout {
         padding: 24px;
@@ -20,11 +21,20 @@ export component AboutView inherits ScrollView {
                 font-weight: 700;
                 color: RibbonTheme.text-primary;
             }
-            RibbonButton {
-                label: "Replay Onboarding Tutorial";
-                primary: false;
-                icon-name: "sparkle";
-                clicked => { root.replay-onboarding(); }
+            HorizontalLayout {
+                spacing: 8px;
+                RibbonButton {
+                    label: "Try Demo Keepsake";
+                    primary: false;
+                    icon-name: "sparkle";
+                    clicked => { root.load-demo(); }
+                }
+                RibbonButton {
+                    label: "Replay Onboarding Tutorial";
+                    primary: false;
+                    icon-name: "sparkle";
+                    clicked => { root.replay-onboarding(); }
+                }
             }
         }
 

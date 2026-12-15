@@ -30,6 +30,8 @@ pub struct PortableSettings {
     pub oxipng_preset: i32,
     pub png_mode: i32,
     pub experimental_cascade: bool,
+    pub simple_mode: bool,
+    pub playful_copy: bool,
 }
 
 impl Default for PortableSettings {
@@ -52,6 +54,8 @@ impl Default for PortableSettings {
             oxipng_preset: 2,
             png_mode: 0,
             experimental_cascade: false,
+            simple_mode: true,
+            playful_copy: true,
         }
     }
 }

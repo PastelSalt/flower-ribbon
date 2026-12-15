@@ -7,8 +7,10 @@ use oxipng::{Options as OxiOptions, StripChunks, optimize_from_memory};
 use png::{BitDepth, ColorType, Decoder, Encoder, Transformations};
 use zeroize::Zeroizing;
 
-use crate::carrier::hill::compute_hill_costs;
-use crate::carrier::stc::{bytes_to_bits_lsb, stc_embed_h10, stc_embed_h7};
+use crate::carrier::hill::{compute_hill_costs, compute_hill_costs_f32};
+use crate::carrier::stc::{
+    bytes_to_bits_lsb, stc_embed_h10, stc_embed_h10_f32, stc_embed_h7, stc_embed_h7_f32,
+};
 use crate::carrier::{CapacityInfo, HEADER_OVERHEAD_BITS};
 use crate::crypto::kdf::{derive_bootstrap_key, fill_random};
 use crate::crypto::scatter::shuffle_prefix;
@@ -215,10 +217,68 @@ pub fn partition_bootstrap_and_remaining(img: &PngImage) -> Result<([usize; BOOT
     Ok((boot_coords, remaining))
 }
 
+/// Returns compact `u32` byte offsets into `img.pixels` for all eligible RGB channels.
+#[must_use]
+pub fn eligible_channel_indices_u32(img: &PngImage) -> Vec<u32> {
+    let channels = img.channels();
+    if img.pixels.len() > u32::MAX as usize {
+        return Vec::new();
+    }
+    if channels == 3 {
+        return (0..img.pixels.len() as u32).collect();
+    }
+    if channels == 4 {
+        let mut out = Vec::with_capacity((img.pixels.len() / 4) * 3);
+        for (px_idx, px) in img.pixels.as_chunks::<4>().0.iter().enumerate() {
+            if px[3] != 0 {
+                let base = (px_idx * 4) as u32;
+                out.push(base);
+                out.push(base + 1);
+                out.push(base + 2);
+            }
+        }
+        return out;
+    }
+    Vec::new()
+}
+
+/// Partitions eligible `u32` coordinates into Region 1 (`K_boot`) and remaining Region 2/3 pool.
+pub fn partition_bootstrap_and_remaining_u32(
+    img: &PngImage,
+) -> Result<([u32; BOOTSTRAP_BITS], Vec<u32>)> {
+    if img.pixels.len() > u32::MAX as usize {
+        return Err(RibbonError::InvalidInput(
+            "image pixel buffer exceeds 4 GiB u32 coordinate limit".into(),
+        ));
+    }
+    let mut coords = eligible_channel_indices_u32(img);
+    let available = coords.len() as u64;
+    if available < HEADER_OVERHEAD_BITS {
+        return Err(RibbonError::InsufficientCapacity {
+            required_bits: HEADER_OVERHEAD_BITS,
+            available_bits: available,
+        });
+    }
+
+    let k_boot = png_bootstrap_key(img);
+    shuffle_prefix(&k_boot, &mut coords, BOOTSTRAP_BITS);
+
+    let mut boot_coords = [0u32; BOOTSTRAP_BITS];
+    boot_coords.copy_from_slice(&coords[..BOOTSTRAP_BITS]);
+    let remaining = coords.split_off(BOOTSTRAP_BITS);
+    Ok((boot_coords, remaining))
+}
+
 /// Embeds `data` bit-by-bit (LSB-first per byte) at `coords` using `±1` LSB matching.
 ///
 /// Returns the number of channels whose byte value actually changed.
 pub fn embed_bytes_pm1(pixels: &mut [u8], coords: &[usize], data: &[u8]) -> Result<u64> {
+    let coords_u32: Vec<u32> = coords.iter().map(|&c| c as u32).collect();
+    embed_bytes_pm1_u32(pixels, &coords_u32, data)
+}
+
+/// Embeds `data` bit-by-bit at `u32` `coords` using `±1` LSB matching.
+pub fn embed_bytes_pm1_u32(pixels: &mut [u8], coords: &[u32], data: &[u8]) -> Result<u64> {
     let needed_bits = data
         .len()
         .checked_mul(8)
@@ -237,7 +297,7 @@ pub fn embed_bytes_pm1(pixels: &mut [u8], coords: &[usize], data: &[u8]) -> Resu
     for (byte_idx, &byte) in data.iter().enumerate() {
         for bit_idx in 0..8 {
             let target_bit = (byte >> bit_idx) & 1;
-            let coord = coords[byte_idx * 8 + bit_idx];
+            let coord = coords[byte_idx * 8 + bit_idx] as usize;
             let cur = pixels[coord];
             if (cur & 1) != target_bit {
                 let delta: i16 = if cur == 0 {
@@ -282,6 +342,20 @@ pub fn embed_bytes_hill_stc_h10(
     embed_bytes_hill_stc_height(img, coords, data, true)
 }
 
+/// Compact `u32` Region 3 embedding using `f32` HILL + checkpointed STC (`h = 7`).
+pub fn embed_bytes_hill_stc_u32(img: &mut PngImage, coords: &[u32], data: &[u8]) -> Result<u64> {
+    embed_bytes_hill_stc_height_u32(img, coords, data, false)
+}
+
+/// Compact `u32` Region 3 embedding using `f32` HILL + checkpointed STC (`h = 10`).
+pub fn embed_bytes_hill_stc_h10_u32(
+    img: &mut PngImage,
+    coords: &[u32],
+    data: &[u8],
+) -> Result<u64> {
+    embed_bytes_hill_stc_height_u32(img, coords, data, true)
+}
+
 fn embed_bytes_hill_stc_height(
     img: &mut PngImage,
     coords: &[usize],
@@ -300,12 +374,34 @@ fn embed_bytes_hill_stc_height(
         stc_embed_h7(&cover_bits, &coord_costs, &msg_bits)?
     };
 
-    apply_stc_pm1_flips(&mut img.pixels, coords, &cover_bits, &stego_bits)
+    let coords_u32: Vec<u32> = coords.iter().map(|&c| c as u32).collect();
+    apply_stc_pm1_flips_u32(&mut img.pixels, &coords_u32, &cover_bits, &stego_bits)
 }
 
-fn apply_stc_pm1_flips(
+fn embed_bytes_hill_stc_height_u32(
+    img: &mut PngImage,
+    coords: &[u32],
+    data: &[u8],
+    high_efficiency_h10: bool,
+) -> Result<u64> {
+    let msg_bits = bytes_to_bits_lsb(data);
+    let hill_costs = compute_hill_costs_f32(img);
+
+    let cover_bits: Vec<u8> = coords.iter().map(|&c| img.pixels[c as usize] & 1).collect();
+    let coord_costs: Vec<f32> = coords.iter().map(|&c| hill_costs[c as usize]).collect();
+
+    let stego_bits = if high_efficiency_h10 {
+        stc_embed_h10_f32(&cover_bits, &coord_costs, &msg_bits)?
+    } else {
+        stc_embed_h7_f32(&cover_bits, &coord_costs, &msg_bits)?
+    };
+
+    apply_stc_pm1_flips_u32(&mut img.pixels, coords, &cover_bits, &stego_bits)
+}
+
+fn apply_stc_pm1_flips_u32(
     pixels: &mut [u8],
-    coords: &[usize],
+    coords: &[u32],
     cover_bits: &[u8],
     stego_bits: &[u8],
 ) -> Result<u64> {
@@ -313,10 +409,11 @@ fn apply_stc_pm1_flips(
     let mut rand_bit_pos = rand_buf.len() * 8;
     let mut modified: u64 = 0;
 
-    for (&coord, (&orig_bit, &target_bit)) in
+    for (&coord_u32, (&orig_bit, &target_bit)) in
         coords.iter().zip(cover_bits.iter().zip(stego_bits.iter()))
     {
         if orig_bit != target_bit {
+            let coord = coord_u32 as usize;
             let cur = pixels[coord];
             let delta: i16 = if cur == 0 {
                 1
@@ -341,6 +438,12 @@ fn apply_stc_pm1_flips(
 
 /// Extracts `byte_len` bytes (LSB-first per byte) from `pixels` at `coords`.
 pub fn extract_bytes_lsb(pixels: &[u8], coords: &[usize], byte_len: usize) -> Result<Vec<u8>> {
+    let coords_u32: Vec<u32> = coords.iter().map(|&c| c as u32).collect();
+    extract_bytes_lsb_u32(pixels, &coords_u32, byte_len)
+}
+
+/// Compact `u32`-coordinate LSB extractor matching `extract_bytes_lsb`.
+pub fn extract_bytes_lsb_u32(pixels: &[u8], coords: &[u32], byte_len: usize) -> Result<Vec<u8>> {
     let needed_bits = byte_len
         .checked_mul(8)
         .ok_or(RibbonError::AuthenticationFailed)?;
@@ -352,7 +455,7 @@ pub fn extract_bytes_lsb(pixels: &[u8], coords: &[usize], byte_len: usize) -> Re
     for (byte_idx, out_byte) in out.iter_mut().enumerate() {
         let mut acc = 0u8;
         for bit_idx in 0..8 {
-            let coord = coords[byte_idx * 8 + bit_idx];
+            let coord = coords[byte_idx * 8 + bit_idx] as usize;
             acc |= (pixels[coord] & 1) << bit_idx;
         }
         *out_byte = acc;
@@ -370,6 +473,7 @@ pub fn encode_and_optimize_png(img: &PngImage, oxipng_preset: u8) -> Result<(Vec
         let mut encoder = Encoder::new(&mut raw_png, img.width, img.height);
         encoder.set_color(img.color_type);
         encoder.set_depth(BitDepth::Eight);
+        encoder.set_compression(png::Compression::Fast);
         let mut writer = encoder
             .write_header()
             .map_err(|err| RibbonError::Codec(format!("PNG header encode failed: {err}")))?;
@@ -379,18 +483,22 @@ pub fn encode_and_optimize_png(img: &PngImage, oxipng_preset: u8) -> Result<(Vec
     }
     let pre_oxipng_bytes = raw_png.len();
 
-    let mut opts = OxiOptions::from_preset(oxipng_preset.min(6));
-    opts.optimize_alpha = false;
-    opts.bit_depth_reduction = false;
-    opts.color_type_reduction = false;
-    opts.palette_reduction = false;
-    opts.grayscale_reduction = false;
-    opts.scale_16 = false;
-    opts.interlace = Some(false);
-    opts.strip = StripChunks::None;
+    let optimized = if oxipng_preset == 0 {
+        raw_png
+    } else {
+        let mut opts = OxiOptions::from_preset(oxipng_preset.min(6));
+        opts.optimize_alpha = false;
+        opts.bit_depth_reduction = false;
+        opts.color_type_reduction = false;
+        opts.palette_reduction = false;
+        opts.grayscale_reduction = false;
+        opts.scale_16 = false;
+        opts.interlace = Some(false);
+        opts.strip = StripChunks::None;
 
-    let optimized = optimize_from_memory(&raw_png, &opts)
-        .map_err(|err| RibbonError::Codec(format!("oxipng optimization failed: {err}")))?;
+        optimize_from_memory(&raw_png, &opts)
+            .map_err(|err| RibbonError::Codec(format!("oxipng optimization failed: {err}")))?
+    };
 
     // Self-verification: re-parse in memory and confirm exact pixel-byte identity.
     let reparsed = decode_validated_png(&optimized)?;

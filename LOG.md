@@ -344,3 +344,46 @@
   * `CREATED`: `LICENSE-MIT`, `LICENSE-APACHE`, `docs/plans/alpha-2.1-hardening.md`, `docs/plans/alpha-2.2-ui-polish.md`.
   * `MODIFIED`: `Cargo.toml`, `Cargo.lock`, `crates/ribbon-core/src/{format/vault.rs,pipeline.rs}`, `crates/ribbon-eval/src/report.rs`, `apps/ribbon-ui/{Cargo.toml,src/{main,portable,state,worker}.rs,ui/{app,theme}.slint,ui/components/{flower_mark,icons,widgets}.slint,ui/views/{about,analyze,extract,hide,onboarding,settings}.slint}`, `tests/vault_roundtrip.rs`, `scripts/package-portable.ps1`, `docs/plans/README.md`, `CODEMAP.md`, `README.md`, `LOG.md`.
 * **Branch / Commit Ref:** `main` (`Alpha 2.2 local commit`)
+
+
+### `[2026-12-15 09:53 PHT]` — Author Alpha 2.3 Onboarding Fix Plan (`v0.1.0-alpha.2.3`)
+* **Author / Contributor:** PastelSalt
+* **Category:** `Docs`
+* **Summary:** Following the Alpha 2.2 full E2E re-audit (`f15f793`), created [`docs/plans/alpha-2.3-onboarding-fix.md`](./docs/plans/alpha-2.3-onboarding-fix.md) (`Draft`, zero code modified) documenting `A2.3-01` (giving the `"Show on startup"` label wrapper explicit `width` so clicking the text toggles cleanly and reserves horizontal layout width inside `onboarding.slint`) and `A2.3-02` (`v0.1.0-alpha.2.3` release sync).
+* **Files Changed:**
+  * `CREATED`: `docs/plans/alpha-2.3-onboarding-fix.md` — Plan document for `v0.1.0-alpha.2.3` onboarding fix.
+  * `MODIFIED`: `docs/plans/README.md`, `CODEMAP.md`, `LOG.md` — Registered `alpha-2.3-onboarding-fix.md` (`v0.1.0-alpha.2.3`, `Draft`).
+* **Branch / Commit Ref:** `main` (`draft plan awaiting user approval before coding`)
+
+
+### `[2026-12-15 09:56 PHT]` — Fold Performance Optimizations (`P-1`–`P-6`) into Alpha 2.3 Plan (`v2`)
+* **Author / Contributor:** PastelSalt
+* **Category:** `Docs`
+* **Summary:** Expanded [`docs/plans/alpha-2.3-onboarding-fix.md`](./alpha-2.3-onboarding-fix.md) to Plan Version `v2` (`Draft`, zero code modified), incorporating all 6 zero-breakage performance & memory optimizations (`P-1` async Hide Stealth Budget + cached `CapacityInfo`, `P-2` `640px` RAM preview thumbnail downscaling, `P-3` `O(1)` sliding-sum HILL + `f32`, `P-4` `f32` Viterbi DP + checkpointed linear-space STC traceback, `P-5` `u32` coordinate pools + fast pre-`oxipng` PNG compression, and `P-6` `std::thread::scope` parallel `ribbon-eval` metrics) alongside `A2.3-01`; synced `docs/plans/README.md`.
+* **Files Changed:**
+  * `MODIFIED`: `docs/plans/alpha-2.3-onboarding-fix.md`, `docs/plans/README.md`, `LOG.md` — Upgraded Alpha 2.3 plan to `v2`.
+* **Branch / Commit Ref:** `main` (`draft plan awaiting user approval before coding`)
+
+
+### `[2026-12-15 09:58 PHT]` — Expand Alpha 2.3 Plan (`v3`) with Cozy / Casual UX Features (`FUN-1`–`FUN-6`)
+* **Author / Contributor:** PastelSalt
+* **Category:** `Docs`
+* **Summary:** Upgraded [`docs/plans/alpha-2.3-onboarding-fix.md`](./docs/plans/alpha-2.3-onboarding-fix.md) to Plan Version `v3` (`Draft`, zero code modified), incorporating Workstream 3 (`FUN-1` Cozy vs. Pro Lab mode labels, `FUN-2` zero-disk Quick Secret Note RAM composer, `FUN-3` 3 friendly Hide quality pills + `"Surprise Me!"` Theme Dice, `FUN-4` optional playful uniform keepsake copy, `FUN-5` one-click Explorer `"Show in Folder"` + sharing cheat-sheet, and `FUN-6` zero-disk `"Try a Demo Picture"` playground) alongside `A2.3-01` and `P-1`–`P-6`; synced `docs/plans/README.md`.
+* **Files Changed:**
+  * `MODIFIED`: `docs/plans/alpha-2.3-onboarding-fix.md`, `docs/plans/README.md`, `LOG.md` — Upgraded Alpha 2.3 plan to `v3`.
+* **Branch / Commit Ref:** `main` (`draft plan awaiting user approval before coding`)
+
+
+### `[2026-12-15 12:18 PHT]` — Complete Alpha 2.3 (`v0.1.0-alpha.2.3`): Onboarding Fix, Performance Pass (`P-1`–`P-6`) & Cozy UX (`FUN-1`–`FUN-6`)
+* **Author / Contributor:** PastelSalt
+* **Category:** `Feat`
+* **Summary:** Executed all three workstreams of [`docs/plans/alpha-2.3-onboarding-fix.md`](./docs/plans/alpha-2.3-onboarding-fix.md) (`v3`) while maintaining 100% compatibility with `FORMAT_VERSION = 1` and `RibbonVault` (`RVLT`) v1: fixed the collapsed `"Show on startup"` footer wrapper in `onboarding.slint` (`A2.3-01`) and bumped release strings to `0.1.0-alpha.2.3` (`A2.3-02`); landed 6 core/GUI optimizations (`P-1` cached `CapacityInfo` + cancellable async Hide budget, `P-2` `640px` in-RAM UI thumbnail & max-pooled diff heatmap downscaling, `P-3` channel-parallel `f32` `O(1)` sequential-row HILL blur, `P-4` `f32` Viterbi DP + checkpointed linear-space STC `h=7`/`h=10`, `P-5` generic `CoordinateShuffler<T>` + `u32` PNG coordinate pools + `Compression::Fast`/preset-`0` `oxipng` bypass, `P-6` `std::thread::scope` parallel `ribbon-eval` metrics); and shipped Cozy / Simple Mode (`FUN-1`), zero-disk inline `"Write Note..."` Quick Note composer in Hide & Vault (`FUN-2`), 3 PNG quality pills + `"Surprise Me!"` theme preset dice (`FUN-3`), optional playful uniform keepsake copy (`FUN-4`), post-hide/repack Explorer `"Show in Folder"` + Safe Sharing strip (`FUN-5`), and zero-disk `"Try Demo Picture"` procedural keepsake locked with `"ribbon"` (`FUN-6`).
+* **Checks & Results:**
+  * `cargo clippy --workspace --all-targets -- -D warnings` (default & `--features experimental-cascade`): Passed (`0` warnings).
+  * `cargo test --workspace` & `cargo test --workspace --features experimental-cascade`: Passed (`0` failures across `ribbon-core` [32 unit tests incl. multi-chunk checkpointed STC], `ribbon-eval` [8 unit tests], `ribbon-ui` [6 unit tests incl. `downscale_pixels`, `PackSource::MemoryNote`, & `build_demo_keepsake_png`], `bench_v1_vs_v2`, `experimental_cascade`, `fault_matrix`, `roundtrip_jpeg`, `vault_roundtrip`; `bench_phase6_*` remains `#[ignore]`).
+  * Release `ribbon-cli.exe eval` (`samples/sample-1.png` + `samples/payload/艦上LOYALTY.txt`): `png-v2` completed in `2.80s` (`encode_ms = 2073.8`, `decode_ms = 579.0`, `PSNR = 73.054 dB`, `SSIM = 0.999993`, `0.0326 bpp`, `peak_rss = 146,784,256` B, BLAKE3 match); `png-v3` completed in `10.98s` (`encode_ms = 9998.7`, `decode_ms = 886.2`, `PSNR = 73.037 dB`, `SSIM = 0.999993`, `0.0326 bpp`, `peak_rss = 146,841,600` B, BLAKE3 match).
+  * `.\scripts\package-portable.ps1` + `dumpbin /dependents`: Built `dist/flower-ribbon-v0.1.0-alpha.2.3-win64-portable.zip` (`8,537,558` B, SHA-256 `51570df5bbf2538c2d21c7c36bfc6856b0bc3f3e34303a31682bcf0c81a6bc9e`), `ribbon-ui.exe` (`15,386,112` B, SHA-256 `4ad0fa9ad5fbe75c6d39b631b10f1feb30a9f6bb4aa482500760ef1f8060c954`), and `ribbon-cli.exe` (`2,236,416` B, SHA-256 `3d22a1c3da33209bea2a2e5da4b905e9d2e3eaf80f08c606d4cdea67168c57db`); `dumpbin` confirmed `0` `VCRUNTIME140*` / `MSVCP140*` imports.
+  * Isolated temp-dir live `ribbon-ui.exe` smoke tests (normal launch & `Opt-1` JPEG arg launch): Both processes remained healthy and left zero files in their working directories.
+* **Files Changed:**
+  * `MODIFIED`: `Cargo.toml`, `Cargo.lock`, `crates/ribbon-core/src/{carrier/{hill,png,stc}.rs,crypto/scatter.rs,pipeline.rs}`, `crates/ribbon-eval/src/report.rs`, `apps/ribbon-ui/{Cargo.toml,src/{main,portable,state,worker}.rs,ui/{app,theme}.slint,ui/views/{about,extract,hide,onboarding,settings}.slint}`, `scripts/package-portable.ps1`, `docs/plans/{alpha-2.3-onboarding-fix,README}.md`, `CODEMAP.md`, `README.md`, `LOG.md`.
+* **Branch / Commit Ref:** `main` (`Alpha 2.3 local commit`)

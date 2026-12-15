@@ -76,7 +76,7 @@ impl CoordinateShuffler {
     }
 
     /// Selects and yields the next shuffled coordinate from `items[cursor..]`.
-    pub fn take_next(&mut self, items: &mut [usize]) -> Option<usize> {
+    pub fn take_next<T: Copy>(&mut self, items: &mut [T]) -> Option<T> {
         if self.cursor >= items.len() {
             return None;
         }
@@ -89,7 +89,7 @@ impl CoordinateShuffler {
     }
 
     /// Yields up to `count` shuffled coordinates from `items`.
-    pub fn take_n(&mut self, items: &mut [usize], count: usize) -> Vec<usize> {
+    pub fn take_n<T: Copy>(&mut self, items: &mut [T], count: usize) -> Vec<T> {
         let take = count.min(items.len().saturating_sub(self.cursor));
         let mut out = Vec::with_capacity(take);
         for _ in 0..take {
@@ -108,7 +108,7 @@ impl CoordinateShuffler {
 }
 
 /// Shuffles `items[..count.min(items.len())]` in-place using forward Durstenfeld Fisher-Yates.
-pub fn shuffle_prefix(key: &[u8; 32], items: &mut [usize], count: usize) {
+pub fn shuffle_prefix<T: Copy>(key: &[u8; 32], items: &mut [T], count: usize) {
     let limit = count.min(items.len());
     let mut shuffler = CoordinateShuffler::new(key);
     for _ in 0..limit {
@@ -117,7 +117,7 @@ pub fn shuffle_prefix(key: &[u8; 32], items: &mut [usize], count: usize) {
 }
 
 /// Shuffles all elements of `items` in-place deterministically.
-pub fn shuffle_all(key: &[u8; 32], items: &mut [usize]) {
+pub fn shuffle_all<T: Copy>(key: &[u8; 32], items: &mut [T]) {
     shuffle_prefix(key, items, items.len());
 }
 

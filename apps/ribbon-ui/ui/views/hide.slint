@@ -1,7 +1,49 @@
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
 import { PackFileItem, RibbonTheme } from "../theme.slint";
 import { RibbonIcon } from "../components/icons.slint";
 import { RibbonButton, RibbonCard, StatusBanner, StealthBudgetMeter } from "../components/widgets.slint";
+
+component QualityPill inherits Rectangle {
+    in property <string> label;
+    in property <string> sub;
+    in property <bool> active: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 44px;
+    horizontal-stretch: 1;
+    border-radius: RibbonTheme.radius-control;
+    background: root.active ? RibbonTheme.accent-pink-soft : RibbonTheme.bg-card-soft;
+    border-width: root.active ? 1.5px : 1px;
+    border-color: root.active ? RibbonTheme.accent-pink : RibbonTheme.border-soft;
+
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        alignment: center;
+        spacing: 2px;
+        Text {
+            text: root.label;
+            font-size: 12px;
+            font-weight: 700;
+            color: root.active ? RibbonTheme.accent-pink-hover : RibbonTheme.text-primary;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.sub;
+            font-size: 10px;
+            color: RibbonTheme.text-secondary;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
 
 export component HideView inherits ScrollView {
     in property <bool> busy: false;
@@ -12,9 +54,15 @@ export component HideView inherits ScrollView {
     in property <[PackFileItem]> pack-files: [];
     in property <string> pack-summary: "No secret files queued yet";
     in property <string> output-path;
+    in property <string> last-output-path: "";
     in-out property <string> password;
     in property <int> password-strength: 0; // 0..=4
     in property <string> password-label: "Enter passphrase";
+    in-out property <int> png-mode: 0;
+
+    in-out property <bool> note-composer-open: false;
+    in-out property <string> note-title: "secret-note.txt";
+    in-out property <string> note-body: "";
 
     in property <int> budget-tier: 0;
     in property <float> budget-ratio: 0.0;
@@ -28,18 +76,22 @@ export component HideView inherits ScrollView {
 
     callback pick-cover();
     callback add-pack-files();
+    callback add-hide-note(string, string);
     callback remove-pack-file(int);
     callback clear-pack-files();
     callback pick-output();
     callback password-edited(string);
+    callback quality-changed();
     callback run-hide();
+    callback reveal-in-explorer(string);
 
     VerticalLayout {
         padding: 24px;
         spacing: 16px;
 
         Text {
-            text: "Hide & Pack Secrets";
+            text: RibbonTheme.discreet-mode ? "Export Image"
+                : RibbonTheme.simple-mode ? "Hide a Secret Inside a Photo" : "Hide & Pack Secrets";
             font-size: 22px;
             font-weight: 700;
             color: RibbonTheme.text-primary;
@@ -55,7 +107,9 @@ export component HideView inherits ScrollView {
                     padding: 16px;
                     spacing: 10px;
                     Text {
-                        text: "1. Cover Image (PNG / Baseline JPEG)";
+                        text: RibbonTheme.simple-mode && !RibbonTheme.discreet-mode
+                            ? "1. Pick a Cover Photo (PNG or JPEG)"
+                            : "1. Cover Image (PNG / Baseline JPEG)";
                         font-size: 14px;
                         font-weight: 700;
                         color: RibbonTheme.text-primary;
@@ -96,7 +150,7 @@ export component HideView inherits ScrollView {
                         color: RibbonTheme.text-primary;
                     }
                     RibbonButton {
-                        label: "Browse Cover Image";
+                        label: RibbonTheme.simple-mode && !RibbonTheme.discreet-mode ? "Choose Photo..." : "Browse Cover Image";
                         primary: false;
                         icon-name: "IMG";
                         enabled: !root.busy;
@@ -113,7 +167,9 @@ export component HideView inherits ScrollView {
                     HorizontalLayout {
                         alignment: space-between;
                         Text {
-                            text: "2. Secret Vault Queue";
+                            text: RibbonTheme.simple-mode && !RibbonTheme.discreet-mode
+                                ? "2. What to Tuck Inside"
+                                : "2. Secret Vault Queue";
                             font-size: 14px;
                             font-weight: 700;
                             color: RibbonTheme.text-primary;
@@ -139,7 +195,7 @@ export component HideView inherits ScrollView {
                         if root.pack-files.length == 0 : Text {
                             width: parent.width;
                             height: parent.height;
-                            text: "Add 1 or more files to hide inside this image";
+                            text: "Add files or write a Quick Note below";
                             font-size: 12px;
                             color: RibbonTheme.text-secondary;
                             horizontal-alignment: center;
@@ -198,27 +254,81 @@ export component HideView inherits ScrollView {
                         RibbonButton {
                             label: "Add Files...";
                             primary: false;
-                            min-width: 100px;
+                            min-width: 92px;
                             enabled: !root.busy;
                             clicked => { root.add-pack-files(); }
+                        }
+                        RibbonButton {
+                            label: root.note-composer-open ? "Hide Composer" : "Write Note...";
+                            primary: false;
+                            icon-name: "sparkle";
+                            min-width: 112px;
+                            enabled: !root.busy;
+                            clicked => { root.note-composer-open = !root.note-composer-open; }
                         }
                         if root.pack-files.length > 0 : RibbonButton {
                             label: "Clear";
                             primary: false;
-                            min-width: 72px;
+                            min-width: 68px;
                             enabled: !root.busy;
                             clicked => { root.clear-pack-files(); }
                         }
                     }
 
+                    if root.note-composer-open : Rectangle {
+                        border-radius: RibbonTheme.radius-control;
+                        background: RibbonTheme.bg-card-soft;
+                        border-width: 1px;
+                        border-color: RibbonTheme.accent-pink;
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 6px;
+                            LineEdit {
+                                placeholder-text: "Note filename (e.g. secret-note.txt)";
+                                enabled: !root.busy;
+                                text <=> root.note-title;
+                            }
+                            TextEdit {
+                                height: 76px;
+                                enabled: !root.busy;
+                                wrap: word-wrap;
+                                text <=> root.note-body;
+                            }
+                            HorizontalLayout {
+                                alignment: end;
+                                spacing: 8px;
+                                RibbonButton {
+                                    label: "Cancel";
+                                    primary: false;
+                                    btn-height: 28px;
+                                    min-width: 72px;
+                                    clicked => { root.note-composer-open = false; }
+                                }
+                                RibbonButton {
+                                    label: "Tuck Note in Queue";
+                                    primary: true;
+                                    btn-height: 28px;
+                                    min-width: 136px;
+                                    enabled: !root.busy && root.note-body != "";
+                                    clicked => {
+                                        root.add-hide-note(root.note-title, root.note-body);
+                                        root.note-body = "";
+                                        root.note-composer-open = false;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     Text {
-                        text: "Output: " + (root.output-path == "" ? "(choose output image path)" : root.output-path);
+                        text: (RibbonTheme.simple-mode && !RibbonTheme.discreet-mode ? "Save As: " : "Output: ")
+                            + (root.output-path == "" ? "(choose where to save picture)" : root.output-path);
                         font-size: 11px;
                         color: RibbonTheme.text-secondary;
                         overflow: elide;
                     }
                     RibbonButton {
-                        label: "Choose Output Path";
+                        label: RibbonTheme.simple-mode && !RibbonTheme.discreet-mode ? "Save Secret Photo As..." : "Choose Output Path";
                         primary: false;
                         enabled: !root.busy;
                         clicked => { root.pick-output(); }
@@ -227,7 +337,7 @@ export component HideView inherits ScrollView {
             }
         }
 
-        // Passphrase Card
+        // Passphrase + Hide Quality Preset Card
         RibbonCard {
             VerticalLayout {
                 padding: 16px;
@@ -235,7 +345,9 @@ export component HideView inherits ScrollView {
                 HorizontalLayout {
                     alignment: space-between;
                     Text {
-                        text: "3. Encryption Passphrase";
+                        text: RibbonTheme.simple-mode && !RibbonTheme.discreet-mode
+                            ? "3. Lock with a Passphrase"
+                            : "3. Encryption Passphrase";
                         font-size: 14px;
                         font-weight: 700;
                         color: RibbonTheme.text-primary;
@@ -250,7 +362,9 @@ export component HideView inherits ScrollView {
                     }
                 }
                 LineEdit {
-                    placeholder-text: "Enter strong passphrase (Argon2id 128 MiB + XChaCha20-Poly1305)";
+                    placeholder-text: RibbonTheme.simple-mode && !RibbonTheme.discreet-mode
+                        ? "Type a secret passphrase you and your recipient will remember"
+                        : "Enter strong passphrase (Argon2id 128 MiB + XChaCha20-Poly1305)";
                     input-type: InputType.password;
                     enabled: !root.busy;
                     text <=> root.password;
@@ -272,6 +386,32 @@ export component HideView inherits ScrollView {
                         animate width { duration: RibbonTheme.reduced-motion ? 0ms : 140ms; }
                     }
                 }
+
+                // Hide Quality Preset Selector Pills (FUN-3, PNG stealth presets)
+                HorizontalLayout {
+                    spacing: 8px;
+                    QualityPill {
+                        label: "Quick Wrap";
+                        sub: "Fastest PNG";
+                        active: root.png-mode == 0;
+                        enabled: !root.busy;
+                        clicked => { root.png-mode = 0; root.quality-changed(); }
+                    }
+                    QualityPill {
+                        label: "Balanced";
+                        sub: "Smart stealth (v2)";
+                        active: root.png-mode == 1;
+                        enabled: !root.busy;
+                        clicked => { root.png-mode = 1; root.quality-changed(); }
+                    }
+                    QualityPill {
+                        label: "Extra Sneaky";
+                        sub: "Deep edge blend (v3)";
+                        active: root.png-mode == 2;
+                        enabled: !root.busy;
+                        clicked => { root.png-mode = 2; root.quality-changed(); }
+                    }
+                }
             }
         }
 
@@ -284,10 +424,60 @@ export component HideView inherits ScrollView {
             coaching-tip: root.budget-coaching-tip;
         }
 
+        // Safe Sharing Cheat-Sheet Strip (FUN-5, hidden in Discreet Mode)
+        if !RibbonTheme.discreet-mode : HorizontalLayout {
+            spacing: 10px;
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 30px;
+                border-radius: RibbonTheme.radius-control;
+                background: RibbonTheme.status-green-bg;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text {
+                        text: "Safe: Send as Document/File, USB, ZIP, or Email Attachment";
+                        font-size: 11px;
+                        font-weight: 600;
+                        color: RibbonTheme.status-green;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 30px;
+                border-radius: RibbonTheme.radius-control;
+                background: RibbonTheme.status-red-bg;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text {
+                        text: "Avoid: Compressed Chat Photo (WhatsApp/Discord/IG re-encodes)";
+                        font-size: 11px;
+                        font-weight: 600;
+                        color: RibbonTheme.status-red;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+
         HorizontalLayout {
             alignment: end;
+            spacing: 10px;
+            if root.last-output-path != "" && root.status-kind == 1 : RibbonButton {
+                label: "Show in Folder";
+                primary: false;
+                clicked => { root.reveal-in-explorer(root.last-output-path); }
+            }
             RibbonButton {
-                label: root.busy ? "Packing Vault..." : (root.pack-files.length > 1 ? "Hide Vault (" + root.pack-files.length + " Files)" : "Hide Payload");
+                label: root.busy ? "Wrapping..."
+                    : RibbonTheme.simple-mode && !RibbonTheme.discreet-mode
+                        ? (root.pack-files.length > 1 ? "Create Secret Photo (" + root.pack-files.length + " Items)" : "Create Secret Photo")
+                        : (root.pack-files.length > 1 ? "Hide Vault (" + root.pack-files.length + " Files)" : "Hide Payload");
                 primary: true;
                 icon-name: "hide";
                 enabled: !root.busy

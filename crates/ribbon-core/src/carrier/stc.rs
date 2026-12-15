@@ -64,12 +64,179 @@ pub fn bits_to_bytes_lsb(bits: &[u8]) -> Vec<u8> {
     out
 }
 
+const TARGET_CHUNK_COVER_STEPS: usize = 32_768;
+
+fn stc_chunks(n: usize, k: usize) -> Vec<(usize, usize)> {
+    let avg_step = (n / k).max(1);
+    let rows_per_chunk = (TARGET_CHUNK_COVER_STEPS / avg_step).clamp(1, k);
+    let mut chunks = Vec::with_capacity(k.div_ceil(rows_per_chunk));
+    let mut j = 0;
+    while j < k {
+        let j_end = (j + rows_per_chunk).min(k);
+        chunks.push((j, j_end));
+        j = j_end;
+    }
+    chunks
+}
+
+fn normalize_half_dp(dp: &mut [f32], half_states: usize) {
+    let min_val = dp[..half_states]
+        .iter()
+        .copied()
+        .fold(f32::INFINITY, f32::min);
+    if min_val.is_finite() && min_val != 0.0 {
+        for v in &mut dp[..half_states] {
+            if v.is_finite() {
+                *v -= min_val;
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn forward_chunk_h7(
+    cover_bits: &[u8],
+    costs: &[f32],
+    message_bits: &[u8],
+    n: usize,
+    k: usize,
+    j_start: usize,
+    j_end: usize,
+    dp: &mut [f32; NUM_STATES],
+    next_dp: &mut [f32; NUM_STATES],
+    mut path: Option<&mut Vec<u128>>,
+) {
+    let start_cover = (j_start * n) / k;
+    for (j, &m_bit) in message_bits.iter().enumerate().take(j_end).skip(j_start) {
+        let start_j = (j * n) / k;
+        let end_j = ((j + 1) * n) / k;
+        let rem_rows = k - j;
+
+        for t in 0..(end_j - start_j) {
+            let i = start_j + t;
+            let x_i = cover_bits[i] & 1;
+            let rho = costs[i];
+            let h_col = effective_col(&H7_COLS, STC_H_DEFAULT, j, t, rem_rows);
+            let (cost_0, cost_1) = if x_i == 0 { (0.0, rho) } else { (rho, 0.0) };
+
+            next_dp.fill(f32::INFINITY);
+            let mut step_choices = 0u128;
+
+            for (s, &base_cost) in dp.iter().enumerate() {
+                if !base_cost.is_finite() {
+                    continue;
+                }
+                if cost_0.is_finite() {
+                    let c0 = base_cost + cost_0;
+                    if c0 < next_dp[s] {
+                        next_dp[s] = c0;
+                        step_choices &= !(1u128 << s);
+                    }
+                }
+                if cost_1.is_finite() {
+                    let s1 = s ^ h_col;
+                    let c1 = base_cost + cost_1;
+                    if c1 < next_dp[s1] {
+                        next_dp[s1] = c1;
+                        step_choices |= 1u128 << s1;
+                    }
+                }
+            }
+
+            if let Some(p) = path.as_deref_mut() {
+                p[i - start_cover] = step_choices;
+            }
+            *dp = *next_dp;
+        }
+
+        let m_parity = usize::from(m_bit & 1);
+        next_dp.fill(f32::INFINITY);
+        for (s_next, slot) in next_dp.iter_mut().enumerate().take(NUM_STATES / 2) {
+            *slot = dp[(s_next << 1) | m_parity];
+        }
+        *dp = *next_dp;
+        normalize_half_dp(dp, NUM_STATES / 2);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn forward_chunk_h10(
+    cover_bits: &[u8],
+    costs: &[f32],
+    message_bits: &[u8],
+    n: usize,
+    k: usize,
+    j_start: usize,
+    j_end: usize,
+    dp: &mut [f32],
+    next_dp: &mut [f32],
+    mut path: Option<&mut Vec<[u64; 16]>>,
+) {
+    let start_cover = (j_start * n) / k;
+    for (j, &m_bit) in message_bits.iter().enumerate().take(j_end).skip(j_start) {
+        let start_j = (j * n) / k;
+        let end_j = ((j + 1) * n) / k;
+        let rem_rows = k - j;
+
+        for t in 0..(end_j - start_j) {
+            let i = start_j + t;
+            let x_i = cover_bits[i] & 1;
+            let rho = costs[i];
+            let h_col = effective_col(&H10_COLS, STC_H_HIGH, j, t, rem_rows);
+            let (cost_0, cost_1) = if x_i == 0 { (0.0, rho) } else { (rho, 0.0) };
+
+            next_dp.fill(f32::INFINITY);
+            let mut step_choices = [0u64; 16];
+
+            for (s, &base_cost) in dp.iter().enumerate() {
+                if !base_cost.is_finite() {
+                    continue;
+                }
+                if cost_0.is_finite() {
+                    let c0 = base_cost + cost_0;
+                    if c0 < next_dp[s] {
+                        next_dp[s] = c0;
+                        step_choices[s >> 6] &= !(1u64 << (s & 63));
+                    }
+                }
+                if cost_1.is_finite() {
+                    let s1 = s ^ h_col;
+                    let c1 = base_cost + cost_1;
+                    if c1 < next_dp[s1] {
+                        next_dp[s1] = c1;
+                        step_choices[s1 >> 6] |= 1u64 << (s1 & 63);
+                    }
+                }
+            }
+
+            if let Some(p) = path.as_deref_mut() {
+                p[i - start_cover] = step_choices;
+            }
+            dp.copy_from_slice(next_dp);
+        }
+
+        let m_parity = usize::from(m_bit & 1);
+        next_dp.fill(f32::INFINITY);
+        for (s_next, slot) in next_dp.iter_mut().enumerate().take(NUM_STATES_H10 / 2) {
+            *slot = dp[(s_next << 1) | m_parity];
+        }
+        dp.copy_from_slice(next_dp);
+        normalize_half_dp(dp, NUM_STATES_H10 / 2);
+    }
+}
+
 /// Finds a minimum-distortion stego bit vector `y` of length `cover_bits.len()`
 /// satisfying `H * y = message_bits` using Viterbi decoding over the `h = 7` trellis.
 ///
 /// Elements with `costs[i].is_infinite()` are treated as wet positions and are
 /// never flipped (`y[i] == cover_bits[i]`).
 pub fn stc_embed_h7(cover_bits: &[u8], costs: &[f64], message_bits: &[u8]) -> Result<Vec<u8>> {
+    let costs_f32: Vec<f32> = costs.iter().map(|&c| c as f32).collect();
+    stc_embed_h7_f32(cover_bits, &costs_f32, message_bits)
+}
+
+/// Memory-bounded `f32` `h = 7` STC Viterbi embedder using checkpointed traceback.
+pub fn stc_embed_h7_f32(cover_bits: &[u8], costs: &[f32], message_bits: &[u8]) -> Result<Vec<u8>> {
     let n = cover_bits.len();
     let k = message_bits.len();
 
@@ -89,63 +256,26 @@ pub fn stc_embed_h7(cover_bits: &[u8], costs: &[f64], message_bits: &[u8]) -> Re
         });
     }
 
-    let mut dp = [f64::INFINITY; NUM_STATES];
+    let chunks = stc_chunks(n, k);
+    let mut dp = [f32::INFINITY; NUM_STATES];
     dp[0] = 0.0;
-    let mut next_dp = [f64::INFINITY; NUM_STATES];
-    let mut path = vec![0u128; n];
+    let mut next_dp = [f32::INFINITY; NUM_STATES];
+    let mut checkpoints = Vec::with_capacity(chunks.len());
 
-    for (j, &m_bit) in message_bits.iter().enumerate() {
-        let start_j = (j * n) / k;
-        let end_j = ((j + 1) * n) / k;
-        let rem_rows = k - j;
-
-        for t in 0..(end_j - start_j) {
-            let i = start_j + t;
-            let x_i = cover_bits[i] & 1;
-            let rho = costs[i];
-            let h_col = effective_col(&H7_COLS, STC_H_DEFAULT, j, t, rem_rows);
-
-            let (cost_0, cost_1) = if x_i == 0 { (0.0, rho) } else { (rho, 0.0) };
-
-            next_dp.fill(f64::INFINITY);
-            let mut step_choices = 0u128;
-
-            for (s, &base_cost) in dp.iter().enumerate() {
-                if !base_cost.is_finite() {
-                    continue;
-                }
-
-                // Branch y_i = 0 -> target state s
-                if cost_0.is_finite() {
-                    let c0 = base_cost + cost_0;
-                    if c0 < next_dp[s] {
-                        next_dp[s] = c0;
-                        step_choices &= !(1u128 << s);
-                    }
-                }
-
-                // Branch y_i = 1 -> target state s ^ h_col
-                if cost_1.is_finite() {
-                    let s1 = s ^ h_col;
-                    let c1 = base_cost + cost_1;
-                    if c1 < next_dp[s1] {
-                        next_dp[s1] = c1;
-                        step_choices |= 1u128 << s1;
-                    }
-                }
-            }
-
-            path[i] = step_choices;
-            dp = next_dp;
-        }
-
-        // Enforce syndrome bit `j` == `m_bit & 1` and shift window down by 1 row.
-        let m_parity = usize::from(m_bit & 1);
-        next_dp.fill(f64::INFINITY);
-        for (s_next, slot) in next_dp.iter_mut().enumerate().take(NUM_STATES / 2) {
-            *slot = dp[(s_next << 1) | m_parity];
-        }
-        dp = next_dp;
+    for &(j_start, j_end) in &chunks {
+        checkpoints.push(dp);
+        forward_chunk_h7(
+            cover_bits,
+            costs,
+            message_bits,
+            n,
+            k,
+            j_start,
+            j_end,
+            &mut dp,
+            &mut next_dp,
+            None,
+        );
     }
 
     if !dp[0].is_finite() {
@@ -155,23 +285,42 @@ pub fn stc_embed_h7(cover_bits: &[u8], costs: &[f64], message_bits: &[u8]) -> Re
         });
     }
 
-    // Backward traceback reconstructing optimal stego bit vector `y`.
     let mut stego_bits = vec![0u8; n];
+    let mut chunk_path = Vec::new();
     let mut state = 0usize;
 
-    for (j, &m_bit) in message_bits.iter().enumerate().rev() {
-        let start_j = (j * n) / k;
-        let end_j = ((j + 1) * n) / k;
-        let rem_rows = k - j;
+    for chunk_idx in (0..chunks.len()).rev() {
+        let (j_start, j_end) = chunks[chunk_idx];
+        let start_cover = (j_start * n) / k;
+        let end_cover = (j_end * n) / k;
+        dp = checkpoints[chunk_idx];
+        chunk_path.resize(end_cover - start_cover, 0u128);
+        forward_chunk_h7(
+            cover_bits,
+            costs,
+            message_bits,
+            n,
+            k,
+            j_start,
+            j_end,
+            &mut dp,
+            &mut next_dp,
+            Some(&mut chunk_path),
+        );
 
-        state = (state << 1) | usize::from(m_bit & 1);
+        for (j, &m_bit) in message_bits.iter().enumerate().take(j_end).skip(j_start).rev() {
+            let start_j = (j * n) / k;
+            let end_j = ((j + 1) * n) / k;
+            let rem_rows = k - j;
 
-        for t in (0..(end_j - start_j)).rev() {
-            let i = start_j + t;
-            let y_i = ((path[i] >> state) & 1) as u8;
-            stego_bits[i] = y_i;
-            if y_i == 1 {
-                state ^= effective_col(&H7_COLS, STC_H_DEFAULT, j, t, rem_rows);
+            state = (state << 1) | usize::from(m_bit & 1);
+            for t in (0..(end_j - start_j)).rev() {
+                let i = start_j + t;
+                let y_i = ((chunk_path[i - start_cover] >> state) & 1) as u8;
+                stego_bits[i] = y_i;
+                if y_i == 1 {
+                    state ^= effective_col(&H7_COLS, STC_H_DEFAULT, j, t, rem_rows);
+                }
             }
         }
     }
@@ -188,9 +337,13 @@ pub fn stc_extract_h7(stego_bits: &[u8], message_bit_len: usize) -> Vec<u8> {
 
 /// Finds a minimum-distortion stego bit vector `y` of length `cover_bits.len()`
 /// satisfying `H * y = message_bits` using Viterbi decoding over the `h = 10` trellis.
-///
-/// Uses heap-allocated `dp` vectors and a `128`-byte-per-element `[u64; 16]` traceback table.
 pub fn stc_embed_h10(cover_bits: &[u8], costs: &[f64], message_bits: &[u8]) -> Result<Vec<u8>> {
+    let costs_f32: Vec<f32> = costs.iter().map(|&c| c as f32).collect();
+    stc_embed_h10_f32(cover_bits, &costs_f32, message_bits)
+}
+
+/// Memory-bounded `f32` `h = 10` STC Viterbi embedder using checkpointed traceback.
+pub fn stc_embed_h10_f32(cover_bits: &[u8], costs: &[f32], message_bits: &[u8]) -> Result<Vec<u8>> {
     let n = cover_bits.len();
     let k = message_bits.len();
 
@@ -210,62 +363,26 @@ pub fn stc_embed_h10(cover_bits: &[u8], costs: &[f64], message_bits: &[u8]) -> R
         });
     }
 
-    let mut dp = vec![f64::INFINITY; NUM_STATES_H10];
+    let chunks = stc_chunks(n, k);
+    let mut dp = vec![f32::INFINITY; NUM_STATES_H10];
     dp[0] = 0.0;
-    let mut next_dp = vec![f64::INFINITY; NUM_STATES_H10];
-    let mut path = vec![[0u64; 16]; n];
+    let mut next_dp = vec![f32::INFINITY; NUM_STATES_H10];
+    let mut checkpoints = Vec::with_capacity(chunks.len());
 
-    for (j, &m_bit) in message_bits.iter().enumerate() {
-        let start_j = (j * n) / k;
-        let end_j = ((j + 1) * n) / k;
-        let rem_rows = k - j;
-
-        for t in 0..(end_j - start_j) {
-            let i = start_j + t;
-            let x_i = cover_bits[i] & 1;
-            let rho = costs[i];
-            let h_col = effective_col(&H10_COLS, STC_H_HIGH, j, t, rem_rows);
-
-            let (cost_0, cost_1) = if x_i == 0 { (0.0, rho) } else { (rho, 0.0) };
-
-            next_dp.fill(f64::INFINITY);
-            let mut step_choices = [0u64; 16];
-
-            for (s, &base_cost) in dp.iter().enumerate() {
-                if !base_cost.is_finite() {
-                    continue;
-                }
-
-                // Branch y_i = 0 -> target state s
-                if cost_0.is_finite() {
-                    let c0 = base_cost + cost_0;
-                    if c0 < next_dp[s] {
-                        next_dp[s] = c0;
-                        step_choices[s >> 6] &= !(1u64 << (s & 63));
-                    }
-                }
-
-                // Branch y_i = 1 -> target state s ^ h_col
-                if cost_1.is_finite() {
-                    let s1 = s ^ h_col;
-                    let c1 = base_cost + cost_1;
-                    if c1 < next_dp[s1] {
-                        next_dp[s1] = c1;
-                        step_choices[s1 >> 6] |= 1u64 << (s1 & 63);
-                    }
-                }
-            }
-
-            path[i] = step_choices;
-            std::mem::swap(&mut dp, &mut next_dp);
-        }
-
-        let m_parity = usize::from(m_bit & 1);
-        next_dp.fill(f64::INFINITY);
-        for (s_next, slot) in next_dp.iter_mut().enumerate().take(NUM_STATES_H10 / 2) {
-            *slot = dp[(s_next << 1) | m_parity];
-        }
-        std::mem::swap(&mut dp, &mut next_dp);
+    for &(j_start, j_end) in &chunks {
+        checkpoints.push(dp.clone());
+        forward_chunk_h10(
+            cover_bits,
+            costs,
+            message_bits,
+            n,
+            k,
+            j_start,
+            j_end,
+            &mut dp,
+            &mut next_dp,
+            None,
+        );
     }
 
     if !dp[0].is_finite() {
@@ -276,21 +393,41 @@ pub fn stc_embed_h10(cover_bits: &[u8], costs: &[f64], message_bits: &[u8]) -> R
     }
 
     let mut stego_bits = vec![0u8; n];
+    let mut chunk_path: Vec<[u64; 16]> = Vec::new();
     let mut state = 0usize;
 
-    for (j, &m_bit) in message_bits.iter().enumerate().rev() {
-        let start_j = (j * n) / k;
-        let end_j = ((j + 1) * n) / k;
-        let rem_rows = k - j;
+    for chunk_idx in (0..chunks.len()).rev() {
+        let (j_start, j_end) = chunks[chunk_idx];
+        let start_cover = (j_start * n) / k;
+        let end_cover = (j_end * n) / k;
+        dp.copy_from_slice(&checkpoints[chunk_idx]);
+        chunk_path.resize(end_cover - start_cover, [0u64; 16]);
+        forward_chunk_h10(
+            cover_bits,
+            costs,
+            message_bits,
+            n,
+            k,
+            j_start,
+            j_end,
+            &mut dp,
+            &mut next_dp,
+            Some(&mut chunk_path),
+        );
 
-        state = (state << 1) | usize::from(m_bit & 1);
+        for (j, &m_bit) in message_bits.iter().enumerate().take(j_end).skip(j_start).rev() {
+            let start_j = (j * n) / k;
+            let end_j = ((j + 1) * n) / k;
+            let rem_rows = k - j;
 
-        for t in (0..(end_j - start_j)).rev() {
-            let i = start_j + t;
-            let y_i = ((path[i][state >> 6] >> (state & 63)) & 1) as u8;
-            stego_bits[i] = y_i;
-            if y_i == 1 {
-                state ^= effective_col(&H10_COLS, STC_H_HIGH, j, t, rem_rows);
+            state = (state << 1) | usize::from(m_bit & 1);
+            for t in (0..(end_j - start_j)).rev() {
+                let i = start_j + t;
+                let y_i = ((chunk_path[i - start_cover][state >> 6] >> (state & 63)) & 1) as u8;
+                stego_bits[i] = y_i;
+                if y_i == 1 {
+                    state ^= effective_col(&H10_COLS, STC_H_HIGH, j, t, rem_rows);
+                }
             }
         }
     }
@@ -560,6 +697,36 @@ mod tests {
                 );
             }
             assert_eq!(stc_extract_ternary_pm1_h7(&stego, k), msg);
+        }
+    }
+
+    #[test]
+    fn stc_checkpointed_multi_chunk_h7_and_h10_roundtrip() {
+        let n = 80_000;
+        let k = 512;
+        let cover: Vec<u8> = (0..n).map(|i| ((i * 7 + 3) & 1) as u8).collect();
+        let costs: Vec<f32> = (0..n)
+            .map(|i| {
+                if i % 17 == 0 {
+                    f32::INFINITY
+                } else {
+                    1.0 + ((i * 19) % 31) as f32
+                }
+            })
+            .collect();
+        let msg: Vec<u8> = (0..k).map(|i| ((i * 5 + 1) & 1) as u8).collect();
+
+        let stego_h7 = super::stc_embed_h7_f32(&cover, &costs, &msg).unwrap();
+        assert_eq!(stc_extract_h7(&stego_h7, k), msg);
+
+        let stego_h10 = super::stc_embed_h10_f32(&cover, &costs, &msg).unwrap();
+        assert_eq!(stc_extract_h10(&stego_h10, k), msg);
+
+        for i in 0..n {
+            if costs[i].is_infinite() {
+                assert_eq!(stego_h7[i], cover[i], "h=7 touched wet slot {i}");
+                assert_eq!(stego_h10[i], cover[i], "h=10 touched wet slot {i}");
+            }
         }
     }
 }

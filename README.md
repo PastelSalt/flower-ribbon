@@ -4,13 +4,13 @@ Flower Ribbon is a native Windows (`x86_64`) steganography utility and empirical
 
 ## Current Status
 
-**Alpha 2.2 (`v0.1.0-alpha.2.2`) — Hardened Portable Refinement & UI Polish** | Maintainer: `PastelSalt`  
-Alpha 2.2 builds on Alpha 2's zero-install portable Windows utility (`+crt-static`, zero Registry/`%AppData%` writes, optional adjacent `ribbon-settings.json`, embedded `.ico`, `LICENSE-MIT` / `LICENSE-APACHE`, and `scripts/package-portable.ps1`) and closes every E2E audit finding:
-- **Multi-file `RibbonVault` (`RVLT`) & In-RAM File Manager:** Hide multiple files inside one PNG or Baseline JPEG (`Manifest` `PayloadKind` at offset `246`, backwards-compatible with Alpha 1 `0x00` and long `129–256B` single filenames), filter selectively with exact `sanitized_name`-first CLI `--only`, or inspect, add, remove, and atomically re-pack entries onto a fresh cover inside the GUI (`Opt-4` timestamp scrubbing ON by default).
-- **Clean-Image Uniform Prompt:** Any clean PNG or Baseline JPEG prompts for a passphrase with identical Argon2id unlock work, zero-oracle failure messaging, and progressive `1s -> 4s` cooldown + optional card shake (`Opt-1` Explorer launch-arg jumps straight to the unlock card).
-- **`PastelSalt` UI/UX Studio:** Always-on skippable 4-step startup onboarding tutorial (with startup checkbox + `Esc`/`Ctrl+L` focus), 4 built-in themes (including `Midnight Petal` dark mode) + `"Paper & Ink"` live preview (`UX-5`), optional canvas background patterns, `reduced-motion` support, pure-Slint vector `RibbonIcon`s, `"Ribbon-Wrap"` unlock (`UX-1`), Signature Bloom Capacity Gauge (`UX-3`), zero-disk PNG+JPEG RAM `"Keepsake Drawer"` preview with 15s clipboard auto-clear (`Opt-2` + `UX-4`), idle/minimize/`Ctrl+L` auto-lock & complete image-buffer zeroization (`Opt-3` + `UX-6`), single-pass `Analyze` eval + PNG pixel-diff heatmap (`UX-7`), and neutral Discreet Viewer appearance toggle (`Opt-5`).
+**Alpha 2.3 (`v0.1.0-alpha.2.3`) — Performance Pass, Cozy UX & Onboarding Fix** | Maintainer: `PastelSalt`  
+Alpha 2.3 upgrades the zero-install portable Windows utility (`+crt-static`, zero Registry/`%AppData%` writes, optional adjacent `ribbon-settings.json`, embedded `.ico`, `LICENSE-MIT` / `LICENSE-APACHE`, and `scripts/package-portable.ps1`) with three full-stack improvements while maintaining **100% binary compatibility** (`FORMAT_VERSION = 1`, `RibbonVault` v1):
+- **Core & UI Performance (`P-1`–`P-6`):** Non-blocking background Stealth Budget with cached `CapacityInfo` & monotonic cancellation (`P-1`), `640px` in-RAM UI thumbnail/heatmap downscaling (`P-2`), parallel `f32` `O(1)` sliding-sum HILL distortion (`P-3`), `f32` Viterbi + checkpointed linear-space STC traceback capping HD/4K `PNG v3` memory (`P-4`), `u32` coordinate pools + fast pre-`oxipng` encoding (`P-5`), and `std::thread::scope` parallel `ribbon-eval` metrics (`P-6`).
+- **Cozy / Casual UX Mode & Zero-Disk Playground (`FUN-1`–`FUN-6`):** Friendly `Cozy / Simple Mode` (default ON, superseded cleanly by `Opt-5` Discreet Viewer Mode, toggleable anytime to `Pro / Lab Mode`), zero-disk inline **"Write Note..."** Quick Note RAM composer in Hide & unlocked Vault (`FUN-2`), 3 Hide quality pills (`Quick Wrap` / `Balanced` / `Extra Sneaky`) + **"Surprise Me!"** theme preset dice (`FUN-3`), optional playful uniform keepsake copy (`FUN-4`), post-hide **"Show in Folder"** Explorer button + Safe Sharing strip (`FUN-5`), and zero-disk **"Try Demo Picture"** postcard playground locked with `"ribbon"` (`FUN-6`).
+- **Multi-file `RibbonVault` (`RVLT`), Clean-Image Trick & Onboarding Fix:** Hide multiple files/notes inside one PNG or Baseline JPEG, prompt uniformly for any clean image with progressive `1s -> 4s` cooldown, view/edit in zero-disk RAM `"Keepsake Drawer"`, inspect diffs in single-pass `Analyze`, and click the fixed `"Show on startup"` text label inside onboarding (`A2.3-01`).
 
-See [`docs/plans/README.md`](./docs/plans/README.md), [`docs/plans/alpha-2.1-hardening.md`](./docs/plans/alpha-2.1-hardening.md), and [`docs/plans/alpha-2.2-ui-polish.md`](./docs/plans/alpha-2.2-ui-polish.md) for details (`Alpha 3` Decoy Vault draft is strictly opt-in).
+See [`docs/plans/README.md`](./docs/plans/README.md), [`docs/plans/alpha-2.2-ui-polish.md`](./docs/plans/alpha-2.2-ui-polish.md), and [`docs/plans/alpha-2.3-onboarding-fix.md`](./docs/plans/alpha-2.3-onboarding-fix.md) for details (`Alpha 3` Decoy Vault draft is strictly opt-in).
 
 ## Building, Running & Checking
 
@@ -23,7 +23,7 @@ cargo test --workspace
 cargo run -p ribbon-ui
 cargo run -p ribbon-ui -- stego.jpg
 
-# Build portable ZIP release (`dist/flower-ribbon-v0.1.0-alpha.2-win64-portable.zip` + SHA256SUMS.txt)
+# Build portable ZIP release (`dist/flower-ribbon-v0.1.0-alpha.2.3-win64-portable.zip` + SHA256SUMS.txt)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-portable.ps1
 
 # Inspect cover capacity & stealth budget preview (PNG or Baseline JPEG)

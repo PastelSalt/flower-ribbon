@@ -19,6 +19,7 @@ export component SettingsView inherits ScrollView {
     in-out property <int> idle-lock-minutes: 3;
     in-out property <bool> minimize-to-lock: true;
     in-out property <bool> cooldown-on-fail: true;
+    in-out property <bool> playful-copy: true;
 
     // Portable persistence status (UX-6)
     in property <bool> portable-saved-on-disk: false;
@@ -28,6 +29,7 @@ export component SettingsView inherits ScrollView {
     callback settings-changed();
     callback idle-lock-changed();
     callback replay-onboarding();
+    callback surprise-theme();
     callback save-portable-settings();
     callback reset-portable-settings();
 
@@ -63,6 +65,13 @@ export component SettingsView inherits ScrollView {
                             font-size: 11px;
                             color: RibbonTheme.text-secondary;
                         }
+                    }
+                    RibbonButton {
+                        label: "Surprise Me!";
+                        primary: false;
+                        icon-name: "sparkle";
+                        min-width: 116px;
+                        clicked => { root.surprise-theme(); }
                     }
                 }
 
@@ -317,11 +326,62 @@ export component SettingsView inherits ScrollView {
                         Switch { checked <=> root.cooldown-on-fail; }
                     }
                 }
+
+                Rectangle { height: 1px; background: RibbonTheme.border-soft; }
+
+                HorizontalLayout {
+                    spacing: 24px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: "Cozy / Simple Mode (Friendly Labels)"; font-size: 12px; font-weight: 700; color: RibbonTheme.text-primary; vertical-alignment: center; }
+                        Switch {
+                            checked <=> RibbonTheme.simple-mode;
+                            toggled => { root.settings-changed(); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: "Playful Keepsake Messages"; font-size: 12px; color: RibbonTheme.text-primary; vertical-alignment: center; }
+                        Switch { checked <=> root.playful-copy; }
+                    }
+                }
             }
         }
 
-        // Core Engine Settings
-        RibbonCard {
+        if RibbonTheme.simple-mode : RibbonCard {
+            HorizontalLayout {
+                padding: 16px;
+                alignment: space-between;
+                spacing: 12px;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: "Pro / Lab Tuning Is Tucked Away";
+                        font-size: 13px;
+                        font-weight: 700;
+                        color: RibbonTheme.text-primary;
+                    }
+                    Text {
+                        text: "Cozy Mode picks safe compression, oxipng, and stealth settings automatically. Switch anytime to customize every detail.";
+                        font-size: 11px;
+                        color: RibbonTheme.text-secondary;
+                        wrap: word-wrap;
+                    }
+                }
+                RibbonButton {
+                    label: "Switch to Pro / Lab Mode";
+                    primary: false;
+                    min-width: 176px;
+                    clicked => {
+                        RibbonTheme.simple-mode = false;
+                        root.settings-changed();
+                    }
+                }
+            }
+        }
+
+        // Core Engine Settings (collapsed in Cozy / Simple Mode)
+        if !RibbonTheme.simple-mode : RibbonCard {
             VerticalLayout {
                 padding: 18px;
                 spacing: 14px;
