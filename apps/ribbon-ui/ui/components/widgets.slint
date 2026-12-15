@@ -1,37 +1,62 @@
 import { RibbonTheme } from "../theme.slint";
+import { FlowerMark } from "flower_mark.slint";
+import { RibbonIcon } from "icons.slint";
 
 export component RibbonCard inherits Rectangle {
     border-radius: RibbonTheme.radius-card;
     background: RibbonTheme.bg-card;
-    backdrop-blur: 12px;
+    backdrop-blur: RibbonTheme.card-glassy && !RibbonTheme.discreet-mode ? 12px : 0px;
     border-width: 1px;
     border-color: RibbonTheme.border-soft;
+    animate background { duration: 160ms; }
 }
 
 export component RibbonButton inherits Rectangle {
     in property <string> label;
     in property <bool> primary: true;
     in property <bool> enabled: true;
+    in property <string> icon-name: "";
     callback clicked();
 
     height: 36px;
-    min-width: 112px;
+    min-width: 108px;
     border-radius: RibbonTheme.radius-control;
     background: !root.enabled ? RibbonTheme.meter-track
         : root.primary ? (touch.has-hover ? RibbonTheme.accent-pink-hover : RibbonTheme.accent-pink)
         : (touch.has-hover ? RibbonTheme.accent-pink-soft : RibbonTheme.bg-input);
     border-width: root.primary ? 0px : 1px;
-    border-color: RibbonTheme.border-soft;
+    border-color: touch.has-hover && root.enabled ? RibbonTheme.accent-pink : RibbonTheme.border-soft;
     animate background { duration: 140ms; }
+    animate border-color { duration: 140ms; }
 
-    Text {
-        text: root.label;
-        font-size: 13px;
-        font-weight: 600;
-        color: !root.enabled ? RibbonTheme.text-secondary
-            : root.primary ? RibbonTheme.text-on-accent : RibbonTheme.text-primary;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 7px;
+        alignment: center;
+
+        if root.icon-name != "" : Rectangle {
+            width: 14px;
+            background: transparent;
+            RibbonIcon {
+                icon-name: root.icon-name;
+                icon-size: 14px;
+                x: 0px;
+                y: (parent.height - self.height) / 2;
+                tint: !root.enabled ? RibbonTheme.text-secondary
+                    : root.primary ? RibbonTheme.text-on-accent : RibbonTheme.text-primary;
+            }
+        }
+
+        Text {
+            text: root.label;
+            font-size: 13px;
+            font-weight: 600;
+            color: !root.enabled ? RibbonTheme.text-secondary
+                : root.primary ? RibbonTheme.text-on-accent : RibbonTheme.text-primary;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
     }
 
     touch := TouchArea {
@@ -43,21 +68,45 @@ export component RibbonButton inherits Rectangle {
 
 export component NavButton inherits Rectangle {
     in property <string> label;
+    in property <string> icon-name: "sparkle";
     in property <bool> active: false;
     callback clicked();
 
     height: 40px;
     border-radius: RibbonTheme.radius-control;
     background: root.active ? RibbonTheme.accent-pink-soft
-        : (touch.has-hover ? #ffffff88 : transparent);
+        : (touch.has-hover ? RibbonTheme.nav-hover : transparent);
     border-width: root.active ? 1px : 0px;
     border-color: RibbonTheme.border-soft;
-    animate background { duration: 120ms; }
+    animate background { duration: 140ms; }
+
+    // Active left accent bar
+    if root.active : Rectangle {
+        x: 3px;
+        y: 8px;
+        width: 4px;
+        height: parent.height - 16px;
+        border-radius: 2px;
+        background: RibbonTheme.accent-pink;
+    }
 
     HorizontalLayout {
         padding-left: 14px;
-        padding-right: 14px;
+        padding-right: 12px;
+        spacing: 10px;
         alignment: start;
+
+        Rectangle {
+            width: 16px;
+            background: transparent;
+            RibbonIcon {
+                icon-name: root.icon-name;
+                icon-size: 16px;
+                x: 0px;
+                y: (parent.height - self.height) / 2;
+                tint: root.active ? RibbonTheme.accent-pink : RibbonTheme.text-secondary;
+            }
+        }
 
         Text {
             text: root.label;
@@ -79,7 +128,10 @@ export component StealthBudgetMeter inherits RibbonCard {
     in property <int> tier: 0;
     in property <float> fill-ratio: 0.0;
     in property <string> bpp-text: "--";
-    in property <string> tier-label: "Select cover & payload";
+    in property <string> tier-label: "Select cover & secret files";
+    // bloom-state (UX-3): 0 = Idle, 1 = Blooming, 2 = Folded, 3 = Wilted
+    in property <int> bloom-state: 0;
+    in property <string> coaching-tip: "Pack one or more files into a PNG or Baseline JPEG to gauge embedding density.";
 
     VerticalLayout {
         padding: 14px;
@@ -87,11 +139,19 @@ export component StealthBudgetMeter inherits RibbonCard {
 
         HorizontalLayout {
             alignment: space-between;
-            Text {
-                text: "Stealth Budget Meter";
-                font-size: 13px;
-                font-weight: 700;
-                color: RibbonTheme.text-primary;
+            HorizontalLayout {
+                spacing: 8px;
+                FlowerMark {
+                    size: 24px;
+                    bloom-state: root.bloom-state;
+                }
+                Text {
+                    text: "Stealth Budget & Bloom Gauge";
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: RibbonTheme.text-primary;
+                    vertical-alignment: center;
+                }
             }
             Rectangle {
                 border-radius: RibbonTheme.radius-pill;
@@ -149,6 +209,13 @@ export component StealthBudgetMeter inherits RibbonCard {
                 font-size: 10px;
                 color: RibbonTheme.text-secondary;
             }
+        }
+
+        Text {
+            text: root.coaching-tip;
+            font-size: 11px;
+            wrap: word-wrap;
+            color: RibbonTheme.text-secondary;
         }
     }
 }

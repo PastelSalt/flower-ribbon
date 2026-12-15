@@ -3,6 +3,7 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 use tempfile::NamedTempFile;
 use zeroize::Zeroizing;
@@ -38,9 +39,10 @@ use crate::crypto::mem::LockedKey;
 use crate::crypto::scatter::CoordinateShuffler;
 use crate::error::{Result, RibbonError};
 use crate::format::sanitize::sanitize_filename;
+use crate::format::vault::{RibbonVault, VaultEntry};
 use crate::format::{
-    BOOTSTRAP_LEN, BootstrapBlock, CarrierTypeId, EmbeddingMode, Manifest, manifest_aad,
-    payload_aad,
+    BOOTSTRAP_LEN, BootstrapBlock, CarrierTypeId, EmbeddingMode, Manifest, PayloadKind,
+    manifest_aad, payload_aad,
 };
 
 const MANIFEST_BITS: usize = MANIFEST_CIPHERTEXT_LEN * 8;
@@ -149,6 +151,8 @@ pub struct HideAnyOutput {
     pub compression: CompressionId,
     /// AEAD suite identifier encoded inside the manifest.
     pub cipher_suite: CipherSuiteId,
+    /// Region 3 payload framing kind (`SingleFile` or `VaultBundle`).
+    pub payload_kind: PayloadKind,
     /// Byte length of Region 3 ciphertext (including AEAD tag).
     pub payload_cipher_len: u64,
 }
@@ -167,6 +171,22 @@ pub struct ExtractedPayload {
     pub embedding_mode: EmbeddingMode,
     /// AEAD cipher suite used to wrap the payload.
     pub cipher_suite: CipherSuiteId,
+    /// Region 3 payload framing kind (`SingleFile` or `VaultBundle`).
+    pub payload_kind: PayloadKind,
+}
+
+/// Decrypted in-memory multi-file container (wrapping legacy single files seamlessly).
+pub struct ExtractedVault {
+    /// Contained secret files with Windows-safe deduplicated names.
+    pub vault: RibbonVault,
+    /// Compression algorithm used inside the stego carrier.
+    pub compression: CompressionId,
+    /// Embedding mode recorded in the manifest.
+    pub embedding_mode: EmbeddingMode,
+    /// AEAD cipher suite used to wrap the payload.
+    pub cipher_suite: CipherSuiteId,
+    /// Underlying manifest payload framing (`SingleFile` or `VaultBundle`).
+    pub payload_kind: PayloadKind,
 }
 
 /// Detects carrier format from magic bytes (`PNG` vs `JPEG SOI`).
@@ -197,6 +217,24 @@ pub fn hide_png_in_memory(
     filename: &str,
     password: &[u8],
     options: &HideOptions,
+) -> Result<HideOutput> {
+    hide_png_with_kind(
+        cover_png,
+        payload,
+        filename,
+        password,
+        options,
+        PayloadKind::SingleFile,
+    )
+}
+
+fn hide_png_with_kind(
+    cover_png: &[u8],
+    payload: &[u8],
+    filename: &str,
+    password: &[u8],
+    options: &HideOptions,
+    payload_kind: PayloadKind,
 ) -> Result<HideOutput> {
     if !matches!(
         options.embedding_mode,
@@ -253,6 +291,7 @@ pub fn hide_png_in_memory(
         payload_master_key: *master_key.as_bytes(),
         filename: filename.to_owned(),
         embedding_mode: options.embedding_mode,
+        payload_kind,
     };
     let manifest_pt = manifest.to_bytes()?;
     let m_aad = manifest_aad(&salt, CarrierTypeId::Png);
@@ -450,6 +489,7 @@ pub fn extract_png_from_memory(
         compression: manifest.compression,
         embedding_mode: manifest.embedding_mode,
         cipher_suite: manifest.cipher_suite,
+        payload_kind: manifest.payload_kind,
     })
 }
 
@@ -461,6 +501,24 @@ pub fn hide_jpeg_in_memory(
     filename: &str,
     password: &[u8],
     options: &HideOptions,
+) -> Result<HideAnyOutput> {
+    hide_jpeg_with_kind(
+        cover_jpeg,
+        payload,
+        filename,
+        password,
+        options,
+        PayloadKind::SingleFile,
+    )
+}
+
+fn hide_jpeg_with_kind(
+    cover_jpeg: &[u8],
+    payload: &[u8],
+    filename: &str,
+    password: &[u8],
+    options: &HideOptions,
+    payload_kind: PayloadKind,
 ) -> Result<HideAnyOutput> {
     let (meta, mut coeffs) = decode_validated_jpeg(cover_jpeg)?;
     let suite = resolve_hide_suite(options)?;
@@ -507,6 +565,7 @@ pub fn hide_jpeg_in_memory(
         payload_master_key: *master_key.as_bytes(),
         filename: filename.to_owned(),
         embedding_mode: EmbeddingMode::JpegUerdStc7,
+        payload_kind,
     };
     let manifest_pt = manifest.to_bytes()?;
     let m_aad = manifest_aad(&salt, CarrierTypeId::Jpeg);
@@ -561,6 +620,7 @@ pub fn hide_jpeg_in_memory(
         stats,
         compression,
         cipher_suite: suite.id(),
+        payload_kind,
         payload_cipher_len,
     })
 }
@@ -667,6 +727,7 @@ pub fn extract_jpeg_from_memory(
         compression: manifest.compression,
         embedding_mode: manifest.embedding_mode,
         cipher_suite: manifest.cipher_suite,
+        payload_kind: manifest.payload_kind,
     })
 }
 
@@ -678,9 +739,34 @@ pub fn hide_auto_in_memory(
     password: &[u8],
     options: &HideOptions,
 ) -> Result<HideAnyOutput> {
+    hide_auto_with_kind(
+        cover_bytes,
+        payload,
+        filename,
+        password,
+        options,
+        PayloadKind::SingleFile,
+    )
+}
+
+fn hide_auto_with_kind(
+    cover_bytes: &[u8],
+    payload: &[u8],
+    filename: &str,
+    password: &[u8],
+    options: &HideOptions,
+    payload_kind: PayloadKind,
+) -> Result<HideAnyOutput> {
     match detect_carrier_type(cover_bytes)? {
         CarrierTypeId::Png => {
-            let out = hide_png_in_memory(cover_bytes, payload, filename, password, options)?;
+            let out = hide_png_with_kind(
+                cover_bytes,
+                payload,
+                filename,
+                password,
+                options,
+                payload_kind,
+            )?;
             Ok(HideAnyOutput {
                 carrier_type: CarrierTypeId::Png,
                 embedding_mode: options.embedding_mode,
@@ -688,11 +774,170 @@ pub fn hide_auto_in_memory(
                 stats: out.stats,
                 compression: out.compression,
                 cipher_suite: out.cipher_suite,
+                payload_kind,
                 payload_cipher_len: out.payload_cipher_len,
             })
         }
-        CarrierTypeId::Jpeg => hide_jpeg_in_memory(cover_bytes, payload, filename, password, options),
+        CarrierTypeId::Jpeg => hide_jpeg_with_kind(
+            cover_bytes,
+            payload,
+            filename,
+            password,
+            options,
+            payload_kind,
+        ),
     }
+}
+
+/// Packs one or more files in a [`RibbonVault`] into `cover_bytes` (PNG or Baseline JPEG).
+///
+/// Uses compact Alpha 1 `PayloadKind::SingleFile` when packing a single timestamp-stripped file,
+/// and `PayloadKind::VaultBundle` (`RVLT`) for multi-file or timestamp-preserving vaults.
+pub fn hide_vault_in_memory(
+    cover_bytes: &[u8],
+    vault: &RibbonVault,
+    password: &[u8],
+    options: &HideOptions,
+) -> Result<HideAnyOutput> {
+    if vault.entries.is_empty() {
+        return Err(RibbonError::InvalidInput(
+            "at least one payload file is required".into(),
+        ));
+    }
+    if vault.entries.len() == 1 && vault.entries[0].mtime_unix == 0 {
+        let entry = &vault.entries[0];
+        return hide_auto_with_kind(
+            cover_bytes,
+            &entry.data,
+            &entry.raw_name,
+            password,
+            options,
+            PayloadKind::SingleFile,
+        );
+    }
+    let vault_bytes = vault.to_bytes()?;
+    hide_auto_with_kind(
+        cover_bytes,
+        &vault_bytes,
+        "vault.rvlt",
+        password,
+        options,
+        PayloadKind::VaultBundle,
+    )
+}
+
+/// Reads `cover_path` and `payload_paths`, packs them into a PNG/JPEG vault, and writes atomically.
+pub fn hide_vault_to_file(
+    cover_path: &Path,
+    payload_paths: &[PathBuf],
+    output_path: &Path,
+    password: &[u8],
+    strip_timestamps: bool,
+    options: &HideOptions,
+) -> Result<HideAnyOutput> {
+    if payload_paths.is_empty() {
+        return Err(RibbonError::InvalidInput(
+            "at least one payload path is required".into(),
+        ));
+    }
+    let cover_bytes = fs::read(cover_path)?;
+    let mut entries = Vec::with_capacity(payload_paths.len());
+    for path in payload_paths {
+        let filename = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| RibbonError::InvalidInput("payload filename must be valid UTF-8".into()))?;
+        let data = fs::read(path)?;
+        let mtime_unix = if strip_timestamps {
+            0
+        } else {
+            fs::metadata(path)
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+                .unwrap_or(0)
+        };
+        entries.push(VaultEntry::from_bytes(filename, data, mtime_unix)?);
+    }
+    let vault = RibbonVault { entries };
+    let out = hide_vault_in_memory(&cover_bytes, &vault, password, options)?;
+    write_atomic(output_path, &out.stego_bytes)?;
+    Ok(out)
+}
+
+/// Extracts and authenticates a stego PNG or Baseline JPEG into an in-memory [`ExtractedVault`].
+pub fn extract_vault_from_memory(
+    stego_bytes: &[u8],
+    password: &[u8],
+    options: &ExtractOptions,
+) -> Result<ExtractedVault> {
+    let extracted = extract_auto_from_memory(stego_bytes, password, options)?;
+    let vault = match extracted.payload_kind {
+        PayloadKind::SingleFile => RibbonVault::from_single(
+            &extracted.raw_filename,
+            &extracted.sanitized_filename,
+            extracted.data,
+        ),
+        PayloadKind::VaultBundle => {
+            RibbonVault::from_bytes(&extracted.data, options.max_decompressed_bytes)?
+        }
+    };
+    Ok(ExtractedVault {
+        vault,
+        compression: extracted.compression,
+        embedding_mode: extracted.embedding_mode,
+        cipher_suite: extracted.cipher_suite,
+        payload_kind: extracted.payload_kind,
+    })
+}
+
+/// Authenticates `stego_path`, optionally filters entries by `only_names`, and writes sanitized files atomically.
+pub fn extract_vault_to_dir(
+    stego_path: &Path,
+    output_dir: &Path,
+    password: &[u8],
+    only_names: Option<&[String]>,
+    options: &ExtractOptions,
+) -> Result<(Vec<PathBuf>, ExtractedVault)> {
+    let stego_bytes = fs::read(stego_path)?;
+    let extracted = extract_vault_from_memory(&stego_bytes, password, options)?;
+
+    let selected: Vec<&VaultEntry> = match only_names {
+        Some(filter) if !filter.is_empty() => extracted
+            .vault
+            .entries
+            .iter()
+            .filter(|entry| {
+                filter.iter().any(|wanted| {
+                    entry.sanitized_name.eq_ignore_ascii_case(wanted)
+                        || entry.raw_name.eq_ignore_ascii_case(wanted)
+                })
+            })
+            .collect(),
+        _ => extracted.vault.entries.iter().collect(),
+    };
+
+    if selected.is_empty() {
+        return Err(RibbonError::InvalidInput(
+            "none of the requested filenames were found in the vault".into(),
+        ));
+    }
+
+    let written = save_vault_entries_to_dir(&selected, output_dir)?;
+    Ok((written, extracted))
+}
+
+/// Atomically writes already-authenticated [`VaultEntry`] items into `output_dir`.
+pub fn save_vault_entries_to_dir(entries: &[&VaultEntry], output_dir: &Path) -> Result<Vec<PathBuf>> {
+    fs::create_dir_all(output_dir)?;
+    let mut written = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let dest_path = output_dir.join(&entry.sanitized_name);
+        write_atomic(&dest_path, &entry.data)?;
+        written.push(dest_path);
+    }
+    Ok(written)
 }
 
 /// Auto-detects PNG vs Baseline JPEG and extracts an authenticated payload.

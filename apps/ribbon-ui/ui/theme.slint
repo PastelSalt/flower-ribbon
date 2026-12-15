@@ -1,30 +1,128 @@
-export global RibbonTheme {
-    // Surfaces
-    out property <brush> bg-canvas: #fff8fa;
-    out property <brush> bg-sidebar: #fdeef3;
-    out property <brush> bg-card: #ffffffdc;
-    out property <brush> bg-card-soft: #fff2f6cc;
-    out property <brush> bg-input: #ffffff;
+export struct PackFileItem {
+    name: string,
+    path: string,
+    size-text: string,
+}
 
-    // Accents & Borders
-    out property <brush> accent-pink: #e4789d;
-    out property <brush> accent-pink-hover: #d8658c;
-    out property <brush> accent-pink-soft: #f9dce6;
-    out property <brush> border-soft: #f1cad8;
+export struct VaultFileItem {
+    index: int,
+    name: string,
+    size-text: string,
+    blake3-short: string,
+    mtime-text: string,
+    kind-tag: string,
+    checked: bool,
+}
+
+export global RibbonTheme {
+    // Active customization state (reactively updated from Settings & Rust)
+    // theme-id: 0 = Sakura Blossom, 1 = Lavender Mist, 2 = Matcha Cream, 3 = Midnight Petal (Dark)
+    in-out property <int> theme-id: 0;
+    // accent-id: 0=Sakura Rose, 1=Berry Plum, 2=Sage Mint, 3=Sky Periwinkle, 4=Warm Peach, 5=Coral Ruby, 6=Matcha Leaf
+    in-out property <int> accent-id: 0;
+    // pattern-id: 0=None, 1=Soft Polka Dots, 2=Diagonal Ribbon Stripes, 3=Petal Watermark, 4=Ambient Glow
+    in-out property <int> pattern-id: 1;
+    in-out property <bool> pattern-subtle: true;
+    in-out property <bool> discreet-mode: false;
+    in-out property <bool> card-glassy: true;
+
+    out property <bool> is-dark: root.theme-id == 3;
+
+    // Reactive Surfaces
+    out property <color> bg-canvas: root.discreet-mode ? #f5f5f7
+        : root.theme-id == 1 ? #f6f4fc
+        : root.theme-id == 2 ? #f4f9f3
+        : root.theme-id == 3 ? #18131d
+        : #fff8fa;
+
+    out property <color> bg-sidebar: root.discreet-mode ? #ececf0
+        : root.theme-id == 1 ? #ece8f8
+        : root.theme-id == 2 ? #e7f2e5
+        : root.theme-id == 3 ? #211a28
+        : #fdeef3;
+
+    out property <color> bg-card: root.discreet-mode ? #ffffff
+        : root.theme-id == 3 ? (root.card-glassy ? #2b2234e2 : #292031)
+        : (root.card-glassy ? #ffffffdc : #ffffff);
+
+    out property <color> bg-card-soft: root.discreet-mode ? #f0f1f4
+        : root.theme-id == 1 ? #f0ecfbcc
+        : root.theme-id == 2 ? #ebf5e9cc
+        : root.theme-id == 3 ? #34293fcc
+        : #fff2f6cc;
+
+    out property <color> bg-input: root.theme-id == 3 && !root.discreet-mode ? #231b2b : #ffffff;
+
+    // Reactive Accent Swatches
+    out property <color> accent-pink: root.discreet-mode ? #5a6475
+        : root.accent-id == 1 ? #9b6bc7
+        : root.accent-id == 2 ? #4ea885
+        : root.accent-id == 3 ? #5c8ce6
+        : root.accent-id == 4 ? #ea8a68
+        : root.accent-id == 5 ? #d95679
+        : root.accent-id == 6 ? #679c5f
+        : #e4789d;
+
+    out property <color> accent-pink-hover: root.discreet-mode ? #485160
+        : root.accent-id == 1 ? #8657b3
+        : root.accent-id == 2 ? #3f9372
+        : root.accent-id == 3 ? #4978d1
+        : root.accent-id == 4 ? #d87654
+        : root.accent-id == 5 ? #c44365
+        : root.accent-id == 6 ? #55894d
+        : #d8658c;
+
+    out property <color> accent-pink-soft: root.discreet-mode ? #e3e6ec
+        : root.theme-id == 3 ? (
+            root.accent-id == 1 ? #3d2c52
+            : root.accent-id == 2 ? #234237
+            : root.accent-id == 3 ? #253657
+            : root.accent-id == 4 ? #4a2f27
+            : root.accent-id == 5 ? #492331
+            : root.accent-id == 6 ? #293e28
+            : #472838
+        )
+        : (
+            root.accent-id == 1 ? #ede2f8
+            : root.accent-id == 2 ? #dcf3ea
+            : root.accent-id == 3 ? #e2ecfc
+            : root.accent-id == 4 ? #fce8df
+            : root.accent-id == 5 ? #fae0e8
+            : root.accent-id == 6 ? #e3f2df
+            : #f9dce6
+        );
+
+    out property <color> border-soft: root.discreet-mode ? #d6d9e0
+        : root.theme-id == 1 ? #ddd3f2
+        : root.theme-id == 2 ? #cde2c9
+        : root.theme-id == 3 ? #4a3a57
+        : #f1cad8;
+
+    out property <color> nav-hover: root.theme-id == 3 && !root.discreet-mode ? #ffffff18 : #ffffff88;
 
     // Typography
-    out property <brush> text-primary: #452632;
-    out property <brush> text-secondary: #7a5a68;
-    out property <brush> text-on-accent: #ffffff;
+    out property <color> text-primary: root.discreet-mode ? #22262f
+        : root.theme-id == 1 ? #2e2445
+        : root.theme-id == 2 ? #213627
+        : root.theme-id == 3 ? #f7ebf2
+        : #452632;
+
+    out property <color> text-secondary: root.discreet-mode ? #5a6270
+        : root.theme-id == 1 ? #625680
+        : root.theme-id == 2 ? #526e58
+        : root.theme-id == 3 ? #c4aec0
+        : #7a5a68;
+
+    out property <color> text-on-accent: #ffffff;
 
     // Semantic Status & Stealth Budget Meter
-    out property <brush> meter-track: #f5e6ec;
-    out property <brush> status-green: #2f9e62;
-    out property <brush> status-green-bg: #e7f7ee;
-    out property <brush> status-yellow: #c88616;
-    out property <brush> status-yellow-bg: #fdf4e1;
-    out property <brush> status-red: #d44960;
-    out property <brush> status-red-bg: #fde9ed;
+    out property <color> meter-track: root.theme-id == 3 && !root.discreet-mode ? #382c42 : #f5e6ec;
+    out property <color> status-green: root.theme-id == 3 && !root.discreet-mode ? #5fd694 : #2f9e62;
+    out property <color> status-green-bg: root.theme-id == 3 && !root.discreet-mode ? #1e3a2b : #e7f7ee;
+    out property <color> status-yellow: root.theme-id == 3 && !root.discreet-mode ? #f0b949 : #c88616;
+    out property <color> status-yellow-bg: root.theme-id == 3 && !root.discreet-mode ? #3f311b : #fdf4e1;
+    out property <color> status-red: root.theme-id == 3 && !root.discreet-mode ? #f47c8e : #d44960;
+    out property <color> status-red-bg: root.theme-id == 3 && !root.discreet-mode ? #46212c : #fde9ed;
 
     // Radii
     out property <length> radius-card: 16px;

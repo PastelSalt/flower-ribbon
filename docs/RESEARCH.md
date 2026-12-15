@@ -1,7 +1,7 @@
 # Flower Ribbon — Deep Technical Research Report
 
 > **Date:** 2026-12-14  
-> **Scope:** Crate ecosystem verification, cryptographic key-schedule & deterministic PRNG specification, steganographic desynchronization analysis (Bootstrap invariance, HILL+STC, UERD+Wet-Paper STC), quantitative evaluation metrics, Windows `x86_64` security hygiene, and specification traceability.
+> **Scope:** Crate ecosystem verification, cryptographic key-schedule & deterministic PRNG specification, steganographic desynchronization analysis (Bootstrap invariance, HILL+STC, UERD+Wet-Paper STC), quantitative evaluation metrics, Windows `x86_64` security hygiene, comparative ecosystem UX research, original `PastelSalt` UI/UX proposals, and specification traceability.
 
 ---
 
@@ -173,3 +173,57 @@ Replace qualitative meter colors with explicit density thresholds:
 | Scoped `VirtualLock`, added `tempfile` atomic persist, and codified full Windows filename sanitization rules | Section 10 (Memory Hygiene & Release Hardening) |
 | Added quantitative `bpp`/`bpnzAC` Stealth Budget Meter thresholds and Skia/FemtoVG renderer note | Section 11 (Native Windows GUI) |
 | Aligned Phase 5 (`carrier/stc.rs` + PNG v2 + JPEG) and Phase 6 (PNG v3 + `aegis` + OpenZL) | Section 12 (Phased Implementation Roadmap) |
+
+---
+
+## 7. Comparative Ecosystem Research (Steganography & Portable Vault Apps)
+
+To inform Alpha 2+ UX, portability, and threat-model polish without sacrificing mathematical rigor, we studied comparable steganography utilities (**OpenStego**, **OpenPuff**, **SilentEye**, **Steghide**) and portable desktop security/vault tools (**Picocrypt**, **Cryptomator**, **VeraCrypt**, **KeePassXC**).
+
+### A. Feature, Runtime & UX Comparison Matrix
+
+| Application | Mental Model | Portability & Runtime | Multi-File Handling | Deniability / Anti-Probing | Statistical / Crypto Rigor | Primary UX Strengths & Pain Points |
+| --- | --- | --- | --- | --- | --- | --- |
+| **OpenStego** | Wizard / Basic Tabs | Java GUI (`JRE` required) | Single carrier + single payload per run | None | Basic Java crypto; classic LSB vulnerable to Chi-Square PoV | Very approachable tabs, but heavy JRE runtime and no distortion telemetry |
+| **OpenPuff** | Technical Wizard ("Cockpit") | Portable Windows native | Multi-carrier **chaining** (splits 1 stream across N carriers) | Decoy/nested payloads via alternate passwords | CSPRNG data whitening + 16-cipher cascade; strong PoV resistance | Strong security features, but intimidating 3-password technical cockpit UX |
+| **SilentEye** | Qt Media Preview | Cross-platform desktop (`Qt`) | Single carrier + single payload | None | Spatial LSB (`BMP`/`PNG`/`JPG`/`WAV`); weak-to-moderate resistance | Friendly drag-and-preview GUI, lacks modern adaptive cost coding (HILL/STC) |
+| **Steghide** | Classic UNIX CLI | Lightweight native CLI | 1-to-1 per run (scriptable) | None | Graph-theoretic LSB / DCT matching + AES-256 + compression | Fast scriptable CLI, steep syntax for casual desktop users |
+| **Picocrypt** *(NG)* | Stateless "Drop & Lock Box" (`.pcv`) | Single ~3 MB portable `.exe` (no install) | Bundles dropped files/folders before sealing | Simple standalone archive (no decoy) | Argon2id + XChaCha20 + optional cascade + Reed-Solomon | **Gold standard for zero-install Windows drop-and-go UX** |
+| **Cryptomator** | Mounted Virtual Safe (`Drive`) | Desktop app + Java + OS FUSE/WebDAV | Live transparent directory tree | Filename & directory structure obfuscation | Per-file AES-GCM + master key | Seamless daily editing via mounted drive, **requires driver/FUSE & install** |
+| **VeraCrypt** | Encrypted Disk Container | Portable mode (needs driver/admin on Windows) | Full filesystem inside container | Outer decoy volume + hidden volume (strict write caveats) | Audited AES/Serpent/Twofish XTS + PIM | Canonical plausible-deniability pattern, heavy admin/driver footprint |
+| **KeePassXC** | Local Secret Safe (`.kdbx`) | Portable via adjacent `.ini` sentinel (no Registry/AppData) | Structured tree + entries + attachments | Minimal metadata exposure | Argon2id + ChaCha20/AES + memory wipe | **Best-in-class auto-lock (idle/minimize/screen-lock) & clipboard auto-clear** |
+
+### B. Key Design Takeaways for Flower Ribbon
+
+- **Adopt:**
+  1. **Picocrypt's Frictionless Drop-and-Go Flow:** Single portable executable, zero admin rights, zero installer, immediate drag-and-drop entry.
+  2. **KeePassXC's Portable & RAM Hygiene Discipline:** Optional local-folder settings sentinel (`ribbon-settings.json` beside `.exe`, never Registry/`%AppData%`), auto-lock on idle or window minimize, and automatic timed clipboard clearing.
+  3. **Cryptomator's Clarity After Unlock:** Once authenticated, display contained files in a structured, inspectable in-memory **File Manager** rather than blindingly dumping raw files to disk first.
+  4. **OpenPuff's Anti-Steganalysis & VeraCrypt's Zero-Oracle Principles:** Keep HILL/UERD+STC distortion minimization and constant-length zero-plaintext manifests, while never revealing pre-auth whether an image holds hidden data (Clean-Image Uniform Password Prompt).
+- **Avoid:**
+  - **OpenPuff's Overwhelming Cockpit:** Never expose 3 mandatory password slots or dense crypto switches on the first screen — keep defaults clean and hide advanced options cleanly in `Settings`.
+  - **Runtime & Driver Bloat:** No Java runtime (OpenStego/Cryptomator), no FUSE/WebDAV kernel drivers (Cryptomator/VeraCrypt), and no unguided raw LSB overwrite (OpenStego/SilentEye).
+
+---
+
+## 8. Flower Ribbon Personal Brand Identity (`PastelSalt`) & Original UI/UX Proposals
+
+Almost all security and steganography tools share one visual trope: dark monospace terminals, harsh neon green highlights, warning triangles, or cold metallic padlocks. **Flower Ribbon** (`PastelSalt`) deliberately flips that expectation through a **tactile stationery & ribbon-wrapped keepsake** aesthetic paired with a rigorous Rust/cryptographic core:
+
+- **Brand Pillars:**
+  1. **Soft Outside, Steel Core:** Warm porcelain/pastel surfaces, botanical vector petals, and calm micro-motion wrapping Argon2id (`128 MiB`), `BLAKE3`, `XChaCha20-Poly1305`, and HILL/UERD Syndrome-Trellis Codes.
+  2. **Honest Precision Over Mysticism:** Never use vague "military-grade hacker" labels; pair friendly stationery metaphors with real numbers (`bpp`, `bpnzAC`, `PSNR`, `SSIM`, `RS rate`).
+  3. **Clean-State Composure:** Even when rejecting tampered or clean cover images under anti-probing rules, keep error states calm, uniform, and zero-oracle.
+
+### Original UI/UX Proposals (`UX-1` through `UX-8`)
+
+| ID | Proposal | Concrete UI/UX Design | Target Fit |
+| --- | --- | --- | --- |
+| **`UX-1`** | **"Ribbon-Wrap" Keepsake Card & Tactile Unlock** | Locked containers render the image inside a frosted glass keepsake card tied with a diagonal SVG ribbon badge. Entering the passphrase smoothly transitions the ribbon untying into the Vault File Manager; failed or clean-image unlocks perform a subtle horizontal card shake + uniform calm error. | Alpha 2 (`Workstream E`) |
+| **`UX-2`** | **Smart "Drop Anywhere" Zone + Quick Role Pill** | Dropping any PNG/JPEG anywhere on the window routes contextually: Vault tab arms it for unlock; Hide tab displays an inline `"Use as Cover"` / `"Add to Secret Vault"` chip when ambiguous. | Alpha 2 (`Workstream B/E`) |
+| **`UX-3`** | **Signature Bloom Capacity Gauge** | Pairs the quantitative Stealth Budget bar (`bpp` / `bpnzAC`) with a custom 4-petal `FlowerMark` state icon (`Blooming` Green `< 0.10 bpp`, `Folded` Yellow `0.10–0.25 bpp`, `Wilted` Red `> 0.25 bpp`) and plain-English coaching tooltips. | Alpha 2 (`Workstream E`) |
+| **`UX-4`** | **In-RAM "Keepsake Drawer" Quick-Look + 15s Clipboard Auto-Clear** | Inside the unlocked File Manager, small UTF-8 notes and PNGs open in a slide-in `Zeroizing` RAM drawer. Copying secret text triggers a live **15-second clipboard auto-clear countdown** pill inspired by KeePassXC. | Alpha 2 (`Opt-2` + hygiene) |
+| **`UX-5`** | **Interactive "Paper & Ink" Theme Studio Preview** | Settings includes a live miniature preview card updating in real time as the user picks Theme Preset (`Sakura`, `Lavender`, `Matcha`, `Midnight Petal`), Accent Swatch, Canvas Background Pattern, or Card Glassiness/Softness. | Alpha 2 (`Workstream E`) |
+| **`UX-6`** | **Portable Status Pill & Minimize-to-Lock Guard** | Sidebar footer shows an honest `Portable • RAM Only` (or `Portable • Local JSON`) pill. Settings adds an opt-in **"Auto-lock when minimized"** switch alongside the idle wipe timer (`Opt-3`) and `Ctrl+L`. | Alpha 2 (`Workstream A` + `Opt-3`) |
+| **`UX-7`** | **Amplified Pixel-Difference Heatmap (`Analyze` Tab)** | Computes an in-memory `|cover - stego| × 128` pastel-rose diff map beside Cover/Stego previews so users visually witness `PNG v1` uniform random scatter vs. `PNG v2/v3` HILL edge/texture hugging. | Alpha 2 / Alpha 3 (`Analyze` Tab) |
+| **`UX-8`** | **Offline Cozy Word-Ribbon Passphrase Generator** | Compact diceware-style generator embedded directly beside the Hide passphrase bar using an offline `1,024`-word botanical/stationery list sampled strictly via OS `getrandom` (`4` words = `40` bits / `5` words = `50` bits entropy, zero network calls). | Alpha 2 / Alpha 3 (`Hide` Tab) |

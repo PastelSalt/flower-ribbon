@@ -1,31 +1,43 @@
 import { ProgressIndicator } from "std-widgets.slint";
-import { RibbonTheme } from "theme.slint";
+import { PackFileItem, RibbonTheme, VaultFileItem } from "theme.slint";
+import { BackgroundPattern } from "components/background_pattern.slint";
 import { FlowerMark } from "components/flower_mark.slint";
 import { NavButton } from "components/widgets.slint";
+import { OnboardingOverlay } from "views/onboarding.slint";
 import { HideView } from "views/hide.slint";
 import { ExtractView } from "views/extract.slint";
 import { AnalyzeView } from "views/analyze.slint";
 import { SettingsView } from "views/settings.slint";
 import { AboutView } from "views/about.slint";
 
+export { PackFileItem, VaultFileItem, RibbonTheme }
+
 export component AppWindow inherits Window {
-    title: "Flower Ribbon";
-    preferred-width: 980px;
-    preferred-height: 680px;
-    min-width: 820px;
-    min-height: 580px;
+    title: RibbonTheme.discreet-mode ? "Image Viewer" : "Flower Ribbon";
+    preferred-width: 1020px;
+    preferred-height: 710px;
+    min-width: 840px;
+    min-height: 600px;
     background: RibbonTheme.bg-canvas;
 
-    in-out property <int> active-tab: 0; // 0=Hide, 1=Extract, 2=Analyze, 3=Settings, 4=About
+    in-out property <int> active-tab: 0; // 0=Hide, 1=Vault/Open, 2=Analyze, 3=Settings, 4=About
     in-out property <bool> busy: false;
 
-    // Hide properties
+    // Onboarding overlay (always shown on normal launch, skippable via Skip / Esc)
+    in-out property <bool> show-onboarding: true;
+    in-out property <int> onboarding-step: 0;
+    in-out property <bool> show-onboarding-on-startup: true;
+
+    // Portable persistence status badge (UX-6)
+    in-out property <bool> portable-saved-on-disk: false;
+
+    // Hide properties (Multi-file pack queue)
     in-out property <string> hide-cover-path;
-    in-out property <string> hide-cover-info: "8-bit non-interlaced RGB/RGBA PNG";
+    in-out property <string> hide-cover-info: "8-bit non-interlaced RGB/RGBA PNG or Baseline JPEG";
     in-out property <image> hide-cover-preview;
     in-out property <bool> hide-has-cover-preview: false;
-    in-out property <string> hide-payload-path;
-    in-out property <string> hide-payload-info: "Any binary or text file";
+    in-out property <[PackFileItem]> hide-pack-files: [];
+    in-out property <string> hide-pack-summary: "No secret files queued yet";
     in-out property <string> hide-output-path;
     in-out property <string> hide-password;
     in-out property <int> hide-password-strength: 0;
@@ -33,21 +45,34 @@ export component AppWindow inherits Window {
     in-out property <int> hide-budget-tier: 0;
     in-out property <float> hide-budget-ratio: 0.0;
     in-out property <string> hide-budget-bpp: "--";
-    in-out property <string> hide-budget-label: "Select cover & payload";
+    in-out property <string> hide-budget-label: "Select cover & secret files";
+    in-out property <int> hide-budget-bloom-state: 0;
+    in-out property <string> hide-budget-coaching-tip: "Pack one or more files into a PNG or Baseline JPEG to inspect distortion density.";
     in-out property <int> hide-status-kind: 0;
     in-out property <string> hide-status-message;
 
-    // Extract properties
+    // Vault / Extract properties (Workstreams B & C, Opt-2, UX-1, UX-4)
     in-out property <string> extract-stego-path;
     in-out property <image> extract-stego-preview;
     in-out property <bool> extract-has-stego-preview: false;
-    in-out property <string> extract-out-dir;
     in-out property <string> extract-password;
-    in-out property <string> extract-sanitized-preview: "Authenticated filename appears after verification";
+    in-out property <bool> vault-unlocked: false;
+    in-out property <[VaultFileItem]> vault-files: [];
+    in-out property <string> vault-summary-text: "";
+    in-out property <float> vault-shake-x: 0.0;
+    in-out property <int> vault-fail-streak: 0;
+    in-out property <int> vault-cooldown-secs: 0;
+    in-out property <int> vault-idle-secs-remaining: 0;
+    in-out property <int> ram-preview-kind: 0;
+    in-out property <string> ram-preview-title: "";
+    in-out property <string> ram-preview-text: "";
+    in-out property <string> ram-preview-note: "";
+    in-out property <image> ram-preview-image;
+    in-out property <int> clipboard-clear-secs: 0;
     in-out property <int> extract-status-kind: 0;
     in-out property <string> extract-status-message;
 
-    // Analyze properties
+    // Analyze properties (including UX-7 pixel diff heatmap)
     in-out property <string> analyze-cover-path;
     in-out property <string> analyze-payload-path;
     in-out property <string> analyze-password;
@@ -55,6 +80,9 @@ export component AppWindow inherits Window {
     in-out property <bool> analyze-has-cover-preview: false;
     in-out property <image> analyze-stego-preview;
     in-out property <bool> analyze-has-stego-preview: false;
+    in-out property <image> analyze-diff-preview;
+    in-out property <bool> analyze-has-diff-preview: false;
+    in-out property <bool> analyze-show-diff-heatmap: false;
     in-out property <string> analyze-psnr: "--";
     in-out property <string> analyze-ssim: "--";
     in-out property <string> analyze-size-delta: "--";
@@ -66,171 +94,295 @@ export component AppWindow inherits Window {
     in-out property <int> analyze-status-kind: 0;
     in-out property <string> analyze-status-message;
 
-    // Settings & About
+    // Settings & Privacy
     in-out property <int> compression-level: 9;
     in-out property <int> max-decompressed-mb: 256;
     in-out property <int> oxipng-preset: 2;
     in-out property <int> png-mode: 0;
     in property <bool> experimental-cascade-available: false;
     in-out property <bool> experimental-cascade: false;
-    in-out property <string> app-version-text: "Flower Ribbon v0.1.0-alpha.1 (Binary Format v1)";
+    in-out property <bool> strip-timestamps: true;
+    in-out property <int> idle-lock-minutes: 3;
+    in-out property <bool> minimize-to-lock: true;
+    in-out property <bool> cooldown-on-fail: true;
+    in-out property <int> settings-status-kind: 0;
+    in-out property <string> settings-status-message: "";
+    in-out property <string> app-version-text: "Flower Ribbon v0.1.0-alpha.2 (Binary Format v1)";
 
     // Callbacks
+    callback dismiss-onboarding();
+    callback replay-onboarding();
+
     callback pick-hide-cover();
-    callback pick-hide-payload();
+    callback add-hide-pack-files();
+    callback remove-hide-pack-file(int);
+    callback clear-hide-pack-files();
     callback pick-hide-output();
     callback hide-password-edited(string);
     callback run-hide();
 
     callback pick-extract-stego();
-    callback pick-extract-out-dir();
-    callback run-extract();
+    callback run-unlock-vault();
+    callback lock-and-wipe-vault();
+    callback toggle-vault-item(int);
+    callback select-all-vault(bool);
+    callback preview-vault-item(int);
+    callback close-ram-preview();
+    callback copy-ram-preview-text();
+    callback extract-vault-selected();
+    callback extract-vault-all();
+    callback repack-vault-fresh-cover();
 
     callback pick-analyze-cover();
     callback pick-analyze-payload();
     callback run-analyze();
 
     callback refresh-hide-budget();
+    callback save-portable-settings();
+    callback reset-portable-settings();
 
-    HorizontalLayout {
-        // Sidebar Navigation
-        Rectangle {
-            width: 210px;
-            background: RibbonTheme.bg-sidebar;
-            border-width: 1px;
-            border-color: RibbonTheme.border-soft;
+    key-scope := FocusScope {
+        width: parent.width;
+        height: parent.height;
 
-            VerticalLayout {
-                padding: 16px;
-                spacing: 8px;
+        key-pressed(event) => {
+            if (event.text == Key.Escape && root.show-onboarding) {
+                root.dismiss-onboarding();
+                return accept;
+            }
+            if (event.modifiers.control && (event.text == "l" || event.text == "L") && root.vault-unlocked) {
+                root.lock-and-wipe-vault();
+                return accept;
+            }
+            reject
+        }
 
-                HorizontalLayout {
-                    spacing: 10px;
-                    padding-bottom: 12px;
-                    FlowerMark { size: 36px; }
-                    VerticalLayout {
-                        alignment: center;
-                        Text {
-                            text: "Flower Ribbon";
-                            font-size: 15px;
-                            font-weight: 700;
-                            color: RibbonTheme.text-primary;
+        HorizontalLayout {
+            // Sidebar Navigation
+            Rectangle {
+                width: 218px;
+                background: RibbonTheme.bg-sidebar;
+                border-width: 1px;
+                border-color: RibbonTheme.border-soft;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        padding-bottom: 10px;
+                        FlowerMark {
+                            size: 36px;
+                            pulse: root.busy;
                         }
+                        VerticalLayout {
+                            alignment: center;
+                            Text {
+                                text: RibbonTheme.discreet-mode ? "Image Viewer" : "Flower Ribbon";
+                                font-size: 15px;
+                                font-weight: 700;
+                                color: RibbonTheme.text-primary;
+                            }
+                            Text {
+                                text: "v0.1.0-alpha.2 • Portable";
+                                font-size: 11px;
+                                color: RibbonTheme.text-secondary;
+                            }
+                        }
+                    }
+
+                    NavButton { label: "Hide"; icon-name: "hide"; active: root.active-tab == 0; clicked => { root.active-tab = 0; } }
+                    NavButton { label: "Vault / Open"; icon-name: "vault"; active: root.active-tab == 1; clicked => { root.active-tab = 1; } }
+                    NavButton { label: "Analyze"; icon-name: "analyze"; active: root.active-tab == 2; clicked => { root.active-tab = 2; } }
+                    NavButton { label: "Settings"; icon-name: "settings"; active: root.active-tab == 3; clicked => { root.active-tab = 3; } }
+                    NavButton { label: "About"; icon-name: "about"; active: root.active-tab == 4; clicked => { root.active-tab = 4; } }
+
+                    Rectangle { vertical-stretch: 1; background: transparent; }
+
+                    if root.busy : VerticalLayout {
+                        spacing: 6px;
                         Text {
-                            text: "v0.1.0-alpha.1 • Prototype";
+                            text: "Processing (Argon2id / STC)...";
                             font-size: 11px;
                             color: RibbonTheme.text-secondary;
                         }
+                        ProgressIndicator {
+                            indeterminate: true;
+                        }
+                    }
+
+                    // UX-6: Portable Mode Status Pill
+                    Rectangle {
+                        height: 26px;
+                        border-radius: RibbonTheme.radius-pill;
+                        background: RibbonTheme.bg-card-soft;
+                        border-width: 1px;
+                        border-color: RibbonTheme.border-soft;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            Text {
+                                text: root.portable-saved-on-disk ? "Portable • Local JSON" : "Portable • RAM Only";
+                                font-size: 10px;
+                                font-weight: 600;
+                                color: RibbonTheme.text-secondary;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
                     }
                 }
+            }
 
-                NavButton { label: "Hide"; active: root.active-tab == 0; clicked => { root.active-tab = 0; } }
-                NavButton { label: "Extract"; active: root.active-tab == 1; clicked => { root.active-tab = 1; } }
-                NavButton { label: "Analyze"; active: root.active-tab == 2; clicked => { root.active-tab = 2; } }
-                NavButton { label: "Settings"; active: root.active-tab == 3; clicked => { root.active-tab = 3; } }
-                NavButton { label: "About"; active: root.active-tab == 4; clicked => { root.active-tab = 4; } }
+            // Main Content Pane + Optional Backdrop Pattern
+            Rectangle {
+                horizontal-stretch: 1;
+                background: RibbonTheme.bg-canvas;
+                clip: true;
 
-                Rectangle { vertical-stretch: 1; background: transparent; }
+                BackgroundPattern {
+                    width: parent.width;
+                    height: parent.height;
+                }
 
-                if root.busy : VerticalLayout {
-                    spacing: 6px;
-                    Text {
-                        text: "Processing (Argon2id / PNG)...";
-                        font-size: 11px;
-                        color: RibbonTheme.text-secondary;
-                    }
-                    ProgressIndicator {
-                        indeterminate: true;
-                    }
+                if root.active-tab == 0 : HideView {
+                    width: parent.width;
+                    height: parent.height;
+                    busy: root.busy;
+                    cover-path: root.hide-cover-path;
+                    cover-info: root.hide-cover-info;
+                    cover-preview: root.hide-cover-preview;
+                    has-cover-preview: root.hide-has-cover-preview;
+                    pack-files: root.hide-pack-files;
+                    pack-summary: root.hide-pack-summary;
+                    output-path: root.hide-output-path;
+                    password <=> root.hide-password;
+                    password-strength: root.hide-password-strength;
+                    password-label: root.hide-password-label;
+                    budget-tier: root.hide-budget-tier;
+                    budget-ratio: root.hide-budget-ratio;
+                    budget-bpp: root.hide-budget-bpp;
+                    budget-label: root.hide-budget-label;
+                    budget-bloom-state: root.hide-budget-bloom-state;
+                    budget-coaching-tip: root.hide-budget-coaching-tip;
+                    status-kind: root.hide-status-kind;
+                    status-message: root.hide-status-message;
+
+                    pick-cover => { root.pick-hide-cover(); }
+                    add-pack-files => { root.add-hide-pack-files(); }
+                    remove-pack-file(idx) => { root.remove-hide-pack-file(idx); }
+                    clear-pack-files => { root.clear-hide-pack-files(); }
+                    pick-output => { root.pick-hide-output(); }
+                    password-edited(val) => { root.hide-password-edited(val); }
+                    run-hide => { root.run-hide(); }
+                }
+
+                if root.active-tab == 1 : ExtractView {
+                    width: parent.width;
+                    height: parent.height;
+                    busy: root.busy;
+                    stego-path: root.extract-stego-path;
+                    stego-preview: root.extract-stego-preview;
+                    has-stego-preview: root.extract-has-stego-preview;
+                    password <=> root.extract-password;
+                    vault-unlocked: root.vault-unlocked;
+                    vault-files: root.vault-files;
+                    vault-summary-text: root.vault-summary-text;
+                    shake-x: root.vault-shake-x;
+                    cooldown-secs: root.vault-cooldown-secs;
+                    idle-secs-remaining: root.vault-idle-secs-remaining;
+                    ram-preview-kind: root.ram-preview-kind;
+                    ram-preview-title: root.ram-preview-title;
+                    ram-preview-text: root.ram-preview-text;
+                    ram-preview-note: root.ram-preview-note;
+                    ram-preview-image: root.ram-preview-image;
+                    clipboard-clear-secs: root.clipboard-clear-secs;
+                    status-kind: root.extract-status-kind;
+                    status-message: root.extract-status-message;
+
+                    pick-stego => { root.pick-extract-stego(); }
+                    run-unlock => { root.run-unlock-vault(); }
+                    lock-and-wipe => { root.lock-and-wipe-vault(); }
+                    toggle-vault-item(idx) => { root.toggle-vault-item(idx); }
+                    select-all-vault(v) => { root.select-all-vault(v); }
+                    preview-vault-item(idx) => { root.preview-vault-item(idx); }
+                    close-ram-preview => { root.close-ram-preview(); }
+                    copy-ram-preview-text => { root.copy-ram-preview-text(); }
+                    extract-selected => { root.extract-vault-selected(); }
+                    extract-all => { root.extract-vault-all(); }
+                    repack-fresh-cover => { root.repack-vault-fresh-cover(); }
+                }
+
+                if root.active-tab == 2 : AnalyzeView {
+                    width: parent.width;
+                    height: parent.height;
+                    busy: root.busy;
+                    cover-path: root.analyze-cover-path;
+                    payload-path: root.analyze-payload-path;
+                    password <=> root.analyze-password;
+                    cover-preview: root.analyze-cover-preview;
+                    has-cover-preview: root.analyze-has-cover-preview;
+                    stego-preview: root.analyze-stego-preview;
+                    has-stego-preview: root.analyze-has-stego-preview;
+                    diff-preview: root.analyze-diff-preview;
+                    has-diff-preview: root.analyze-has-diff-preview;
+                    show-diff-heatmap <=> root.analyze-show-diff-heatmap;
+                    metric-psnr: root.analyze-psnr;
+                    metric-ssim: root.analyze-ssim;
+                    metric-size-delta: root.analyze-size-delta;
+                    metric-bpp: root.analyze-bpp;
+                    metric-mod-rate: root.analyze-mod-rate;
+                    metric-steganalysis: root.analyze-steganalysis;
+                    metric-timing: root.analyze-timing;
+                    metric-integrity: root.analyze-integrity;
+                    status-kind: root.analyze-status-kind;
+                    status-message: root.analyze-status-message;
+
+                    pick-cover => { root.pick-analyze-cover(); }
+                    pick-payload => { root.pick-analyze-payload(); }
+                    run-analyze => { root.run-analyze(); }
+                }
+
+                if root.active-tab == 3 : SettingsView {
+                    width: parent.width;
+                    height: parent.height;
+                    compression-level <=> root.compression-level;
+                    max-decompressed-mb <=> root.max-decompressed-mb;
+                    oxipng-preset <=> root.oxipng-preset;
+                    png-mode <=> root.png-mode;
+                    experimental-cascade-available: root.experimental-cascade-available;
+                    experimental-cascade <=> root.experimental-cascade;
+                    show-onboarding-on-startup <=> root.show-onboarding-on-startup;
+                    strip-timestamps <=> root.strip-timestamps;
+                    idle-lock-minutes <=> root.idle-lock-minutes;
+                    minimize-to-lock <=> root.minimize-to-lock;
+                    cooldown-on-fail <=> root.cooldown-on-fail;
+                    portable-saved-on-disk: root.portable-saved-on-disk;
+                    settings-status-kind: root.settings-status-kind;
+                    settings-status-message: root.settings-status-message;
+                    settings-changed => { root.refresh-hide-budget(); }
+                    replay-onboarding => { root.replay-onboarding(); }
+                    save-portable-settings => { root.save-portable-settings(); }
+                    reset-portable-settings => { root.reset-portable-settings(); }
+                }
+
+                if root.active-tab == 4 : AboutView {
+                    width: parent.width;
+                    height: parent.height;
+                    version-text: root.app-version-text;
+                    replay-onboarding => { root.replay-onboarding(); }
                 }
             }
         }
 
-        // Main Content Pane
-        Rectangle {
-            horizontal-stretch: 1;
-            background: RibbonTheme.bg-canvas;
-
-            if root.active-tab == 0 : HideView {
-                busy: root.busy;
-                cover-path: root.hide-cover-path;
-                cover-info: root.hide-cover-info;
-                cover-preview: root.hide-cover-preview;
-                has-cover-preview: root.hide-has-cover-preview;
-                payload-path: root.hide-payload-path;
-                payload-info: root.hide-payload-info;
-                output-path: root.hide-output-path;
-                password <=> root.hide-password;
-                password-strength: root.hide-password-strength;
-                password-label: root.hide-password-label;
-                budget-tier: root.hide-budget-tier;
-                budget-ratio: root.hide-budget-ratio;
-                budget-bpp: root.hide-budget-bpp;
-                budget-label: root.hide-budget-label;
-                status-kind: root.hide-status-kind;
-                status-message: root.hide-status-message;
-
-                pick-cover => { root.pick-hide-cover(); }
-                pick-payload => { root.pick-hide-payload(); }
-                pick-output => { root.pick-hide-output(); }
-                password-edited(val) => { root.hide-password-edited(val); }
-                run-hide => { root.run-hide(); }
-            }
-
-            if root.active-tab == 1 : ExtractView {
-                busy: root.busy;
-                stego-path: root.extract-stego-path;
-                stego-preview: root.extract-stego-preview;
-                has-stego-preview: root.extract-has-stego-preview;
-                out-dir: root.extract-out-dir;
-                password <=> root.extract-password;
-                sanitized-preview: root.extract-sanitized-preview;
-                status-kind: root.extract-status-kind;
-                status-message: root.extract-status-message;
-
-                pick-stego => { root.pick-extract-stego(); }
-                pick-out-dir => { root.pick-extract-out-dir(); }
-                run-extract => { root.run-extract(); }
-            }
-
-            if root.active-tab == 2 : AnalyzeView {
-                busy: root.busy;
-                cover-path: root.analyze-cover-path;
-                payload-path: root.analyze-payload-path;
-                password <=> root.analyze-password;
-                cover-preview: root.analyze-cover-preview;
-                has-cover-preview: root.analyze-has-cover-preview;
-                stego-preview: root.analyze-stego-preview;
-                has-stego-preview: root.analyze-has-stego-preview;
-                metric-psnr: root.analyze-psnr;
-                metric-ssim: root.analyze-ssim;
-                metric-size-delta: root.analyze-size-delta;
-                metric-bpp: root.analyze-bpp;
-                metric-mod-rate: root.analyze-mod-rate;
-                metric-steganalysis: root.analyze-steganalysis;
-                metric-timing: root.analyze-timing;
-                metric-integrity: root.analyze-integrity;
-                status-kind: root.analyze-status-kind;
-                status-message: root.analyze-status-message;
-
-                pick-cover => { root.pick-analyze-cover(); }
-                pick-payload => { root.pick-analyze-payload(); }
-                run-analyze => { root.run-analyze(); }
-            }
-
-            if root.active-tab == 3 : SettingsView {
-                compression-level <=> root.compression-level;
-                max-decompressed-mb <=> root.max-decompressed-mb;
-                oxipng-preset <=> root.oxipng-preset;
-                png-mode <=> root.png-mode;
-                experimental-cascade-available: root.experimental-cascade-available;
-                experimental-cascade <=> root.experimental-cascade;
-                settings-changed => { root.refresh-hide-budget(); }
-            }
-
-            if root.active-tab == 4 : AboutView {
-                version-text: root.app-version-text;
-            }
+        if root.show-onboarding : OnboardingOverlay {
+            width: parent.width;
+            height: parent.height;
+            step <=> root.onboarding-step;
+            show-on-startup <=> root.show-onboarding-on-startup;
+            skip => { root.dismiss-onboarding(); }
+            finish => { root.dismiss-onboarding(); }
         }
     }
 }

@@ -7,10 +7,11 @@ use clap::{Args, Subcommand, ValueEnum};
 use ribbon_core::carrier::StealthBudgetTier;
 use ribbon_core::codec::{CompressionId, DEFAULT_ZSTD_LEVEL, MAX_ZSTD_LEVEL, compress_adaptive};
 use ribbon_core::crypto::aead::{AEAD_TAG_LEN, CASCADE_TAG_OVERHEAD};
+use ribbon_core::format::vault::{RibbonVault, VaultEntry};
 use ribbon_core::format::{CarrierTypeId, EmbeddingMode};
 use ribbon_core::pipeline::{
-    ExtractOptions, HideOptions, detect_carrier_type, extract_auto_to_dir, hide_auto_to_file,
-    inspect_carrier_capacity,
+    ExtractOptions, HideOptions, detect_carrier_type, extract_vault_from_memory,
+    extract_vault_to_dir, hide_vault_to_file, inspect_carrier_capacity,
 };
 use ribbon_eval::report::{evaluate_jpeg_roundtrip, evaluate_png_roundtrip};
 use serde::Serialize;
@@ -44,9 +45,11 @@ impl From<CliPngMode> for EmbeddingMode {
 pub enum Command {
     /// Inspect PNG or Baseline JPEG carrier eligibility, capacity, and stealth budget density.
     Inspect(InspectArgs),
-    /// Compress, encrypt, and embed a payload file into a PNG (v1/v2) or Baseline JPEG.
+    /// Compress, encrypt, and embed one or more payload files into a PNG (v1–v3) or Baseline JPEG.
     Hide(HideArgs),
-    /// Authenticate, decrypt, decompress, and safely extract a hidden payload.
+    /// List files inside an authenticated stego image vault in memory without writing to disk.
+    Ls(LsArgs),
+    /// Authenticate, decrypt, decompress, and safely extract hidden file(s).
     Extract(ExtractArgs),
     /// Run a full round-trip evaluation (PSNR/SSIM/Chi-Square/RS for PNG; bpnzAC/EXIF for JPEG).
     Eval(EvalArgs),
@@ -58,9 +61,9 @@ pub struct InspectArgs {
     #[arg(long, value_name = "IMAGE")]
     pub cover: PathBuf,
 
-    /// Optional payload file to preview exact compressed stealth budget.
+    /// Optional payload file(s) to preview exact compressed stealth budget (repeatable).
     #[arg(long, value_name = "FILE", conflicts_with = "payload_bytes")]
-    pub payload: Option<PathBuf>,
+    pub payload: Vec<PathBuf>,
 
     /// Optional hypothetical payload byte length to preview stealth budget.
     #[arg(long, value_name = "BYTES", conflicts_with = "payload")]
@@ -81,13 +84,21 @@ pub struct HideArgs {
     #[arg(long, value_name = "IMAGE")]
     pub cover: PathBuf,
 
-    /// Secret payload file to embed.
+    /// Secret payload file(s) to embed (repeat for multi-file vault).
     #[arg(long, value_name = "FILE")]
-    pub payload: PathBuf,
+    pub payload: Vec<PathBuf>,
+
+    /// Optional directory whose top-level files are packed into the vault.
+    #[arg(long, value_name = "DIR")]
+    pub payload_dir: Option<PathBuf>,
 
     /// Destination stego image path (written atomically).
     #[arg(long, value_name = "IMAGE")]
     pub out: PathBuf,
+
+    /// Preserve source file modification timestamps inside the vault (default strips timestamps).
+    #[arg(long)]
+    pub keep_timestamps: bool,
 
     /// PNG embedding mode (`png-v1` ±1 LSB, `png-v2` HILL+STC h=7, `png-v3` HILL+STC h=10).
     #[arg(long, value_enum, default_value_t = CliPngMode::PngV1)]
@@ -115,13 +126,35 @@ pub struct ExtractArgs {
     #[arg(long, value_name = "IMAGE")]
     pub stego: PathBuf,
 
-    /// Output directory where the sanitized filename will be written.
+    /// Output directory where sanitized file(s) will be written.
     #[arg(long, value_name = "DIR")]
     pub out_dir: PathBuf,
+
+    /// Extract only matching sanitized or raw filename(s) (repeatable).
+    #[arg(long, value_name = "NAME")]
+    pub only: Vec<String>,
 
     /// Maximum allowed decompressed payload size in MiB (`256` default).
     #[arg(long, default_value_t = 256)]
     pub max_decompressed_mb: u64,
+
+    #[command(flatten)]
+    pub password: PasswordArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct LsArgs {
+    /// Stego PNG or Baseline JPEG image path.
+    #[arg(long, value_name = "IMAGE")]
+    pub stego: PathBuf,
+
+    /// Maximum allowed decompressed vault size in MiB (`256` default).
+    #[arg(long, default_value_t = 256)]
+    pub max_decompressed_mb: u64,
+
+    /// Emit JSON instead of human-readable text.
+    #[arg(long)]
+    pub json: bool,
 
     #[command(flatten)]
     pub password: PasswordArgs,
@@ -230,11 +263,30 @@ struct JpegEvalJson {
     roundtrip_blake3_match: bool,
 }
 
+#[derive(Debug, Serialize)]
+struct LsEntryJson {
+    raw_name: String,
+    sanitized_name: String,
+    raw_bytes: usize,
+    mtime_unix: u64,
+    blake3: String,
+}
+
+#[derive(Debug, Serialize)]
+struct LsJson {
+    payload_kind: &'static str,
+    embedding_mode: String,
+    compression: &'static str,
+    entry_count: usize,
+    entries: Vec<LsEntryJson>,
+}
+
 /// Executes a parsed CLI command, returning a descriptive error message on failure.
 pub fn execute(cmd: Command) -> Result<(), String> {
     match cmd {
         Command::Inspect(args) => run_inspect(args),
         Command::Hide(args) => run_hide(args),
+        Command::Ls(args) => run_ls(args),
         Command::Extract(args) => run_extract(args),
         Command::Eval(args) => run_eval(args),
     }
@@ -273,13 +325,39 @@ fn run_inspect(args: InspectArgs) -> Result<(), String> {
     } else {
         AEAD_TAG_LEN
     };
-    let preview_cipher_bytes = if let Some(payload_path) = &args.payload {
-        let payload = Zeroizing::new(fs::read(payload_path).map_err(|err| {
-            format!("failed to read payload '{}': {err}", payload_path.display())
-        })?);
-        let (_, compressed) =
-            compress_adaptive(&payload, DEFAULT_ZSTD_LEVEL).map_err(|err| err.to_string())?;
-        Some((compressed.len() + tag_overhead) as u64)
+    let preview_cipher_bytes = if !args.payload.is_empty() {
+        let compressed_len = if args.payload.len() == 1 {
+            let payload = Zeroizing::new(fs::read(&args.payload[0]).map_err(|err| {
+                format!(
+                    "failed to read payload '{}': {err}",
+                    args.payload[0].display()
+                )
+            })?);
+            let (_, compressed) =
+                compress_adaptive(&payload, DEFAULT_ZSTD_LEVEL).map_err(|err| err.to_string())?;
+            compressed.len()
+        } else {
+            let mut entries = Vec::with_capacity(args.payload.len());
+            for path in &args.payload {
+                let name = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .ok_or_else(|| "payload filename must be valid UTF-8".to_owned())?;
+                let bytes = fs::read(path).map_err(|err| {
+                    format!("failed to read payload '{}': {err}", path.display())
+                })?;
+                entries.push(
+                    VaultEntry::from_bytes(name, bytes, 0).map_err(|err| err.to_string())?,
+                );
+            }
+            let vault_bytes = (RibbonVault { entries })
+                .to_bytes()
+                .map_err(|err| err.to_string())?;
+            let (_, compressed) = compress_adaptive(&vault_bytes, DEFAULT_ZSTD_LEVEL)
+                .map_err(|err| err.to_string())?;
+            compressed.len()
+        };
+        Some((compressed_len + tag_overhead) as u64)
     } else {
         args.payload_bytes
             .map(|n| n.saturating_add(tag_overhead as u64))
@@ -338,6 +416,25 @@ fn run_inspect(args: InspectArgs) -> Result<(), String> {
 }
 
 fn run_hide(args: HideArgs) -> Result<(), String> {
+    let mut payload_paths = args.payload.clone();
+    if let Some(dir) = &args.payload_dir {
+        let mut dir_files = Vec::new();
+        let rd = fs::read_dir(dir)
+            .map_err(|err| format!("failed to read payload dir '{}': {err}", dir.display()))?;
+        for entry in rd {
+            let entry = entry.map_err(|err| err.to_string())?;
+            let p = entry.path();
+            if p.is_file() {
+                dir_files.push(p);
+            }
+        }
+        dir_files.sort();
+        payload_paths.extend(dir_files);
+    }
+    if payload_paths.is_empty() {
+        return Err("provide at least one `--payload <FILE>` or non-empty `--payload-dir <DIR>`".into());
+    }
+
     let pw = args.password.resolve(true)?;
     let mut opts = HideOptions::default();
     opts.compression_level = args.compression_level;
@@ -345,8 +442,15 @@ fn run_hide(args: HideArgs) -> Result<(), String> {
     opts.embedding_mode = args.mode.into();
     opts.experimental_cascade = args.experimental_cascade;
 
-    let out = hide_auto_to_file(&args.cover, &args.payload, &args.out, pw.as_bytes(), &opts)
-        .map_err(|err| err.to_string())?;
+    let out = hide_vault_to_file(
+        &args.cover,
+        &payload_paths,
+        &args.out,
+        pw.as_bytes(),
+        !args.keep_timestamps,
+        &opts,
+    )
+    .map_err(|err| err.to_string())?;
 
     let rate_unit = match out.carrier_type {
         CarrierTypeId::Png => "bpp",
@@ -365,11 +469,13 @@ fn run_hide(args: HideArgs) -> Result<(), String> {
     }
 
     println!(
-        "Embedded into {} ({}, {:?}, suite={:?}, {}x{}, codec={}, cipher={}B, density={:.4} {rate_unit} [{}], modified={}/{} slots, size={}B)",
+        "Embedded {} file(s) into {} ({}, {:?}, suite={:?}, kind={:?}, {}x{}, codec={}, cipher={}B, density={:.4} {rate_unit} [{}], modified={}/{} slots, size={}B)",
+        payload_paths.len(),
         args.out.display(),
         carrier_label(out.carrier_type),
         out.embedding_mode,
         out.cipher_suite,
+        out.payload_kind,
         out.stats.width,
         out.stats.height,
         compression_label(out.compression),
@@ -383,23 +489,103 @@ fn run_hide(args: HideArgs) -> Result<(), String> {
     Ok(())
 }
 
+fn run_ls(args: LsArgs) -> Result<(), String> {
+    let pw = args.password.resolve(false)?;
+    let stego_bytes = fs::read(&args.stego)
+        .map_err(|err| format!("failed to read stego '{}': {err}", args.stego.display()))?;
+    let mut opts = ExtractOptions::default();
+    opts.max_decompressed_bytes = args.max_decompressed_mb.saturating_mul(1024 * 1024);
+
+    let extracted =
+        extract_vault_from_memory(&stego_bytes, pw.as_bytes(), &opts).map_err(|e| e.to_string())?;
+    let kind_label = match extracted.payload_kind {
+        ribbon_core::format::PayloadKind::SingleFile => "SingleFile",
+        ribbon_core::format::PayloadKind::VaultBundle => "VaultBundle",
+    };
+
+    if args.json {
+        let dto = LsJson {
+            payload_kind: kind_label,
+            embedding_mode: format!("{:?}", extracted.embedding_mode),
+            compression: compression_label(extracted.compression),
+            entry_count: extracted.vault.entries.len(),
+            entries: extracted
+                .vault
+                .entries
+                .iter()
+                .map(|e| LsEntryJson {
+                    raw_name: e.raw_name.clone(),
+                    sanitized_name: e.sanitized_name.clone(),
+                    raw_bytes: e.data.len(),
+                    mtime_unix: e.mtime_unix,
+                    blake3: e.blake3_hex(),
+                })
+                .collect(),
+        };
+        let json = serde_json::to_string_pretty(&dto).map_err(|e| e.to_string())?;
+        println!("{json}");
+    } else {
+        println!(
+            "Vault ({kind_label}, mode={:?}, codec={}, {} file(s)):",
+            extracted.embedding_mode,
+            compression_label(extracted.compression),
+            extracted.vault.entries.len()
+        );
+        for (idx, entry) in extracted.vault.entries.iter().enumerate() {
+            let hex = entry.blake3_hex();
+            println!(
+                "  [{}] {} ({} bytes, mtime={}, blake3={}..)",
+                idx + 1,
+                entry.sanitized_name,
+                entry.data.len(),
+                entry.mtime_unix,
+                &hex[..12]
+            );
+        }
+    }
+    Ok(())
+}
+
 fn run_extract(args: ExtractArgs) -> Result<(), String> {
     let pw = args.password.resolve(false)?;
     let mut opts = ExtractOptions::default();
     opts.max_decompressed_bytes = args.max_decompressed_mb.saturating_mul(1024 * 1024);
 
-    let (dest_path, extracted) =
-        extract_auto_to_dir(&args.stego, &args.out_dir, pw.as_bytes(), &opts)
+    let filter = if args.only.is_empty() {
+        None
+    } else {
+        Some(args.only.as_slice())
+    };
+    let (written_paths, extracted) =
+        extract_vault_to_dir(&args.stego, &args.out_dir, pw.as_bytes(), filter, &opts)
             .map_err(|err| err.to_string())?;
 
-    println!(
-        "Extracted {} ({} bytes, codec={}, mode={:?}, suite={:?})",
-        dest_path.display(),
-        extracted.data.len(),
-        compression_label(extracted.compression),
-        extracted.embedding_mode,
-        extracted.cipher_suite,
-    );
+    if written_paths.len() == 1 {
+        let matched = extracted
+            .vault
+            .entries
+            .iter()
+            .find(|e| written_paths[0].ends_with(&e.sanitized_name))
+            .map(|e| e.data.len())
+            .unwrap_or(0);
+        println!(
+            "Extracted {} ({} bytes, codec={}, mode={:?}, suite={:?})",
+            written_paths[0].display(),
+            matched,
+            compression_label(extracted.compression),
+            extracted.embedding_mode,
+            extracted.cipher_suite,
+        );
+    } else {
+        println!(
+            "Extracted {} files into {} (codec={}, mode={:?}, suite={:?})",
+            written_paths.len(),
+            args.out_dir.display(),
+            compression_label(extracted.compression),
+            extracted.embedding_mode,
+            extracted.cipher_suite,
+        );
+    }
     Ok(())
 }
 

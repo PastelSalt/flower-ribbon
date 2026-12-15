@@ -21,6 +21,13 @@ This directory contains modularized, per-phase execution plans. This initial cre
 | Phase 5 | [`phase-5-jpeg-adaptive-png.md`](./phase-5-jpeg-adaptive-png.md) | `v1.1 Carrier Expansion` | `Completed` | Phase 4 | Shared `carrier/stc.rs`, PNG v2 (HILL + Binary STC $h=7$), `carrier/jpeg` (Baseline DCT + UERD + Wet-Paper STC) |
 | Phase 6 | [`phase-6-experimental-backlog.md`](./phase-6-experimental-backlog.md) | `Experimental / Backlog` | `Completed` | Phase 5 | PNG v3 (`STC h=10` & ternary `±1`), `aegis` randomized cascade (`pure-rust`), quarantined `ascon-aead`, OpenZL/Dual-Ribbon R&D |
 
+## Refinement Plans (Post-Alpha 1)
+
+| Plan | Plan Document | Target Version | Status | Focus |
+| --- | --- | --- | --- | --- |
+| Alpha 2 Refinement | [`alpha-2-refinement.md`](./alpha-2-refinement.md) | `v0.1.0-alpha.2` (`v2`) | `Completed` | UI/UX focus (`Opt-1`–`Opt-5`, `UX-1`/`3`/`4`/`5`/`6`/`7`: skippable onboarding, `"Ribbon-Wrap"` unlock, themes/patterns, Bloom gauge, diff heatmap) + portable `.exe`, multi-file `RibbonVault`, clean-image trick |
+| Alpha 3 Draft | [`alpha-3-decoy-vault.md`](./alpha-3-decoy-vault.md) | `v0.1.0-alpha.3` | `Draft` | Strictly optional / opt-in Dual-Password Decoy Vault ("Dual-Ribbon"), PNG `v4` ternary `±1` STC, `UX-2` in-window drop, `UX-8` passphrase generator & CI release backlog |
+
 ## Global Rules Across All Phases
 
 1. **Verification Gate:** Never mark a phase complete until all commands in its **Verification & Test Plan** pass cleanly.

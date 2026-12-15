@@ -210,3 +210,101 @@
   * `MODIFIED`: `LOG.md`, `README.md`, `CODEMAP.md`, `docs/plans/README.md` — Updated contributor attributions to `PastelSalt` and labeled the repository as Alpha 1 (`v0.1.0-alpha.1`).
 * **Validation:** `rg -i -n "antigravity"` (`0` matches in tracked files), `cargo clippy --workspace --all-targets -- -D warnings` (`0` warnings), `cargo test -p ribbon-ui` (`3 passed; 0 failed`), `cargo test -p ribbon-cli --bin ribbon-cli` (`1 passed; 0 failed`).
 * **Branch / Commit Ref:** `main` (`v0.1.0-alpha.1` tag)
+
+
+
+### `[2026-12-14 21:33 PHT]` — Alpha 2 Refinement Plan (`v0.1.0-alpha.2` Proposal)
+* **Author / Contributor:** PastelSalt
+* **Category:** `Docs`
+* **Summary:** Authored `docs/plans/alpha-2-refinement.md` proposing focused Alpha 2 refinements over the Alpha 1 (`v0.1.0-alpha.1`) baseline: zero-install portable Windows packaging, backwards-compatible multi-file image vault (`RibbonVault` at Manifest offset `246` + unified GUI File Manager), uniform clean-image password prompting to deter probing, and optional UX/security enhancements awaiting user selection.
+* **Files Changed:**
+  * `ADDED`: `docs/plans/alpha-2-refinement.md` — Detailed Alpha 2 (`v0.1.0-alpha.2`) refinement plan (Workstreams A–D, binary vault extension, test/verification criteria).
+  * `MODIFIED`: `docs/plans/README.md`, `CODEMAP.md`, `LOG.md` — Indexed `alpha-2-refinement.md` and recorded this documentation update.
+* **Branch / Commit Ref:** `main` (`uncommitted draft pending user review`)
+
+
+
+### `[2026-12-14 21:50 PHT]` — Lock Approved Scope for Alpha 2 Refinement Plan (`Opt-1`–`Opt-5`)
+* **Author / Contributor:** PastelSalt
+* **Category:** `Docs`
+* **Summary:** Updated `docs/plans/alpha-2-refinement.md` and `docs/plans/README.md` to mark the Alpha 2 refinement plan `Approved` with `Opt-1` through `Opt-5` included in scope (`Opt-6` deferred to Alpha 3), prior to beginning implementation.
+* **Files Changed:**
+  * `MODIFIED`: `docs/plans/alpha-2-refinement.md`, `docs/plans/README.md`, `LOG.md` — Locked approved Alpha 2 (`v0.1.0-alpha.2`) scope (`Opt-1`–`Opt-5`).
+* **Branch / Commit Ref:** `main` (`awaiting start command for implementation`)
+
+
+
+### `[2026-12-14 22:01 PHT]` — Alpha 3 Draft Plan (`v0.1.0-alpha.3` Dual-Ribbon Decoy Vault)
+* **Author / Contributor:** PastelSalt
+* **Category:** `Docs`
+* **Summary:** Authored `docs/plans/alpha-3-decoy-vault.md` as an experimental/R&D draft for Alpha 3 covering Dual-Password Plausible Deniability (`Opt-6` Dual-Ribbon via shared Region 1, domain-separated hidden BLAKE3 keys, and zero-collision Wet-Paper STC masking), optional `PNG v4` ternary `±1` STC capacity recovery, and CI portable release automation; indexed in `docs/plans/README.md` and `CODEMAP.md`.
+* **Files Changed:**
+  * `ADDED`: `docs/plans/alpha-3-decoy-vault.md` — Draft Alpha 3 (`v0.1.0-alpha.3`) Dual-Ribbon decoy vault architecture, CLI/GUI UX guardrails, and open design questions.
+  * `MODIFIED`: `docs/plans/README.md`, `CODEMAP.md`, `LOG.md` — Indexed `alpha-3-decoy-vault.md` and recorded this draft creation.
+* **Branch / Commit Ref:** `main` (`uncommitted draft docs pending review`)
+
+
+
+### `[2026-12-14 22:03 PHT]` — Clarify Alpha 3 Decoy Vault as Strictly Optional / Opt-In
+* **Author / Contributor:** PastelSalt
+* **Category:** `Docs`
+* **Summary:** Updated `docs/plans/alpha-3-decoy-vault.md` and `docs/plans/README.md` to state explicitly that the Dual-Password Decoy Vault (`Opt-6` Dual-Ribbon) is strictly optional / off-by-default across CLI and GUI, preserving single-vault behavior as the default.
+* **Files Changed:**
+  * `MODIFIED`: `docs/plans/alpha-3-decoy-vault.md`, `docs/plans/README.md`, `LOG.md` — Clarified opt-in decoy vault defaults.
+* **Branch / Commit Ref:** `main` (`uncommitted draft docs pending review`)
+
+
+
+### `[2026-12-14 22:06 PHT]` — Expand Alpha 2 Plan with UI/UX Focus (Startup Onboarding, Themes & Custom Icons)
+* **Author / Contributor:** PastelSalt
+* **Category:** `Docs`
+* **Summary:** Expanded `docs/plans/alpha-2-refinement.md` and `docs/plans/README.md` to make UI/UX polish and personalization the central theme of Alpha 2 (`v0.1.0-alpha.2`), adding Workstream E: an always-on skippable startup onboarding walkthrough (with smart bypass on `Opt-1` direct image launch and a Replay button), 4 built-in reactive color themes + custom accent swatches, pure-Slint vector icons, and reduced-motion-aware micro-animations.
+* **Files Changed:**
+  * `MODIFIED`: `docs/plans/alpha-2-refinement.md`, `docs/plans/README.md`, `LOG.md` — Added Workstream E (onboarding tutorial, themes/accents, custom icons/animations) and updated verification criteria.
+* **Branch / Commit Ref:** `main` (`awaiting start command for Alpha 2 implementation`)
+
+
+
+### `[2026-12-14 22:08 PHT]` — Add Optional Canvas Background Patterns to Alpha 2 Plan
+* **Author / Contributor:** PastelSalt
+* **Category:** `Docs`
+* **Summary:** Added optional canvas background pattern customization (`components/background_pattern.slint`: `None (Solid)`, `Soft Polka Dots`, `Diagonal Ribbon Stripes`, `Petal Watermark`, `Ambient Glow`) to Workstream E and Section 7/8 of `docs/plans/alpha-2-refinement.md`, with automatic neutral fallback under `Opt-5` Discreet Viewer Mode.
+* **Files Changed:**
+  * `MODIFIED`: `docs/plans/alpha-2-refinement.md`, `LOG.md` — Documented optional canvas background pattern presets and verification criteria.
+* **Branch / Commit Ref:** `main` (`awaiting start command for Alpha 2 implementation`)
+
+
+
+### `[2026-12-14 22:13 PHT]` — Comparative Ecosystem UX Research & Brand UI/UX Proposals
+* **Author / Contributor:** PastelSalt
+* **Category:** `Docs`
+* **Summary:** Expanded `docs/RESEARCH.md` with Section 7 (comparative research across OpenStego, OpenPuff, SilentEye, Steghide, Picocrypt, Cryptomator, VeraCrypt, and KeePassXC) and Section 8 (`PastelSalt` / Flower Ribbon stationery & keepsake brand pillars plus 8 original UI/UX proposals `UX-1` through `UX-8` for Alpha 2+); synced `CODEMAP.md` and `LOG.md`.
+* **Files Changed:**
+  * `MODIFIED`: `docs/RESEARCH.md` — Added Sections 7 (comparative ecosystem analysis) and 8 (brand identity & `UX-1`–`UX-8` proposals).
+  * `MODIFIED`: `CODEMAP.md`, `LOG.md` — Updated `docs/RESEARCH.md` description and logged this research update.
+* **Branch / Commit Ref:** `main` (`uncommitted draft docs pending review`)
+
+
+
+### `[2026-12-15 05:14 PHT]` — Fold Recommended Brand UI/UX Proposals (`UX-1/3/4/5/6/7`) into Alpha 2 Plan (`v2`)
+* **Author / Contributor:** PastelSalt
+* **Category:** `Docs`
+* **Summary:** Upgraded `docs/plans/alpha-2-refinement.md` to Plan Version `v2`, incorporating the recommended `PastelSalt` UI/UX proposals from `docs/RESEARCH.md` (`UX-1` Ribbon-Wrap unlock, `UX-3` Bloom capacity gauge, `UX-4` 15s clipboard auto-clear in RAM Keepsake Drawer, `UX-5` Paper & Ink Theme Studio live preview, `UX-6` portable badge + minimize-to-lock, `UX-7` amplified pixel-difference heatmap) while deferring `UX-2` and `UX-8` cleanly to `docs/plans/alpha-3-decoy-vault.md`.
+* **Files Changed:**
+  * `MODIFIED`: `docs/plans/alpha-2-refinement.md`, `docs/plans/alpha-3-decoy-vault.md`, `docs/plans/README.md`, `LOG.md` — Consolidated Alpha 2 (`v2`) and Alpha 3 plan docs without touching implementation code.
+* **Branch / Commit Ref:** `main` (`awaiting start command for Alpha 2 implementation`)
+
+
+### `[2026-12-15 08:01 PHT]` — Implement Alpha 2 (`v0.1.0-alpha.2`): Portable Packaging, Multi-File `RibbonVault`, Clean-Image Trick & `PastelSalt` UI/UX Studio
+* **Author / Contributor:** PastelSalt
+* **Category:** `Feat`
+* **Summary:** Completed all implementation and automated verification for Alpha 2 (`v0.1.0-alpha.2`, Plan `v2`): (A) zero-install portable Windows `x86_64` build with `+crt-static`, embedded `.ico`/version resource (`winresource`), adjacent `ribbon-settings.json`, `Portable • RAM Only / Local JSON` status pill, and `scripts/package-portable.ps1`; (B) backwards-compatible multi-file `RibbonVault` (`RVLT`, `PayloadKind` at Manifest offset `246`, bomb/entry caps, per-entry BLAKE3 verification, CLI repeatable `--payload` / `--payload-dir`, `ls`, `extract --only`, and GUI Pack Queue / Vault File Manager); (C) uniform clean-image password prompt with constant-cost Argon2id verification, zero-oracle failure, and progressive `1s->4s` cooldown + card shake; (D/E) always-on skippable 4-step startup onboarding tutorial (bypassed on `Opt-1` direct image launch), 4 built-in themes (`Sakura Blossom`, `Lavender Mist`, `Matcha Cream`, `Midnight Petal`) + live `"Paper & Ink"` preview (`UX-5`), optional canvas background patterns, pure-Slint vector `RibbonIcon`s, `"Ribbon-Wrap"` unlock (`UX-1`), Signature Bloom Capacity Gauge (`UX-3`), zero-disk RAM `"Keepsake Drawer"` preview + 15s `arboard` clipboard auto-clear (`Opt-2` + `UX-4`), idle/minimize/`Ctrl+L` auto-lock (`Opt-3` + `UX-6`), default timestamp stripping (`Opt-4`), Discreet Viewer appearance toggle (`Opt-5`), and amplified pixel-diff heatmap in `Analyze` (`UX-7`).
+* **Checks & Portable Audit:**
+  * `cargo clippy --workspace --all-targets -- -D warnings`: **0 warnings** (`default` and `--features experimental-cascade`).
+  * `cargo test --workspace`: **56 passed, 0 failed, 1 ignored** (`ribbon-core` 30, `ribbon-eval` 7, `ribbon-cli` 1, `ribbon-ui` 4, `bench_v1_vs_v2` 1, `experimental_cascade` 1 + 1 opt-in benchmark ignored, `fault_matrix` 5, `roundtrip_jpeg` 2, `roundtrip_png` 3, `vault_roundtrip` 2).
+  * `cargo test --workspace --features experimental-cascade`: **58 passed, 0 failed, 1 ignored** (`ribbon-core` 31, `experimental_cascade` 2 + 1 opt-in benchmark ignored).
+  * `.\scripts\package-portable.ps1` + `dumpbin /dependents`: Produced `dist/flower-ribbon-v0.1.0-alpha.2-win64-portable.zip` (`8,263,006` B, SHA-256 `f1dc11bad916db35b0ffa616051ca18d6c39fbd1cea3caa8ed5f969b0988b354`), `ribbon-ui.exe` (`14,656,512` B, SHA-256 `5c00b523576082071d516bcb0c05dd9a76bfb58f0a12a4ffe369c9ed59ff6a20`), and `ribbon-cli.exe` (`2,206,208` B, SHA-256 `96fc367f0edc41ec4422ee6efe80306b6f5045b5f7763f547d4f2b42b420225b`); `dumpbin` confirmed zero `VCRUNTIME140*.dll` / `MSVCP140*.dll` dependencies on both binaries.
+* **Files Changed:**
+  * `CREATED`: `crates/ribbon-core/src/format/vault.rs`, `apps/ribbon-ui/assets/flower_ribbon.ico`, `apps/ribbon-ui/src/portable.rs`, `apps/ribbon-ui/ui/components/{icons,background_pattern}.slint`, `apps/ribbon-ui/ui/views/onboarding.slint`, `scripts/package-portable.ps1`, `tests/vault_roundtrip.rs`.
+  * `MODIFIED`: `Cargo.toml`, `Cargo.lock`, `.cargo/config.toml`, `.gitignore`, `crates/ribbon-core/src/format/mod.rs`, `crates/ribbon-core/src/pipeline.rs`, `apps/ribbon-cli/{Cargo.toml,src/commands.rs}`, `apps/ribbon-ui/{Cargo.toml,build.rs,src/{main,state,worker}.rs,ui/{app,theme}.slint,ui/components/widgets.slint,ui/views/{about,analyze,extract,hide,settings}.slint}`, `docs/plans/{alpha-2-refinement,README}.md`, `CODEMAP.md`, `README.md`, `LOG.md`.
+* **Branch / Commit Ref:** `main` (`Alpha 2 local commit`)

@@ -1,6 +1,7 @@
 //! Versioned binary framing (`BootstrapBlock`, `Manifest`) and AAD builders.
 
 pub mod sanitize;
+pub mod vault;
 
 use zeroize::{Zeroize, Zeroizing};
 
@@ -16,7 +17,30 @@ pub const BOOTSTRAP_LEN: usize = 40;
 /// Maximum UTF-8 byte length of the preserved filename in the Manifest.
 pub const MAX_FILENAME_LEN: usize = 128;
 
-const RESERVED_LEN: usize = 10;
+const RESERVED_LEN: usize = 9;
+
+/// Payload framing kind stored at Manifest offset `246`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[repr(u8)]
+pub enum PayloadKind {
+    /// Legacy/compact single-file raw or Zstd payload stream (`Alpha 1` compatible).
+    #[default]
+    SingleFile = 0x00,
+    /// Multi-file `RibbonVault` (`RVLT`) bundle packed inside Region 3.
+    VaultBundle = 0x01,
+}
+
+impl TryFrom<u8> for PayloadKind {
+    type Error = RibbonError;
+
+    fn try_from(value: u8) -> Result<Self> {
+        match value {
+            0x00 => Ok(Self::SingleFile),
+            0x01 => Ok(Self::VaultBundle),
+            _ => Err(RibbonError::AuthenticationFailed),
+        }
+    }
+}
 
 /// Pinned carrier format identifier bound into Manifest AAD.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,6 +148,8 @@ pub struct Manifest {
     pub filename: String,
     /// Region 3 steganographic embedding mode.
     pub embedding_mode: EmbeddingMode,
+    /// Region 3 payload framing kind (`SingleFile` = `0x00`, `VaultBundle` = `0x01`).
+    pub payload_kind: PayloadKind,
 }
 
 impl Drop for Manifest {
@@ -168,7 +194,8 @@ impl Manifest {
         buf[116] = fname_bytes.len() as u8;
         buf[117..117 + fname_bytes.len()].copy_from_slice(fname_bytes);
         buf[245] = self.embedding_mode as u8;
-        // Bytes 246..256 (`reserved`) remain zeroed.
+        buf[246] = self.payload_kind as u8;
+        // Bytes 247..256 (`reserved`) remain zeroed.
 
         Ok(buf)
     }
@@ -218,7 +245,8 @@ impl Manifest {
             .to_owned();
 
         let embedding_mode = EmbeddingMode::try_from(bytes[245])?;
-        if bytes[246..246 + RESERVED_LEN] != [0u8; RESERVED_LEN] {
+        let payload_kind = PayloadKind::try_from(bytes[246])?;
+        if bytes[247..247 + RESERVED_LEN] != [0u8; RESERVED_LEN] {
             return Err(RibbonError::AuthenticationFailed);
         }
 
@@ -233,6 +261,7 @@ impl Manifest {
             payload_master_key,
             filename,
             embedding_mode,
+            payload_kind,
         })
     }
 }
@@ -258,8 +287,8 @@ pub fn payload_aad(manifest_aead_tag: &[u8; AEAD_TAG_LEN], format_version: u16) 
 #[cfg(test)]
 mod tests {
     use super::{
-        BOOTSTRAP_LEN, BootstrapBlock, CarrierTypeId, EmbeddingMode, Manifest, manifest_aad,
-        payload_aad,
+        BOOTSTRAP_LEN, BootstrapBlock, CarrierTypeId, EmbeddingMode, Manifest, PayloadKind,
+        manifest_aad, payload_aad,
     };
     use crate::FORMAT_VERSION;
     use crate::codec::CompressionId;
@@ -284,6 +313,7 @@ mod tests {
             payload_master_key: [0x9Au8; 32],
             filename: "艦上LOYALTY.txt".to_owned(),
             embedding_mode: EmbeddingMode::PngV1Lsb,
+            payload_kind: PayloadKind::SingleFile,
         }
     }
 
@@ -300,12 +330,14 @@ mod tests {
         assert_eq!(raw[116], 17); // UTF-8 length of "艦上LOYALTY.txt"
         assert_eq!(&raw[117..134], "艦上LOYALTY.txt".as_bytes());
         assert_eq!(raw[245], 0x01);
-        assert_eq!(&raw[246..256], &[0u8; 10]);
+        assert_eq!(raw[246], 0x00);
+        assert_eq!(&raw[247..256], &[0u8; 9]);
 
         let parsed = Manifest::from_bytes(&raw).unwrap();
         assert_eq!(parsed.filename, "艦上LOYALTY.txt");
         assert_eq!(parsed.payload_cipher_len, 4096);
         assert_eq!(parsed.embedding_mode, EmbeddingMode::PngV1Lsb);
+        assert_eq!(parsed.payload_kind, PayloadKind::SingleFile);
 
         // Full 272-byte AEAD round-trip
         let boot = BootstrapBlock {

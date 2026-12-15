@@ -4,8 +4,13 @@ Flower Ribbon is a native Windows (`x86_64`) steganography utility and empirical
 
 ## Current Status
 
-**Alpha 1 (`v0.1.0-alpha.1`) — Early Prototype (Phases 0–6 Complete)** | Maintainer: `PastelSalt`  
-Flower Ribbon is an early alpha prototype covering Phases 0–6: it supports 8-bit non-interlaced RGB/RGBA PNGs (`png-v1` ±1 LSB, `png-v2` HILL + STC `h = 7`, and `png-v3` HILL + STC `h = 10`) and Baseline (`SOF0`) JPEGs (`dct-io` + UERD + Wet-Paper STC `h = 7` with EXIF/APP preservation), wrapped in `ribbon-cli` and the native Slint `1.19` desktop UI. Opt-in Cargo features gate `experimental-cascade` (`AEGIS-256` ↔ `XChaCha20-Poly1305`) and quarantined `research-ascon` (`ascon-aead`) without affecting default builds. Expect CLI/GUI UX and experimental features to evolve across alpha releases (see [`docs/plans/README.md`](./docs/plans/README.md) and [`docs/benchmarks-phase6.md`](./docs/benchmarks-phase6.md)).
+**Alpha 2 (`v0.1.0-alpha.2`) — Portable Refinement & Vault UI/UX Update** | Maintainer: `PastelSalt`  
+Alpha 2 refines the Phases 0–6 steganography engine (`PNG v1/v2/v3` + Baseline `SOF0` JPEG + opt-in `AEGIS-256` cascade) into a **zero-install portable Windows utility** (`+crt-static`, zero Registry/`%AppData%` writes, optional adjacent `ribbon-settings.json`, embedded multi-size `.ico`, and `scripts/package-portable.ps1`). It adds:
+- **Multi-file `RibbonVault` (`RVLT`) & File Manager UI:** Hide multiple files inside one PNG/JPEG image (`Manifest` `PayloadKind` at offset `246`, backwards-compatible with Alpha 1 `0x00` images), list/selectively extract via CLI (`--payload`, `--payload-dir`, `ls`, `--only`) or manage/add/remove entries in the GUI Vault Manager (`Alt`-free default timestamp stripping `Opt-4`).
+- **Clean-Image Uniform Prompt:** Any clean PNG or Baseline JPEG prompts for a passphrase with identical Argon2id unlock work, zero-oracle failure messaging, and progressive `1s -> 4s` cooldown + card shake (`Opt-1` Explorer drag-and-drop / launch-arg jumps straight to the unlock card).
+- **`PastelSalt` UI/UX Studio:** Always-on skippable 4-step startup onboarding tutorial, 4 built-in themes (including `Midnight Petal` dark mode) + `"Paper & Ink"` live preview (`UX-5`), optional canvas background patterns, pure-Slint vector `RibbonIcon`s, `"Ribbon-Wrap"` unlock card (`UX-1`), Signature Bloom Capacity Gauge (`UX-3`), zero-disk RAM `"Keepsake Drawer"` preview with 15s clipboard auto-clear (`Opt-2` + `UX-4`), idle/minimize/`Ctrl+L` auto-lock (`Opt-3` + `UX-6`), amplified `Analyze` pixel-diff heatmap (`UX-7`), and neutral Discreet Viewer appearance toggle (`Opt-5`).
+
+See [`docs/plans/README.md`](./docs/plans/README.md) and [`docs/plans/alpha-2-refinement.md`](./docs/plans/alpha-2-refinement.md) for the roadmap (`Alpha 3` Decoy Vault draft is strictly opt-in).
 
 ## Building, Running & Checking
 
@@ -14,20 +19,21 @@ cargo check --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 
-# Launch the native Windows GUI
+# Launch the native Windows GUI (or pass a PNG/JPEG directly for Opt-1 lock prompt)
 cargo run -p ribbon-ui
+cargo run -p ribbon-ui -- stego.jpg
 
-# Build hardened standalone release binary (strip + fat LTO + panic=abort)
-cargo build -p ribbon-ui --release
+# Build portable ZIP release (`dist/flower-ribbon-v0.1.0-alpha.2-win64-portable.zip` + SHA256SUMS.txt)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-portable.ps1
 
 # Inspect cover capacity & stealth budget preview (PNG or Baseline JPEG)
 cargo run -p ribbon-cli -- inspect --cover samples\sample-1.png --payload samples\payload\艦上LOYALTY.txt
 
-# Hide & extract (auto-detects PNG/JPEG; --mode png-v2 / png-v3 enables HILL + STC)
-cargo run -p ribbon-cli -- hide --cover cover.png --payload secret.txt --out stego.png --mode png-v2
-cargo run -p ribbon-cli -- hide --cover cover.png --payload secret.txt --out stego.png --mode png-v3
-cargo run -p ribbon-cli -- hide --cover cover.jpg --payload secret.txt --out stego.jpg
-cargo run -p ribbon-cli -- extract --stego stego.jpg --out-dir .\extracted
+# Hide single or multi-file RibbonVault & list / extract (`--mode png-v2` / `png-v3` enables HILL + STC)
+cargo run -p ribbon-cli -- hide --cover cover.png --payload secret1.txt --payload secret2.png --out stego.png --mode png-v2
+cargo run -p ribbon-cli -- hide --cover cover.jpg --payload-dir .\secrets --out stego.jpg
+cargo run -p ribbon-cli -- ls --stego stego.png --json
+cargo run -p ribbon-cli -- extract --stego stego.png --out-dir .\extracted --only secret1.txt
 
 # Quantitative round-trip evaluation
 cargo run -p ribbon-cli -- eval --cover samples\sample-1.png --payload samples\payload\艦上LOYALTY.txt --mode png-v2 --json

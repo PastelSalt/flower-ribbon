@@ -1,0 +1,91 @@
+import { RibbonTheme } from "../theme.slint";
+
+export component BackgroundPattern inherits Rectangle {
+    in property <int> pattern-id: RibbonTheme.pattern-id;
+    in property <bool> subtle: RibbonTheme.pattern-subtle;
+    in property <bool> suppressed: RibbonTheme.discreet-mode;
+
+    background: transparent;
+    clip: true;
+
+    // 1: Soft Polka Dots
+    if !root.suppressed && root.pattern-id == 1 : Rectangle {
+        background: transparent;
+        opacity: root.subtle ? (RibbonTheme.is-dark ? 0.14 : 0.28) : (RibbonTheme.is-dark ? 0.24 : 0.45);
+        for r in [0, 1, 2, 3, 4, 5, 6] : Rectangle {
+            y: r * 110px + 28px;
+            height: 16px;
+            background: transparent;
+            for c in [0, 1, 2, 3, 4, 5, 6, 7] : Rectangle {
+                x: c * 115px + (Math.mod(r, 2) * 56px) + 22px;
+                y: 0px;
+                width: 12px;
+                height: 12px;
+                border-radius: 6px;
+                background: RibbonTheme.accent-pink-soft;
+                border-width: 1px;
+                border-color: RibbonTheme.border-soft;
+            }
+        }
+    }
+
+    // 2: Diagonal Ribbon Stripes
+    if !root.suppressed && root.pattern-id == 2 : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 120;
+        viewbox-height: 120;
+        stroke: RibbonTheme.border-soft;
+        stroke-width: 14px;
+        opacity: root.subtle ? (RibbonTheme.is-dark ? 0.14 : 0.30) : (RibbonTheme.is-dark ? 0.26 : 0.48);
+        commands: "M-20 20 L20 -20 M-20 50 L50 -20 M-20 80 L80 -20 M-20 110 L110 -20 M-20 140 L140 -20 M10 140 L140 10 M40 140 L140 40 M70 140 L140 70 M100 140 L140 100";
+    }
+
+    // 3: Petal Watermark (oversized corner floral silhouettes)
+    if !root.suppressed && root.pattern-id == 3 : Rectangle {
+        background: transparent;
+        opacity: root.subtle ? (RibbonTheme.is-dark ? 0.12 : 0.24) : (RibbonTheme.is-dark ? 0.22 : 0.40);
+        Path {
+            width: 240px;
+            height: 240px;
+            x: parent.width - 180px;
+            y: -50px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            fill: RibbonTheme.accent-pink-soft;
+            commands: "M12 2 C14.5 2 15.5 6.5 12 10.5 C8.5 6.5 9.5 2 12 2 Z M12 22 C9.5 22 8.5 17.5 12 13.5 C15.5 17.5 14.5 22 12 22 Z M2 12 C2 9.5 6.5 8.5 10.5 12 C6.5 15.5 2 14.5 2 12 Z M22 12 C22 14.5 17.5 15.5 13.5 12 C17.5 8.5 22 9.5 22 12 Z";
+        }
+        Path {
+            width: 190px;
+            height: 190px;
+            x: -48px;
+            y: parent.height - 138px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            fill: RibbonTheme.accent-pink-soft;
+            commands: "M12 2 C14.5 2 15.5 6.5 12 10.5 C8.5 6.5 9.5 2 12 2 Z M12 22 C9.5 22 8.5 17.5 12 13.5 C15.5 17.5 14.5 22 12 22 Z M2 12 C2 9.5 6.5 8.5 10.5 12 C6.5 15.5 2 14.5 2 12 Z M22 12 C22 14.5 17.5 15.5 13.5 12 C17.5 8.5 22 9.5 22 12 Z";
+        }
+    }
+
+    // 4: Ambient Glow (soft floating pastel halos)
+    if !root.suppressed && root.pattern-id == 4 : Rectangle {
+        background: transparent;
+        opacity: root.subtle ? (RibbonTheme.is-dark ? 0.16 : 0.42) : (RibbonTheme.is-dark ? 0.28 : 0.62);
+        Rectangle {
+            width: 340px;
+            height: 340px;
+            x: parent.width - 230px;
+            y: -110px;
+            border-radius: 170px;
+            background: RibbonTheme.accent-pink-soft;
+        }
+        Rectangle {
+            width: 280px;
+            height: 280px;
+            x: -90px;
+            y: parent.height - 190px;
+            border-radius: 140px;
+            background: RibbonTheme.accent-pink-soft;
+        }
+    }
+}

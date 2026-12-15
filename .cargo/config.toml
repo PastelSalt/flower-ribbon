@@ -1,2 +1,6 @@
 [target.x86_64-pc-windows-msvc]
-rustflags = ["--remap-path-prefix=C:\\Users\\Moeko\\Documents\\MoekoWorks\\flower-ribbon=."]
+rustflags = [
+    "--remap-path-prefix=C:\\Users\\Moeko\\Documents\\MoekoWorks\\flower-ribbon=.",
+    "-C",
+    "target-feature=+crt-static",
+]

@@ -46,3 +46,7 @@ path = "../../tests/bench_v1_vs_v2.rs"
 [[test]]
 name = "experimental_cascade"
 path = "../../tests/experimental_cascade.rs"
+
+[[test]]
+name = "vault_roundtrip"
+path = "../../tests/vault_roundtrip.rs"

@@ -1,4 +1,4 @@
-import { LineEdit, ScrollView } from "std-widgets.slint";
+import { LineEdit, ScrollView, Switch } from "std-widgets.slint";
 import { RibbonTheme } from "../theme.slint";
 import { RibbonButton, RibbonCard, StatusBanner } from "../components/widgets.slint";
 
@@ -40,6 +40,9 @@ export component AnalyzeView inherits ScrollView {
     in property <bool> has-cover-preview: false;
     in property <image> stego-preview;
     in property <bool> has-stego-preview: false;
+    in property <image> diff-preview;
+    in property <bool> has-diff-preview: false;
+    in-out property <bool> show-diff-heatmap: false;
 
     in property <string> metric-psnr: "--";
     in property <string> metric-ssim: "--";
@@ -77,6 +80,7 @@ export component AnalyzeView inherits ScrollView {
                     RibbonButton {
                         label: "Select Cover Image";
                         primary: false;
+                        icon-name: "IMG";
                         enabled: !root.busy;
                         clicked => { root.pick-cover(); }
                     }
@@ -89,6 +93,7 @@ export component AnalyzeView inherits ScrollView {
                     RibbonButton {
                         label: root.busy ? "Evaluating..." : "Run Evaluation";
                         primary: true;
+                        icon-name: "analyze";
                         enabled: !root.busy && root.cover-path != "" && root.payload-path != "" && root.password != "";
                         clicked => { root.run-analyze(); }
                     }
@@ -114,7 +119,7 @@ export component AnalyzeView inherits ScrollView {
             }
         }
 
-        // Side-by-side cover vs stego preview
+        // Side-by-side Cover vs Stego / UX-7 Amplified Pixel-Diff Heatmap
         HorizontalLayout {
             spacing: 14px;
             RibbonCard {
@@ -129,7 +134,7 @@ export component AnalyzeView inherits ScrollView {
                         color: RibbonTheme.text-primary;
                     }
                     Rectangle {
-                        height: 120px;
+                        height: 132px;
                         border-radius: RibbonTheme.radius-control;
                         background: RibbonTheme.bg-card-soft;
                         if root.has-cover-preview : Image {
@@ -155,17 +160,41 @@ export component AnalyzeView inherits ScrollView {
                 VerticalLayout {
                     padding: 12px;
                     spacing: 8px;
-                    Text {
-                        text: "Generated Stego";
-                        font-size: 12px;
-                        font-weight: 700;
-                        color: RibbonTheme.text-primary;
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: root.show-diff-heatmap && root.has-diff-preview ? "Diff Heatmap (×128)" : "Generated Stego";
+                            font-size: 12px;
+                            font-weight: 700;
+                            color: RibbonTheme.text-primary;
+                            vertical-alignment: center;
+                        }
+                        if root.has-diff-preview : HorizontalLayout {
+                            spacing: 6px;
+                            Text {
+                                text: "Heatmap";
+                                font-size: 11px;
+                                color: RibbonTheme.text-secondary;
+                                vertical-alignment: center;
+                            }
+                            Switch {
+                                checked <=> root.show-diff-heatmap;
+                            }
+                        }
                     }
                     Rectangle {
-                        height: 120px;
+                        height: 132px;
                         border-radius: RibbonTheme.radius-control;
                         background: RibbonTheme.bg-card-soft;
-                        if root.has-stego-preview : Image {
+                        if root.show-diff-heatmap && root.has-diff-preview : Image {
+                            source: root.diff-preview;
+                            image-fit: contain;
+                            width: parent.width - 8px;
+                            height: parent.height - 8px;
+                            x: 4px;
+                            y: 4px;
+                        }
+                        if !(root.show-diff-heatmap && root.has-diff-preview) && root.has-stego-preview : Image {
                             source: root.stego-preview;
                             image-fit: contain;
                             width: parent.width - 8px;
@@ -173,7 +202,7 @@ export component AnalyzeView inherits ScrollView {
                             x: 4px;
                             y: 4px;
                         }
-                        if !root.has-stego-preview : Text {
+                        if !root.has-stego-preview && !root.has-diff-preview : Text {
                             text: "Run evaluation to generate";
                             font-size: 11px;
                             color: RibbonTheme.text-secondary;
