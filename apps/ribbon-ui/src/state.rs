@@ -13,6 +13,12 @@ use ribbon_core::format::vault::{RibbonVault, VaultEntry};
 use ribbon_core::pipeline::{ExtractedVault, inspect_carrier_capacity};
 use slint::{Image, Rgb8Pixel, Rgba8Pixel, SharedPixelBuffer};
 use zeroize::Zeroizing;
+use zune_jpeg::JpegDecoder;
+use zune_jpeg::zune_core::bytestream::ZCursor;
+use zune_jpeg::zune_core::colorspace::ColorSpace;
+use zune_jpeg::zune_core::options::DecoderOptions;
+
+use crate::VaultFileItem;
 
 /// Maximum UTF-8 byte length eligible for instant zero-disk in-memory text preview (`512 KiB`).
 pub const MAX_RAM_TEXT_PREVIEW_BYTES: usize = 512 * 1024;
@@ -92,17 +98,41 @@ pub fn file_kind_tag(name: &str) -> &'static str {
     }
 }
 
+/// Builds UI rows from unlocked vault entries for `VaultFileManager`.
+#[must_use]
+pub fn build_vault_rows(entries: &[VaultEntry]) -> Vec<VaultFileItem> {
+    entries
+        .iter()
+        .enumerate()
+        .map(|(idx, entry)| {
+            let hex = entry.blake3_hex();
+            let mtime_text = if entry.mtime_unix == 0 {
+                "scrubbed".to_owned()
+            } else {
+                format!("t={}", entry.mtime_unix)
+            };
+            VaultFileItem {
+                index: idx as i32,
+                name: entry.sanitized_name.clone().into(),
+                size_text: format_bytes(entry.data.len()).into(),
+                blake3_short: format!("{}..", &hex[..10]).into(),
+                mtime_text: mtime_text.into(),
+                kind_tag: file_kind_tag(&entry.sanitized_name).into(),
+                checked: true,
+            }
+        })
+        .collect()
+}
+
 /// Builds a zero-disk in-memory preview from an unlocked [`VaultEntry`] (`Opt-2`).
 #[must_use]
 pub fn build_ram_preview(entry: &VaultEntry) -> RamPreviewContent {
     let name = entry.sanitized_name.clone();
-    if let Ok(png) = decode_validated_png(&entry.data)
-        && let Some(image) = png_to_slint_image(&png)
-    {
+    if let Some((image, width, height)) = load_image_preview_and_dims(&entry.data) {
         return RamPreviewContent::ImagePng {
             title: name,
             image,
-            dims: format!("{}×{} px • {}", png.width, png.height, format_bytes(entry.data.len())),
+            dims: format!("{width}×{height} px • {}", format_bytes(entry.data.len())),
         };
     }
 
@@ -298,11 +328,43 @@ pub fn png_to_slint_image(img: &PngImage) -> Option<Image> {
     }
 }
 
-/// Decodes raw PNG bytes into a Slint thumbnail [`Image`] when valid (returns `None` for JPEG).
+/// Decodes validated PNG or JPEG bytes purely in RAM into a Slint thumbnail [`Image`] + dimensions.
 #[must_use]
+pub fn load_image_preview_and_dims(bytes: &[u8]) -> Option<(Image, u32, u32)> {
+    if let Ok(img) = decode_validated_png(bytes) {
+        let slint_img = png_to_slint_image(&img)?;
+        return Some((slint_img, img.width, img.height));
+    }
+
+    if bytes.len() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8 {
+        let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGB);
+        let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), options);
+        let pixels = Zeroizing::new(decoder.decode().ok()?);
+        let info = decoder.info()?;
+        let width = u32::from(info.width);
+        let height = u32::from(info.height);
+        let expected = (width as usize).checked_mul(height as usize)?.checked_mul(3)?;
+        if pixels.len() < expected || width == 0 || height == 0 {
+            return None;
+        }
+        let buf = SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(&pixels[..expected], width, height);
+        return Some((Image::from_rgb8(buf), width, height));
+    }
+
+    None
+}
+
+/// Decodes raw PNG or JPEG bytes in RAM into a Slint thumbnail [`Image`].
+#[must_use]
+pub fn load_image_preview_from_bytes(bytes: &[u8]) -> Option<Image> {
+    load_image_preview_and_dims(bytes).map(|(img, _, _)| img)
+}
+
+/// Decodes raw PNG or JPEG bytes in RAM into a Slint thumbnail [`Image`].
+#[must_use]
+#[allow(dead_code)]
 pub fn load_png_preview_from_bytes(bytes: &[u8]) -> Option<Image> {
-    let img = decode_validated_png(bytes).ok()?;
-    png_to_slint_image(&img)
+    load_image_preview_from_bytes(bytes)
 }
 
 /// Computes an amplified `|cover - stego| × 128` pastel-rose diff heatmap over dimmed cover (`UX-7`).
@@ -419,5 +481,43 @@ mod tests {
         s_img.pixels[0] ^= 1;
         let diff = compute_diff_heatmap_image(&c_img, &s_img).unwrap();
         assert_eq!(diff.size().width, 16);
+    }
+
+    #[test]
+    fn jpeg_ram_preview_and_vault_normalize_names_work() {
+        use std::path::Path;
+        use ribbon_core::format::vault::RibbonVault;
+        use super::load_image_preview_from_bytes;
+
+        let mut vault = RibbonVault {
+            entries: vec![
+                VaultEntry::from_bytes("dir_a/notes.txt", b"one".to_vec(), 0).unwrap(),
+                VaultEntry::from_bytes("dir_b/notes.txt", b"two".to_vec(), 0).unwrap(),
+                VaultEntry::from_bytes("dir_c/notes.txt", b"three".to_vec(), 0).unwrap(),
+            ],
+        };
+        vault.normalize_names();
+        assert_eq!(vault.entries[0].sanitized_name, "notes.txt");
+        assert_eq!(vault.entries[1].sanitized_name, "notes (2).txt");
+        assert_eq!(vault.entries[2].sanitized_name, "notes (3).txt");
+
+        vault.entries.remove(1);
+        vault.normalize_names();
+        assert_eq!(vault.entries[0].sanitized_name, "notes.txt");
+        assert_eq!(vault.entries[1].sanitized_name, "notes (2).txt");
+
+        let sample_jpg = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/sample-3.jpg");
+        if sample_jpg.exists() {
+            let jpg_bytes = std::fs::read(&sample_jpg).unwrap();
+            let img = load_image_preview_from_bytes(&jpg_bytes).unwrap();
+            assert_eq!(img.size().width, 736);
+            assert_eq!(img.size().height, 736);
+
+            let jpg_entry = VaultEntry::from_bytes("secret.jpg", jpg_bytes, 0).unwrap();
+            assert!(matches!(
+                build_ram_preview(&jpg_entry),
+                RamPreviewContent::ImagePng { .. }
+            ));
+        }
     }
 }

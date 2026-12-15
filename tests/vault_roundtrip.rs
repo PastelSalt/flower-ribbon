@@ -13,7 +13,7 @@ use ribbon_core::format::PayloadKind;
 use ribbon_core::format::vault::{RibbonVault, VaultEntry};
 use ribbon_core::pipeline::{
     ExtractOptions, HideOptions, extract_vault_from_memory, extract_vault_to_dir,
-    hide_png_in_memory, hide_vault_in_memory,
+    hide_png_in_memory, hide_vault_in_memory, write_bytes_atomic,
 };
 use serde_json::Value;
 use tempfile::tempdir;
@@ -228,4 +228,66 @@ fn alpha1_single_file_interoperates_with_vault_extractor_and_clean_images_fail_u
         assert_eq!(jpg_ext.vault.entries.len(), 2);
         assert_eq!(jpg_ext.vault.entries[1].sanitized_name, "notes (2).txt");
     }
+}
+
+#[test]
+fn alpha21_long_single_filename_and_exact_only_collision_filter() {
+    // A2.1-01: Single timestamp-stripped entry with 180-byte filename (>128B Manifest limit)
+    // automatically uses PayloadKind::VaultBundle and round-trips cleanly.
+    let cover_png = make_rgb_png(180, 180);
+    let long_name = format!("{}.txt", "a".repeat(176));
+    assert_eq!(long_name.len(), 180);
+    let long_vault = RibbonVault {
+        entries: vec![VaultEntry::from_bytes(&long_name, b"long-name secret payload".to_vec(), 0).unwrap()],
+    };
+    let hidden = hide_vault_in_memory(&cover_png, &long_vault, b"long-pw", &HideOptions::default()).unwrap();
+    assert_eq!(hidden.payload_kind, PayloadKind::VaultBundle);
+    let opened = extract_vault_from_memory(&hidden.stego_bytes, b"long-pw", &ExtractOptions::default()).unwrap();
+    assert_eq!(opened.vault.entries.len(), 1);
+    assert_eq!(opened.vault.entries[0].sanitized_name, long_name);
+    assert_eq!(&*opened.vault.entries[0].data, b"long-name secret payload");
+
+    // A2.1-02: `--only notes.txt` on duplicate basenames extracts strictly `notes.txt` (not `notes (2).txt`)
+    let dir = tempdir().unwrap();
+    let dup_vault = RibbonVault {
+        entries: vec![
+            VaultEntry::from_bytes("dir_a/notes.txt", b"FIRST_NOTES".to_vec(), 0).unwrap(),
+            VaultEntry::from_bytes("dir_b/notes.txt", b"SECOND_NOTES".to_vec(), 0).unwrap(),
+        ],
+    };
+    let dup_stego = hide_vault_in_memory(&cover_png, &dup_vault, b"only-pw", &HideOptions::default()).unwrap();
+    let stego_path = dir.path().join("dup_only.png");
+    write_bytes_atomic(&stego_path, &dup_stego.stego_bytes).unwrap();
+
+    let only_first_dir = dir.path().join("only_first");
+    let (written_first, _) = extract_vault_to_dir(
+        &stego_path,
+        &only_first_dir,
+        b"only-pw",
+        Some(&["notes.txt".to_owned()]),
+        &ExtractOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(written_first.len(), 1);
+    assert_eq!(std::fs::read(only_first_dir.join("notes.txt")).unwrap(), b"FIRST_NOTES");
+    assert!(!only_first_dir.join("notes (2).txt").exists());
+
+    let only_second_dir = dir.path().join("only_second");
+    let (written_second, _) = extract_vault_to_dir(
+        &stego_path,
+        &only_second_dir,
+        b"only-pw",
+        Some(&["notes (2).txt".to_owned()]),
+        &ExtractOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(written_second.len(), 1);
+    assert_eq!(std::fs::read(only_second_dir.join("notes (2).txt")).unwrap(), b"SECOND_NOTES");
+    assert!(!only_second_dir.join("notes.txt").exists());
+
+    // A2.1-03: Public atomic write overwrites cleanly without partial files left behind
+    let target_file = dir.path().join("atomic.bin");
+    write_bytes_atomic(&target_file, b"first").unwrap();
+    write_bytes_atomic(&target_file, b"second").unwrap();
+    assert_eq!(std::fs::read(&target_file).unwrap(), b"second");
 }

@@ -8,7 +8,7 @@ export component RibbonCard inherits Rectangle {
     backdrop-blur: RibbonTheme.card-glassy && !RibbonTheme.discreet-mode ? 12px : 0px;
     border-width: 1px;
     border-color: RibbonTheme.border-soft;
-    animate background { duration: 160ms; }
+    animate background { duration: RibbonTheme.reduced-motion ? 0ms : 160ms; }
 }
 
 export component RibbonButton inherits Rectangle {
@@ -16,9 +16,10 @@ export component RibbonButton inherits Rectangle {
     in property <bool> primary: true;
     in property <bool> enabled: true;
     in property <string> icon-name: "";
+    in property <length> btn-height: 36px;
     callback clicked();
 
-    height: 36px;
+    height: root.btn-height;
     min-width: 108px;
     border-radius: RibbonTheme.radius-control;
     background: !root.enabled ? RibbonTheme.meter-track
@@ -26,8 +27,8 @@ export component RibbonButton inherits Rectangle {
         : (touch.has-hover ? RibbonTheme.accent-pink-soft : RibbonTheme.bg-input);
     border-width: root.primary ? 0px : 1px;
     border-color: touch.has-hover && root.enabled ? RibbonTheme.accent-pink : RibbonTheme.border-soft;
-    animate background { duration: 140ms; }
-    animate border-color { duration: 140ms; }
+    animate background { duration: RibbonTheme.reduced-motion ? 0ms : 140ms; }
+    animate border-color { duration: RibbonTheme.reduced-motion ? 0ms : 140ms; }
 
     HorizontalLayout {
         padding-left: 14px;
@@ -78,7 +79,7 @@ export component NavButton inherits Rectangle {
         : (touch.has-hover ? RibbonTheme.nav-hover : transparent);
     border-width: root.active ? 1px : 0px;
     border-color: RibbonTheme.border-soft;
-    animate background { duration: 140ms; }
+    animate background { duration: RibbonTheme.reduced-motion ? 0ms : 140ms; }
 
     // Active left accent bar
     if root.active : Rectangle {
@@ -193,7 +194,7 @@ export component StealthBudgetMeter inherits RibbonCard {
                     : root.tier == 2 ? RibbonTheme.status-yellow
                     : (root.tier == 3 || root.tier == 4) ? RibbonTheme.status-red
                     : RibbonTheme.border-soft;
-                animate width { duration: 160ms; }
+                animate width { duration: RibbonTheme.reduced-motion ? 0ms : 160ms; }
             }
         }
 

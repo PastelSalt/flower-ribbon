@@ -9,20 +9,21 @@ use ribbon_core::carrier::png::decode_validated_png;
 use ribbon_core::codec::CompressionId;
 use ribbon_core::format::{CarrierTypeId, EmbeddingMode};
 use ribbon_core::pipeline::{
-    ExtractOptions, HideOptions, detect_carrier_type, extract_vault_from_memory, hide_png_in_memory,
-    hide_vault_in_memory, hide_vault_to_file,
+    ExtractOptions, HideOptions, detect_carrier_type, extract_vault_from_memory,
+    hide_vault_in_memory, hide_vault_to_file, write_bytes_atomic,
 };
 use ribbon_eval::report::{
-    EvalReport, JpegEvalReport, evaluate_jpeg_roundtrip, evaluate_png_roundtrip,
+    EvalReport, JpegEvalReport, evaluate_jpeg_roundtrip_with_stego,
+    evaluate_png_roundtrip_with_stego,
 };
 use slint::{ComponentHandle, ModelRc, VecModel, Weak};
 use zeroize::Zeroizing;
 
 use crate::state::{
-    UnlockedVaultState, compute_diff_heatmap_image, file_kind_tag, format_bytes,
-    load_png_preview_from_bytes,
+    UnlockedVaultState, build_vault_rows, compute_diff_heatmap_image,
+    load_image_preview_from_bytes,
 };
-use crate::{AppWindow, VaultFileItem};
+use crate::{AppWindow, RibbonTheme, VaultFileItem};
 
 fn png_mode_from_index(idx: i32) -> EmbeddingMode {
     match idx {
@@ -133,29 +134,7 @@ pub fn spawn_unlock_vault_job(
             app.set_busy(false);
             match work {
                 Ok(extracted) => {
-                    let rows: Vec<VaultFileItem> = extracted
-                        .vault
-                        .entries
-                        .iter()
-                        .enumerate()
-                        .map(|(idx, entry)| {
-                            let hex = entry.blake3_hex();
-                            let mtime_text = if entry.mtime_unix == 0 {
-                                "scrubbed".to_owned()
-                            } else {
-                                format!("t={}", entry.mtime_unix)
-                            };
-                            VaultFileItem {
-                                index: idx as i32,
-                                name: entry.sanitized_name.clone().into(),
-                                size_text: format_bytes(entry.data.len()).into(),
-                                blake3_short: format!("{}..", &hex[..10]).into(),
-                                mtime_text: mtime_text.into(),
-                                kind_tag: file_kind_tag(&entry.sanitized_name).into(),
-                                checked: true,
-                            }
-                        })
-                        .collect();
+                    let rows = build_vault_rows(&extracted.vault.entries);
 
                     let entry_count = rows.len();
                     let mode_label = format!(
@@ -173,7 +152,15 @@ pub fn spawn_unlock_vault_job(
 
                     app.set_vault_files(ModelRc::new(VecModel::from(rows)));
                     app.set_vault_unlocked(true);
+                    app.set_vault_dirty(false);
+                    app.invoke_focus_shortcuts();
                     app.set_vault_summary_text(mode_label.into());
+                    app.set_ram_preview_kind(0);
+                    app.set_ram_preview_title("".into());
+                    app.set_ram_preview_text("".into());
+                    app.set_ram_preview_note("".into());
+                    app.set_ram_preview_image(slint::Image::default());
+                    app.set_vault_idle_secs_remaining(app.get_idle_lock_minutes().max(0) * 60);
                     app.set_vault_fail_streak(0);
                     app.set_vault_cooldown_secs(0);
                     app.set_extract_status_kind(1);
@@ -189,6 +176,12 @@ pub fn spawn_unlock_vault_job(
                         *guard = None;
                     }
                     app.set_vault_unlocked(false);
+                    app.set_vault_dirty(false);
+                    app.set_ram_preview_kind(0);
+                    app.set_ram_preview_title("".into());
+                    app.set_ram_preview_text("".into());
+                    app.set_ram_preview_note("".into());
+                    app.set_ram_preview_image(slint::Image::default());
                     app.set_vault_files(ModelRc::new(VecModel::from(Vec::<VaultFileItem>::new())));
                     app.set_extract_status_kind(2);
                     app.set_extract_status_message(msg.into());
@@ -201,20 +194,22 @@ pub fn spawn_unlock_vault_job(
                         app.set_vault_cooldown_secs(secs.min(4));
                     }
 
-                    // Tactile UX-1 horizontal card shake (`+10px -> -10px -> 0px`)
-                    app.set_vault_shake_x(10.0);
-                    let weak1 = app.as_weak();
-                    slint::Timer::single_shot(std::time::Duration::from_millis(75), move || {
-                        if let Some(a) = weak1.upgrade() {
-                            a.set_vault_shake_x(-10.0);
-                        }
-                    });
-                    let weak2 = app.as_weak();
-                    slint::Timer::single_shot(std::time::Duration::from_millis(150), move || {
-                        if let Some(a) = weak2.upgrade() {
-                            a.set_vault_shake_x(0.0);
-                        }
-                    });
+                    // Tactile UX-1 horizontal card shake (`+10px -> -10px -> 0px`), skipped if reduced-motion
+                    if !app.global::<RibbonTheme>().get_reduced_motion() {
+                        app.set_vault_shake_x(10.0);
+                        let weak1 = app.as_weak();
+                        slint::Timer::single_shot(std::time::Duration::from_millis(75), move || {
+                            if let Some(a) = weak1.upgrade() {
+                                a.set_vault_shake_x(-10.0);
+                            }
+                        });
+                        let weak2 = app.as_weak();
+                        slint::Timer::single_shot(std::time::Duration::from_millis(150), move || {
+                            if let Some(a) = weak2.upgrade() {
+                                a.set_vault_shake_x(0.0);
+                            }
+                        });
+                    }
                 }
             }
         });
@@ -240,7 +235,7 @@ pub fn spawn_repack_vault_job(
     });
 
     std::thread::spawn(move || {
-        let work = (|| -> Result<String, String> {
+        let work = (|| -> Result<_, String> {
             let (vault, password) =
                 vault_and_pw.ok_or_else(|| "Vault is locked or empty.".to_owned())?;
             let cover_bytes =
@@ -254,20 +249,19 @@ pub fn spawn_repack_vault_job(
 
             let out = hide_vault_in_memory(&cover_bytes, &vault, password.as_bytes(), &opts)
                 .map_err(|e| e.to_string())?;
-            let parent = output_path
-                .parent()
-                .filter(|p| !p.as_os_str().is_empty())
-                .unwrap_or_else(|| std::path::Path::new("."));
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            fs::write(&output_path, &out.stego_bytes)
-                .map_err(|e| format!("failed to write repack target: {e}"))?;
+            write_bytes_atomic(&output_path, &out.stego_bytes).map_err(|e| e.to_string())?;
 
-            Ok(format!(
-                "Re-packed {} file(s) onto fresh cover ({:?}, {} B) -> {}",
+            Ok((
                 vault.entries.len(),
                 out.embedding_mode,
-                out.stats.post_oxipng_bytes,
-                output_path.display()
+                out.payload_kind,
+                format!(
+                    "Re-packed {} file(s) onto fresh cover ({:?}, {} B) -> {}",
+                    vault.entries.len(),
+                    out.embedding_mode,
+                    out.stats.post_oxipng_bytes,
+                    output_path.display()
+                ),
             ))
         })();
 
@@ -277,7 +271,11 @@ pub fn spawn_repack_vault_job(
             };
             app.set_busy(false);
             match work {
-                Ok(msg) => {
+                Ok((count, mode, kind, msg)) => {
+                    app.set_vault_dirty(false);
+                    app.set_vault_summary_text(
+                        format!("{mode:?} • {kind:?} • {count} file(s) unlocked in RAM").into(),
+                    );
                     app.set_extract_status_kind(1);
                     app.set_extract_status_message(msg.into());
                 }
@@ -291,8 +289,8 @@ pub fn spawn_repack_vault_job(
 }
 
 enum EvalOutcome {
-    Png(EvalReport, Vec<u8>, Option<Vec<u8>>),
-    Jpeg(JpegEvalReport),
+    Png(EvalReport, Vec<u8>, Vec<u8>),
+    Jpeg(JpegEvalReport, Vec<u8>),
 }
 
 /// Spawns a background thread running a full `ribbon-eval` round-trip (PNG or Baseline JPEG).
@@ -327,7 +325,7 @@ pub fn spawn_eval_job(
 
             match detect_carrier_type(&cover_bytes).map_err(|e| e.to_string())? {
                 CarrierTypeId::Png => {
-                    let report = evaluate_png_roundtrip(
+                    let (report, stego_png) = evaluate_png_roundtrip_with_stego(
                         &cover_bytes,
                         &payload_bytes,
                         filename,
@@ -336,22 +334,10 @@ pub fn spawn_eval_job(
                         &ExtractOptions::default(),
                     )
                     .map_err(|e| e.to_string())?;
-                    let hidden = hide_png_in_memory(
-                        &cover_bytes,
-                        &payload_bytes,
-                        filename,
-                        password.as_bytes(),
-                        &hide_opts,
-                    )
-                    .map_err(|e| e.to_string())?;
-                    Ok(EvalOutcome::Png(
-                        report,
-                        hidden.stego_png,
-                        Some(cover_bytes),
-                    ))
+                    Ok(EvalOutcome::Png(report, stego_png, cover_bytes))
                 }
                 CarrierTypeId::Jpeg => {
-                    let report = evaluate_jpeg_roundtrip(
+                    let (report, stego_jpeg) = evaluate_jpeg_roundtrip_with_stego(
                         &cover_bytes,
                         &payload_bytes,
                         filename,
@@ -360,7 +346,7 @@ pub fn spawn_eval_job(
                         &ExtractOptions::default(),
                     )
                     .map_err(|e| e.to_string())?;
-                    Ok(EvalOutcome::Jpeg(report))
+                    Ok(EvalOutcome::Jpeg(report, stego_jpeg))
                 }
             }
         })();
@@ -372,17 +358,17 @@ pub fn spawn_eval_job(
             };
             app.set_busy(false);
             match work {
-                Ok(EvalOutcome::Png(r, stego_bytes, cover_opt)) => {
-                    if let Some(stego_img) = load_png_preview_from_bytes(&stego_bytes) {
+                Ok(EvalOutcome::Png(r, stego_bytes, cover_bytes)) => {
+                    if let Some(stego_img) = load_image_preview_from_bytes(&stego_bytes) {
                         app.set_analyze_stego_preview(stego_img);
                         app.set_analyze_has_stego_preview(true);
+                    } else {
+                        app.set_analyze_has_stego_preview(false);
                     }
-                    if let Some(cover_bytes) = cover_opt
-                        && let (Ok(c_png), Ok(s_png)) = (
-                            decode_validated_png(&cover_bytes),
-                            decode_validated_png(&stego_bytes),
-                        )
-                        && let Some(diff_img) = compute_diff_heatmap_image(&c_png, &s_png)
+                    if let (Ok(c_png), Ok(s_png)) = (
+                        decode_validated_png(&cover_bytes),
+                        decode_validated_png(&stego_bytes),
+                    ) && let Some(diff_img) = compute_diff_heatmap_image(&c_png, &s_png)
                     {
                         app.set_analyze_diff_preview(diff_img);
                         app.set_analyze_has_diff_preview(true);
@@ -429,9 +415,15 @@ pub fn spawn_eval_job(
                         "PNG evaluation completed with verified BLAKE3 round-trip integrity.".into(),
                     );
                 }
-                Ok(EvalOutcome::Jpeg(r)) => {
-                    app.set_analyze_has_stego_preview(false);
+                Ok(EvalOutcome::Jpeg(r, stego_bytes)) => {
+                    if let Some(stego_img) = load_image_preview_from_bytes(&stego_bytes) {
+                        app.set_analyze_stego_preview(stego_img);
+                        app.set_analyze_has_stego_preview(true);
+                    } else {
+                        app.set_analyze_has_stego_preview(false);
+                    }
                     app.set_analyze_has_diff_preview(false);
+                    app.set_analyze_show_diff_heatmap(false);
                     app.set_analyze_psnr("DCT-domain".into());
                     app.set_analyze_ssim("Lossless DCT".into());
                     app.set_analyze_bpp(

@@ -41,8 +41,8 @@ use crate::error::{Result, RibbonError};
 use crate::format::sanitize::sanitize_filename;
 use crate::format::vault::{RibbonVault, VaultEntry};
 use crate::format::{
-    BOOTSTRAP_LEN, BootstrapBlock, CarrierTypeId, EmbeddingMode, Manifest, PayloadKind,
-    manifest_aad, payload_aad,
+    BOOTSTRAP_LEN, BootstrapBlock, CarrierTypeId, EmbeddingMode, MAX_FILENAME_LEN, Manifest,
+    PayloadKind, manifest_aad, payload_aad,
 };
 
 const MANIFEST_BITS: usize = MANIFEST_CIPHERTEXT_LEN * 8;
@@ -804,7 +804,10 @@ pub fn hide_vault_in_memory(
             "at least one payload file is required".into(),
         ));
     }
-    if vault.entries.len() == 1 && vault.entries[0].mtime_unix == 0 {
+    if vault.entries.len() == 1
+        && vault.entries[0].mtime_unix == 0
+        && vault.entries[0].raw_name.len() <= MAX_FILENAME_LEN
+    {
         let entry = &vault.entries[0];
         return hide_auto_with_kind(
             cover_bytes,
@@ -904,17 +907,31 @@ pub fn extract_vault_to_dir(
     let extracted = extract_vault_from_memory(&stego_bytes, password, options)?;
 
     let selected: Vec<&VaultEntry> = match only_names {
-        Some(filter) if !filter.is_empty() => extracted
-            .vault
-            .entries
-            .iter()
-            .filter(|entry| {
-                filter.iter().any(|wanted| {
-                    entry.sanitized_name.eq_ignore_ascii_case(wanted)
-                        || entry.raw_name.eq_ignore_ascii_case(wanted)
-                })
-            })
-            .collect(),
+        Some(filter) if !filter.is_empty() => {
+            let entries = &extracted.vault.entries;
+            let mut matched_indices = vec![false; entries.len()];
+            for wanted in filter {
+                let mut found_sanitized = false;
+                for (i, entry) in entries.iter().enumerate() {
+                    if entry.sanitized_name.eq_ignore_ascii_case(wanted) {
+                        matched_indices[i] = true;
+                        found_sanitized = true;
+                    }
+                }
+                if !found_sanitized {
+                    for (i, entry) in entries.iter().enumerate() {
+                        if entry.raw_name.eq_ignore_ascii_case(wanted) {
+                            matched_indices[i] = true;
+                        }
+                    }
+                }
+            }
+            entries
+                .iter()
+                .enumerate()
+                .filter_map(|(i, entry)| matched_indices[i].then_some(entry))
+                .collect()
+        }
         _ => extracted.vault.entries.iter().collect(),
     };
 
@@ -1017,6 +1034,11 @@ pub fn extract_auto_to_dir(
     let dest_path = output_dir.join(&extracted.sanitized_filename);
     write_atomic(&dest_path, &extracted.data)?;
     Ok((dest_path, extracted))
+}
+
+/// Atomically persists `bytes` to `dest_path` using a same-volume temporary file.
+pub fn write_bytes_atomic(dest_path: &Path, bytes: &[u8]) -> Result<()> {
+    write_atomic(dest_path, bytes)
 }
 
 fn write_atomic(dest_path: &Path, bytes: &[u8]) -> Result<()> {

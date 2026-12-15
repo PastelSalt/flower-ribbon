@@ -98,6 +98,15 @@ impl RibbonVault {
         self.entries.iter().map(|e| e.data.len() as u64).sum()
     }
 
+    /// Recomputes unique Windows/POSIX-safe `sanitized_name` values across all entries.
+    pub fn normalize_names(&mut self) {
+        let mut used_names = HashSet::with_capacity(self.entries.len());
+        for entry in &mut self.entries {
+            let base_sanitized = sanitize_filename(&entry.raw_name);
+            entry.sanitized_name = deduplicate_sanitized_name(&base_sanitized, &mut used_names);
+        }
+    }
+
     /// Serializes the vault into the contiguous binary `RVLT` format prior to compression.
     pub fn to_bytes(&self) -> Result<Zeroizing<Vec<u8>>> {
         if self.entries.is_empty() {

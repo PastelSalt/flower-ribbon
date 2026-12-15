@@ -12,6 +12,7 @@ ribbon-eval = { path = "../../crates/ribbon-eval" }
 arboard.workspace = true
 slint.workspace = true
 rfd.workspace = true
+zune-jpeg.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 zeroize.workspace = true

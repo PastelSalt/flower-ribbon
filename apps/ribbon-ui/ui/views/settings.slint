@@ -26,6 +26,7 @@ export component SettingsView inherits ScrollView {
     in property <string> settings-status-message: "";
 
     callback settings-changed();
+    callback idle-lock-changed();
     callback replay-onboarding();
     callback save-portable-settings();
     callback reset-portable-settings();
@@ -209,22 +210,33 @@ export component SettingsView inherits ScrollView {
                     }
                 }
 
-                HorizontalLayout {
-                    spacing: 24px;
+                VerticalLayout {
+                    spacing: 10px;
                     HorizontalLayout {
-                        spacing: 10px;
-                        Text { text: "Subtle Pattern"; font-size: 12px; color: RibbonTheme.text-primary; vertical-alignment: center; }
-                        Switch { checked <=> RibbonTheme.pattern-subtle; }
+                        spacing: 24px;
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text { text: "Subtle Pattern"; font-size: 12px; color: RibbonTheme.text-primary; vertical-alignment: center; }
+                            Switch { checked <=> RibbonTheme.pattern-subtle; }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text { text: "Frosted Card Blur"; font-size: 12px; color: RibbonTheme.text-primary; vertical-alignment: center; }
+                            Switch { checked <=> RibbonTheme.card-glassy; }
+                        }
                     }
                     HorizontalLayout {
-                        spacing: 10px;
-                        Text { text: "Frosted Card Blur"; font-size: 12px; color: RibbonTheme.text-primary; vertical-alignment: center; }
-                        Switch { checked <=> RibbonTheme.card-glassy; }
-                    }
-                    HorizontalLayout {
-                        spacing: 10px;
-                        Text { text: "Discreet Viewer Mode"; font-size: 12px; font-weight: 700; color: RibbonTheme.text-primary; vertical-alignment: center; }
-                        Switch { checked <=> RibbonTheme.discreet-mode; }
+                        spacing: 24px;
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text { text: "Reduce Motion"; font-size: 12px; color: RibbonTheme.text-primary; vertical-alignment: center; }
+                            Switch { checked <=> RibbonTheme.reduced-motion; }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text { text: "Discreet Viewer Mode"; font-size: 12px; font-weight: 700; color: RibbonTheme.text-primary; vertical-alignment: center; }
+                            Switch { checked <=> RibbonTheme.discreet-mode; }
+                        }
                     }
                 }
             }
@@ -268,8 +280,8 @@ export component SettingsView inherits ScrollView {
                     alignment: space-between;
                     VerticalLayout {
                         spacing: 2px;
-                        Text { text: "Strip File Timestamps (`Opt-4`)"; font-size: 13px; font-weight: 700; color: RibbonTheme.text-primary; }
-                        Text { text: "Default ON: zeroes source mtime metadata inside RibbonVault bundles."; font-size: 11px; color: RibbonTheme.text-secondary; }
+                        Text { text: "Strip File Timestamps"; font-size: 13px; font-weight: 700; color: RibbonTheme.text-primary; }
+                        Text { text: "Default ON: zeroes source file modified times inside RibbonVault bundles."; font-size: 11px; color: RibbonTheme.text-secondary; }
                     }
                     Switch {
                         checked <=> root.strip-timestamps;
@@ -281,13 +293,14 @@ export component SettingsView inherits ScrollView {
                     alignment: space-between;
                     VerticalLayout {
                         spacing: 2px;
-                        Text { text: "Auto-Lock Idle Timeout (Minutes, `0` = Off)"; font-size: 13px; font-weight: 700; color: RibbonTheme.text-primary; }
+                        Text { text: "Auto-Lock Idle Timeout (Minutes, 0 = Off)"; font-size: 13px; font-weight: 700; color: RibbonTheme.text-primary; }
                         Text { text: "Automatically zeroizes unlocked RAM vault & preview buffers after inactivity (default 3 min)."; font-size: 11px; color: RibbonTheme.text-secondary; }
                     }
                     SpinBox {
                         minimum: 0;
                         maximum: 60;
                         value <=> root.idle-lock-minutes;
+                        edited(_) => { root.idle-lock-changed(); }
                     }
                 }
 
@@ -391,8 +404,8 @@ export component SettingsView inherits ScrollView {
                         }
                         Text {
                             text: root.experimental-cascade-available
-                                ? "Opt-in two-pass cascade (0x02/0x03, +32B AEAD overhead). Build active with `--features experimental-cascade`."
-                                : "Requires building with `--features experimental-cascade` (default uses audited XChaCha20-Poly1305).";
+                                ? "Opt-in two-pass cascade (0x02/0x03, +32B AEAD overhead). Built with experimental-cascade feature."
+                                : "Requires building with --features experimental-cascade (default uses audited XChaCha20-Poly1305).";
                             font-size: 11px;
                             color: RibbonTheme.text-secondary;
                         }

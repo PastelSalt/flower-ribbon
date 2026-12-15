@@ -308,3 +308,39 @@
   * `CREATED`: `crates/ribbon-core/src/format/vault.rs`, `apps/ribbon-ui/assets/flower_ribbon.ico`, `apps/ribbon-ui/src/portable.rs`, `apps/ribbon-ui/ui/components/{icons,background_pattern}.slint`, `apps/ribbon-ui/ui/views/onboarding.slint`, `scripts/package-portable.ps1`, `tests/vault_roundtrip.rs`.
   * `MODIFIED`: `Cargo.toml`, `Cargo.lock`, `.cargo/config.toml`, `.gitignore`, `crates/ribbon-core/src/format/mod.rs`, `crates/ribbon-core/src/pipeline.rs`, `apps/ribbon-cli/{Cargo.toml,src/commands.rs}`, `apps/ribbon-ui/{Cargo.toml,build.rs,src/{main,state,worker}.rs,ui/{app,theme}.slint,ui/components/widgets.slint,ui/views/{about,analyze,extract,hide,settings}.slint}`, `docs/plans/{alpha-2-refinement,README}.md`, `CODEMAP.md`, `README.md`, `LOG.md`.
 * **Branch / Commit Ref:** `main` (`Alpha 2 local commit`)
+
+
+### `[2026-12-15 08:33 PHT]` — Author Alpha 2.1 Hardening & Audit Remediation Plan (`v0.1.0-alpha.2.1`)
+* **Author / Contributor:** PastelSalt
+* **Category:** `Docs`
+* **Summary:** Performed a full end-to-end audit of `v0.1.0-alpha.2` (`18c6987`) covering `ribbon-core`, `ribbon-eval`, `ribbon-cli` (black-box release E2E tests), `ribbon-ui` Rust backend + Slint views, and portable packaging (`dumpbin`), identifying 16 concrete fixes and spec-parity gaps (`A2.1-01`–`A2.1-16`). Authored [`docs/plans/alpha-2.1-hardening.md`](./docs/plans/alpha-2.1-hardening.md) (`Draft`, awaiting approval; no code edited) and synced `docs/plans/README.md` and `CODEMAP.md`.
+* **Files Changed:**
+  * `CREATED`: `docs/plans/alpha-2.1-hardening.md` — 5-workstream remediation plan covering core edge cases, single-pass `Analyze`, unlocked vault Add/Remove, `ram_preview_image` wipe, JPEG previews, Slint layout/focus/`reduced-motion`, Discreet Mode neutral chrome, and `LICENSE` bundling.
+  * `MODIFIED`: `docs/plans/README.md`, `CODEMAP.md`, `LOG.md` — Registered `alpha-2.1-hardening.md` (`v0.1.0-alpha.2.1`, `Draft`).
+* **Branch / Commit Ref:** `main` (`draft plan awaiting user approval before coding`)
+
+
+### `[2026-12-15 09:23 PHT]` — Author Alpha 2.2 UI Polish & Release Completion Plan (`v0.1.0-alpha.2.2`)
+* **Author / Contributor:** PastelSalt
+* **Category:** `Docs`
+* **Summary:** Following the full E2E re-audit of the Alpha 2.1 working tree, created [`docs/plans/alpha-2.2-ui-polish.md`](./docs/plans/alpha-2.2-ui-polish.md) (`Draft`, zero code modified in this step) detailing `A2.2-01`–`A2.2-07`: Vault header & Settings 2×2 layout fixes for `840px` minimum width, post-unlock/tab-switch `Ctrl+L` focus restoration, out-of-order Hide cover/output extension normalization, dark-mode onboarding checkbox contrast, symmetric `30px` Vault row controls + `v0.1.0-alpha.2.2` version sync, and the deferred regression tests + portable ZIP rebuild gate.
+* **Files Changed:**
+  * `CREATED`: `docs/plans/alpha-2.2-ui-polish.md` — Plan document covering 6 UI/interaction fixes and test/release completion.
+  * `MODIFIED`: `docs/plans/README.md`, `CODEMAP.md`, `LOG.md` — Registered `alpha-2.2-ui-polish.md` (`v0.1.0-alpha.2.2`, `Draft`).
+* **Branch / Commit Ref:** `main` (`draft plan awaiting user approval before coding`)
+
+
+### `[2026-12-15 09:47 PHT]` — Complete Alpha 2.1 & Alpha 2.2 (`v0.1.0-alpha.2.2`): E2E Audit Remediation, UI Polish, Regression Tests & Portable Bundle
+* **Author / Contributor:** PastelSalt
+* **Category:** `Feat`
+* **Summary:** Implemented and verified all items across [`docs/plans/alpha-2.1-hardening.md`](./docs/plans/alpha-2.1-hardening.md) (`A2.1-01`–`A2.1-16`) and [`docs/plans/alpha-2.2-ui-polish.md`](./docs/plans/alpha-2.2-ui-polish.md) (`A2.2-01`–`A2.2-07`): fixed `129–256B` single-filename `VaultBundle` fallback, `sanitized_name`-first `--only` selection, public atomic writer `write_bytes_atomic`, and single-pass `evaluate_{png,jpeg}_roundtrip_with_stego`; implemented true in-RAM **Add Files / Remove** vault editing before fresh-cover repack, cleared `ram_preview_image` on lock/close, added pure-RAM JPEG thumbnail previews (`zune-jpeg`) across Hide/Vault/Analyze/Keepsake Drawer, fixed `840px` Vault header & Settings 2×2 responsive layout, restored `Esc` / `Ctrl+L` `FocusScope` focus on startup/unlock/tab-switch, synced out-of-order Hide cover/output extensions, fixed dark-mode onboarding `"Show on startup"` checkbox contrast, added `reduced-motion` + genuine `FlowerMark` busy pulse, added neutral Discreet Mode sidebar/busy labels, fixed `evenodd` lock keyhole cutout, and bundled dual `LICENSE-MIT` / `LICENSE-APACHE` in portable releases.
+* **Verification & Portable Release Audit:**
+  * `cargo clippy --workspace --all-targets -- -D warnings`: **0 warnings** (`default` and `--features experimental-cascade`).
+  * `cargo test --workspace`: **59 passed, 0 failed, 1 ignored** (opt-in Phase 6 benchmark; includes new `alpha21_long_single_filename_and_exact_only_collision_filter`, `single_pass_eval_with_stego_returns_matching_bytes`, and `jpeg_ram_preview_and_vault_normalize_names_work`).
+  * `cargo test --workspace --features experimental-cascade`: **61 passed, 0 failed, 1 ignored** (`ribbon-core` 31 passed, `experimental_cascade` 2 passed + 1 ignored).
+  * Release CLI Black-Box E2E (`target\release\ribbon-cli.exe 0.1.0-alpha.2.2`): Verified `180B` filename `VaultBundle` round-trip (`samples/sample-1.png`), exact `--only notes.txt` duplicate-collision extraction (`samples/sample-3.jpg`), and identical `AuthenticationFailed` exit/message on wrong password vs. clean cover.
+  * `.\scripts\package-portable.ps1` + `dumpbin /dependents`: Built `dist/flower-ribbon-v0.1.0-alpha.2.2-win64-portable.zip` (`8,346,858` B, SHA-256 `2e16ff4f04295c0524df0b68200fb6cf5923083712559c884b09dae2ff10fb65`), `ribbon-ui.exe` (`14,852,096` B, SHA-256 `0b7557fab2c819f9491de5cb0a96405722bca96a38723f20e6139bd2dc13bb0c`), `ribbon-cli.exe` (`2,206,720` B, SHA-256 `ad7e4e730795640ce45e9a0bdeac1d0bc791ea0e44c65605d7b4e589b92f7a76`), `README.md`, `README-PORTABLE.txt`, `LICENSE-MIT`, and `LICENSE-APACHE`; `dumpbin` confirmed zero `VCRUNTIME140*.dll` / `MSVCP140*.dll` dependencies.
+* **Files Changed:**
+  * `CREATED`: `LICENSE-MIT`, `LICENSE-APACHE`, `docs/plans/alpha-2.1-hardening.md`, `docs/plans/alpha-2.2-ui-polish.md`.
+  * `MODIFIED`: `Cargo.toml`, `Cargo.lock`, `crates/ribbon-core/src/{format/vault.rs,pipeline.rs}`, `crates/ribbon-eval/src/report.rs`, `apps/ribbon-ui/{Cargo.toml,src/{main,portable,state,worker}.rs,ui/{app,theme}.slint,ui/components/{flower_mark,icons,widgets}.slint,ui/views/{about,analyze,extract,hide,onboarding,settings}.slint}`, `tests/vault_roundtrip.rs`, `scripts/package-portable.ps1`, `docs/plans/README.md`, `CODEMAP.md`, `README.md`, `LOG.md`.
+* **Branch / Commit Ref:** `main` (`Alpha 2.2 local commit`)

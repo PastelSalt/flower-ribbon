@@ -1,3 +1,4 @@
+import { CheckBox } from "std-widgets.slint";
 import { RibbonTheme } from "../theme.slint";
 import { FlowerMark } from "../components/flower_mark.slint";
 import { RibbonIcon } from "../components/icons.slint";
@@ -9,7 +10,6 @@ export component OnboardingOverlay inherits Rectangle {
 
     callback skip();
     callback finish();
-    callback toggle-startup(bool);
 
     background: #0e0a1299;
 
@@ -41,7 +41,7 @@ export component OnboardingOverlay inherits Rectangle {
                             color: RibbonTheme.text-primary;
                         }
                         Text {
-                            text: "Alpha 2 Portable Guide • PastelSalt";
+                            text: "Alpha 2.2 Portable Guide • PastelSalt";
                             font-size: 11px;
                             color: RibbonTheme.text-secondary;
                         }
@@ -104,7 +104,7 @@ export component OnboardingOverlay inherits Rectangle {
                     Text {
                         text: root.step == 0 ? "Bundle 1 or multiple secret files (notes, keys, small images) inside an 8-bit PNG (v1–v3 HILL+STC) or Baseline JPEG. Everything is compressed with Zstd and encrypted with Argon2id + XChaCha20-Poly1305 with zero plaintext headers."
                             : root.step == 1 ? "Drop or browse any PNG/JPEG in Vault — even completely clean, unmodified images ask for a passphrase and spend full verification work before failing identically. Valid containers untie into an in-RAM File Manager without touching disk."
-                            : root.step == 2 ? "The Signature Bloom Gauge tracks pixel/DCT density (`Green / Yellow / Red`). Flower Ribbon runs portably from any folder or USB drive with zero Registry or AppData traces — customize themes, swatches, and patterns in Settings."
+                            : root.step == 2 ? "The Signature Bloom Gauge tracks pixel/DCT density (Green / Yellow / Red). Flower Ribbon runs portably from any folder or USB drive with zero Registry or AppData traces — customize themes, swatches, and patterns in Settings."
                             : "Send stego images strictly as unmodified files or documents. Chat apps (Discord, WhatsApp, Messenger, X) re-encode images and destroy hidden bits. Copy text previews safely with our 15-second clipboard auto-wipe.";
                         font-size: 12px;
                         wrap: word-wrap;
@@ -118,20 +118,43 @@ export component OnboardingOverlay inherits Rectangle {
             HorizontalLayout {
                 alignment: space-between;
 
-                // Clickable Step Dots
+                // Clickable Step Dots + Startup preference
                 HorizontalLayout {
-                    spacing: 8px;
-                    alignment: center;
-                    for i in [0, 1, 2, 3] : Rectangle {
-                        width: root.step == i ? 22px : 9px;
-                        height: 9px;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: 5px;
-                        background: root.step == i ? RibbonTheme.accent-pink : RibbonTheme.border-soft;
-                        animate width { duration: 150ms; }
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.step = i; }
+                    spacing: 14px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: center;
+                        for i in [0, 1, 2, 3] : Rectangle {
+                            width: root.step == i ? 22px : 9px;
+                            height: 9px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 5px;
+                            background: root.step == i ? RibbonTheme.accent-pink : RibbonTheme.border-soft;
+                            animate width { duration: RibbonTheme.reduced-motion ? 0ms : 150ms; }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.step = i; }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        CheckBox {
+                            checked <=> root.show-on-startup;
+                        }
+                        Rectangle {
+                            background: transparent;
+                            Text {
+                                text: "Show on startup";
+                                font-size: 12px;
+                                color: RibbonTheme.text-primary;
+                                vertical-alignment: center;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.show-on-startup = !root.show-on-startup; }
+                            }
                         }
                     }
                 }

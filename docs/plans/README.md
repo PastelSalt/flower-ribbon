@@ -26,6 +26,8 @@ This directory contains modularized, per-phase execution plans. This initial cre
 | Plan | Plan Document | Target Version | Status | Focus |
 | --- | --- | --- | --- | --- |
 | Alpha 2 Refinement | [`alpha-2-refinement.md`](./alpha-2-refinement.md) | `v0.1.0-alpha.2` (`v2`) | `Completed` | UI/UX focus (`Opt-1`–`Opt-5`, `UX-1`/`3`/`4`/`5`/`6`/`7`: skippable onboarding, `"Ribbon-Wrap"` unlock, themes/patterns, Bloom gauge, diff heatmap) + portable `.exe`, multi-file `RibbonVault`, clean-image trick |
+| Alpha 2.1 Hardening | [`alpha-2.1-hardening.md`](./alpha-2.1-hardening.md) | `v0.1.0-alpha.2.1` (`v1`) | `Completed` | Full E2E audit remediation (`A2.1-01`–`A2.1-16`): unlocked vault Add/Remove, `ram_preview_image` wipe, JPEG previews everywhere, single-pass `Analyze`, focus/layout/`reduced-motion` fixes & `LICENSE` bundling |
+| Alpha 2.2 UI Polish | [`alpha-2.2-ui-polish.md`](./alpha-2.2-ui-polish.md) | `v0.1.0-alpha.2.2` (`v1`) | `Completed` | UI layout overflow fixes (`840px` Settings/Vault), post-unlock `Ctrl+L` focus, out-of-order extension sync, dark-mode onboarding checkbox contrast, regression tests & portable `.zip` completion |
 | Alpha 3 Draft | [`alpha-3-decoy-vault.md`](./alpha-3-decoy-vault.md) | `v0.1.0-alpha.3` | `Draft` | Strictly optional / opt-in Dual-Password Decoy Vault ("Dual-Ribbon"), PNG `v4` ternary `±1` STC, `UX-2` in-window drop, `UX-8` passphrase generator & CI release backlog |
 
 ## Global Rules Across All Phases

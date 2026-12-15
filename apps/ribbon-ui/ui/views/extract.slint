@@ -12,6 +12,7 @@ export component ExtractView inherits ScrollView {
 
     // Vault / Anti-probing state
     in property <bool> vault-unlocked: false;
+    in property <bool> vault-dirty: false;
     in property <[VaultFileItem]> vault-files: [];
     in property <string> vault-summary-text: "";
     in property <float> shake-x: 0.0;
@@ -35,6 +36,8 @@ export component ExtractView inherits ScrollView {
     callback lock-and-wipe();
     callback toggle-vault-item(int);
     callback select-all-vault(bool);
+    callback add-vault-files();
+    callback remove-vault-item(int);
     callback preview-vault-item(int);
     callback close-ram-preview();
     callback copy-ram-preview-text();
@@ -95,7 +98,7 @@ export component ExtractView inherits ScrollView {
                 y: 0px;
                 width: parent.width;
                 clip: true;
-                animate x { duration: 70ms; easing: ease-in-out; }
+                animate x { duration: RibbonTheme.reduced-motion ? 0ms : 70ms; easing: ease-in-out; }
 
                 // Diagonal decorative Ribbon Sash in top-right corner (suppressed in Discreet Mode)
                 if !RibbonTheme.discreet-mode : Path {
@@ -138,7 +141,9 @@ export component ExtractView inherits ScrollView {
                                 y: 5px;
                             }
                             if !root.has-stego-preview : Text {
-                                text: root.stego-path == "" ? "Select PNG / JPEG" : "Baseline JPEG\n(DCT container)";
+                                width: parent.width;
+                                height: parent.height;
+                                text: root.stego-path == "" ? "Select PNG / JPEG" : "Image container loaded";
                                 font-size: 12px;
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
@@ -215,8 +220,8 @@ export component ExtractView inherits ScrollView {
                 padding: 16px;
                 spacing: 12px;
 
-                HorizontalLayout {
-                    alignment: space-between;
+                VerticalLayout {
+                    spacing: 8px;
                     HorizontalLayout {
                         spacing: 8px;
                         RibbonIcon {
@@ -226,24 +231,54 @@ export component ExtractView inherits ScrollView {
                             tint: RibbonTheme.status-green;
                         }
                         Text {
+                            horizontal-stretch: 1;
                             text: root.vault-summary-text;
                             font-size: 13px;
                             font-weight: 700;
                             color: RibbonTheme.text-primary;
                             vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        if root.vault-dirty : Rectangle {
+                            height: 24px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: RibbonTheme.radius-pill;
+                            background: RibbonTheme.status-yellow-bg;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                Text {
+                                    text: "Modified in RAM";
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    color: RibbonTheme.status-yellow;
+                                    vertical-alignment: center;
+                                }
+                            }
                         }
                     }
                     HorizontalLayout {
+                        alignment: end;
                         spacing: 8px;
+                        RibbonButton {
+                            label: "Add Files...";
+                            primary: false;
+                            btn-height: 30px;
+                            min-width: 92px;
+                            enabled: !root.busy;
+                            clicked => { root.add-vault-files(); }
+                        }
                         RibbonButton {
                             label: "Select All";
                             primary: false;
+                            btn-height: 30px;
                             min-width: 84px;
                             clicked => { root.select-all-vault(true); }
                         }
                         RibbonButton {
                             label: "Clear Checks";
                             primary: false;
+                            btn-height: 30px;
                             min-width: 92px;
                             clicked => { root.select-all-vault(false); }
                         }
@@ -256,8 +291,11 @@ export component ExtractView inherits ScrollView {
                     background: RibbonTheme.bg-card-soft;
                     border-width: 1px;
                     border-color: RibbonTheme.border-soft;
+                    clip: true;
 
                     ScrollView {
+                        width: parent.width;
+                        height: parent.height;
                         VerticalLayout {
                             padding: 8px;
                             spacing: 6px;
@@ -304,8 +342,19 @@ export component ExtractView inherits ScrollView {
                                     RibbonButton {
                                         label: "Preview";
                                         primary: false;
+                                        btn-height: 30px;
+                                        y: (parent.height - self.height) / 2;
                                         min-width: 78px;
                                         clicked => { root.preview-vault-item(idx); }
+                                    }
+                                    RibbonButton {
+                                        label: "×";
+                                        primary: false;
+                                        btn-height: 30px;
+                                        y: (parent.height - self.height) / 2;
+                                        min-width: 34px;
+                                        enabled: !root.busy && root.vault-files.length > 1;
+                                        clicked => { root.remove-vault-item(idx); }
                                     }
                                 }
                             }
@@ -319,7 +368,7 @@ export component ExtractView inherits ScrollView {
                     RibbonButton {
                         label: "Re-pack Fresh Cover...";
                         primary: false;
-                        enabled: !root.busy;
+                        enabled: !root.busy && root.vault-files.length > 0;
                         clicked => { root.repack-fresh-cover(); }
                     }
                     RibbonButton {
@@ -399,7 +448,10 @@ export component ExtractView inherits ScrollView {
                     background: RibbonTheme.bg-card-soft;
                     border-width: 1px;
                     border-color: RibbonTheme.border-soft;
+                    clip: true;
                     ScrollView {
+                        width: parent.width;
+                        height: parent.height;
                         VerticalLayout {
                             padding: 10px;
                             Text {

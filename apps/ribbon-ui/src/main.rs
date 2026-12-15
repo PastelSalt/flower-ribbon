@@ -7,14 +7,14 @@ mod worker;
 
 use std::cell::RefCell;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ribbon_core::format::CarrierTypeId;
 use ribbon_core::format::vault::VaultEntry;
-use ribbon_core::pipeline::{inspect_carrier_capacity, save_vault_entries_to_dir};
+use ribbon_core::pipeline::{detect_carrier_type, inspect_carrier_capacity, save_vault_entries_to_dir};
 use rfd::FileDialog;
 use slint::{Model, ModelRc, Timer, TimerMode, VecModel};
 use zeroize::Zeroizing;
@@ -24,8 +24,8 @@ use crate::portable::{
     settings_file_exists,
 };
 use crate::state::{
-    RamPreviewContent, UnlockedVaultState, build_ram_preview, compute_hide_budget,
-    estimate_password_strength, format_bytes, load_png_preview_from_bytes,
+    RamPreviewContent, UnlockedVaultState, build_ram_preview, build_vault_rows,
+    compute_hide_budget, estimate_password_strength, format_bytes, load_image_preview_from_bytes,
 };
 
 slint::include_modules!();
@@ -38,6 +38,7 @@ fn apply_portable_settings(app: &AppWindow, s: &PortableSettings) {
     theme.set_pattern_subtle(s.pattern_subtle);
     theme.set_card_glassy(s.card_glassy);
     theme.set_discreet_mode(s.discreet_mode);
+    theme.set_reduced_motion(s.reduced_motion);
 
     app.set_show_onboarding_on_startup(s.show_onboarding_on_startup);
     app.set_show_onboarding(s.show_onboarding_on_startup);
@@ -62,6 +63,7 @@ fn collect_portable_settings(app: &AppWindow) -> PortableSettings {
         card_glassy: theme.get_card_glassy(),
         show_onboarding_on_startup: app.get_show_onboarding_on_startup(),
         discreet_mode: theme.get_discreet_mode(),
+        reduced_motion: theme.get_reduced_motion(),
         strip_timestamps: app.get_strip_timestamps(),
         idle_lock_minutes: app.get_idle_lock_minutes(),
         minimize_to_lock: app.get_minimize_to_lock(),
@@ -160,6 +162,31 @@ fn clear_clipboard_if_matched(copied_guard: &Rc<RefCell<Option<Zeroizing<String>
     }
 }
 
+fn is_jpeg_carrier(path: &Path) -> bool {
+    if let Ok(bytes) = fs::read(path)
+        && let Ok(kind) = detect_carrier_type(&bytes)
+    {
+        return kind == CarrierTypeId::Jpeg;
+    }
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"))
+}
+
+fn enforce_extension(mut path: PathBuf, is_jpeg: bool) -> PathBuf {
+    let ext_ok = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+        if is_jpeg {
+            e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg")
+        } else {
+            e.eq_ignore_ascii_case("png")
+        }
+    });
+    if !ext_ok {
+        path.set_extension(if is_jpeg { "jpg" } else { "png" });
+    }
+    path
+}
+
 fn lock_and_wipe_vault_state(
     app: &AppWindow,
     shared_vault: &Arc<Mutex<Option<UnlockedVaultState>>>,
@@ -171,6 +198,7 @@ fn lock_and_wipe_vault_state(
     clear_clipboard_if_matched(copied_guard);
     app.set_clipboard_clear_secs(0);
     app.set_vault_unlocked(false);
+    app.set_vault_dirty(false);
     app.set_vault_files(ModelRc::new(VecModel::from(Vec::<VaultFileItem>::new())));
     app.set_vault_summary_text("".into());
     app.set_vault_idle_secs_remaining(0);
@@ -178,12 +206,13 @@ fn lock_and_wipe_vault_state(
     app.set_ram_preview_title("".into());
     app.set_ram_preview_text("".into());
     app.set_ram_preview_note("".into());
+    app.set_ram_preview_image(slint::Image::default());
     app.set_extract_password("".into());
 }
 
 fn arm_vault_container_path(app: &AppWindow, path: &PathBuf) -> Result<(), String> {
     let bytes = fs::read(path).map_err(|err| format!("Failed to read image: {err}"))?;
-    if let Some(img) = load_png_preview_from_bytes(&bytes) {
+    if let Some(img) = load_image_preview_from_bytes(&bytes) {
         app.set_extract_stego_preview(img);
         app.set_extract_has_stego_preview(true);
     } else {
@@ -230,11 +259,13 @@ fn main() -> Result<(), slint::PlatformError> {
     let copied_secret_text: Rc<RefCell<Option<Zeroizing<String>>>> = Rc::new(RefCell::new(None));
 
     // Onboarding callbacks
+    app.invoke_focus_shortcuts();
     {
         let weak = app.as_weak();
         app.on_dismiss_onboarding(move || {
             if let Some(app) = weak.upgrade() {
                 app.set_show_onboarding(false);
+                app.invoke_focus_shortcuts();
             }
         });
     }
@@ -244,6 +275,7 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(app) = weak.upgrade() {
                 app.set_onboarding_step(0);
                 app.set_show_onboarding(true);
+                app.invoke_focus_shortcuts();
             }
         });
     }
@@ -263,7 +295,7 @@ fn main() -> Result<(), slint::PlatformError> {
             match fs::read(&path) {
                 Ok(bytes) => match inspect_carrier_capacity(&bytes) {
                     Ok(cap) => {
-                        if let Some(img) = load_png_preview_from_bytes(&bytes) {
+                        if let Some(img) = load_image_preview_from_bytes(&bytes) {
                             app.set_hide_cover_preview(img);
                             app.set_hide_has_cover_preview(true);
                         } else {
@@ -287,6 +319,14 @@ fn main() -> Result<(), slint::PlatformError> {
                             ),
                         };
                         app.set_hide_cover_info(desc.into());
+                        let existing_out = app.get_hide_output_path().to_string();
+                        if !existing_out.is_empty() {
+                            let synced = enforce_extension(
+                                PathBuf::from(existing_out),
+                                cap.carrier_type == CarrierTypeId::Jpeg,
+                            );
+                            app.set_hide_output_path(synced.display().to_string().into());
+                        }
                         app.set_hide_status_kind(0);
                         update_hide_budget_ui(&app, &queue_rc.borrow());
                     }
@@ -353,16 +393,19 @@ fn main() -> Result<(), slint::PlatformError> {
         let weak = app.as_weak();
         app.on_pick_hide_output(move || {
             let Some(app) = weak.upgrade() else { return };
-            let cover = app.get_hide_cover_path().to_lowercase();
-            let is_jpg = cover.ends_with(".jpg") || cover.ends_with(".jpeg");
+            let cover = PathBuf::from(app.get_hide_cover_path().to_string());
+            let is_jpg = is_jpeg_carrier(&cover);
             let default_name = if is_jpg { "stego.jpg" } else { "stego.png" };
-            let Some(path) = FileDialog::new()
-                .add_filter("Supported Images (PNG, JPEG)", &["png", "jpg", "jpeg"])
-                .set_file_name(default_name)
-                .save_file()
-            else {
+            let mut dlg = FileDialog::new().set_file_name(default_name);
+            dlg = if is_jpg {
+                dlg.add_filter("Baseline JPEG", &["jpg", "jpeg"])
+            } else {
+                dlg.add_filter("PNG Image", &["png"])
+            };
+            let Some(path) = dlg.save_file() else {
                 return;
             };
+            let path = enforce_extension(path, is_jpg);
             app.set_hide_output_path(path.display().to_string().into());
         });
     }
@@ -392,6 +435,14 @@ fn main() -> Result<(), slint::PlatformError> {
         let queue_rc = pack_queue.clone();
         app.on_run_hide(move || {
             let Some(app) = weak.upgrade() else { return };
+            let cover_str = app.get_hide_cover_path().to_string();
+            let out_str = app.get_hide_output_path().to_string();
+            let payloads = queue_rc.borrow().clone();
+            if cover_str.is_empty() || payloads.is_empty() || out_str.is_empty() {
+                app.set_hide_status_kind(2);
+                app.set_hide_status_message("Select cover image, secret file(s), and output path first.".into());
+                return;
+            }
             let password = Zeroizing::new(app.get_hide_password().to_string());
             app.set_hide_password("".into());
             app.set_hide_password_strength(0);
@@ -403,9 +454,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             }
 
-            let cover = PathBuf::from(app.get_hide_cover_path().to_string());
-            let payloads = queue_rc.borrow().clone();
-            let output = PathBuf::from(app.get_hide_output_path().to_string());
+            let cover = PathBuf::from(cover_str);
+            let output = enforce_extension(PathBuf::from(out_str), is_jpeg_carrier(&cover));
+            app.set_hide_output_path(output.display().to_string().into());
             let compression_level = app.get_compression_level();
             let oxipng_preset = app.get_oxipng_preset().clamp(0, 6) as u8;
             let png_mode = app.get_png_mode();
@@ -455,6 +506,12 @@ fn main() -> Result<(), slint::PlatformError> {
         let vault_arc = shared_vault.clone();
         app.on_run_unlock_vault(move || {
             let Some(app) = weak.upgrade() else { return };
+            let stego_str = app.get_extract_stego_path().to_string();
+            if stego_str.is_empty() {
+                app.set_extract_status_kind(2);
+                app.set_extract_status_message("Select an image container first.".into());
+                return;
+            }
             let password = Zeroizing::new(app.get_extract_password().to_string());
             app.set_extract_password("".into());
             if password.is_empty() {
@@ -463,7 +520,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             }
 
-            let stego = PathBuf::from(app.get_extract_stego_path().to_string());
+            let stego = PathBuf::from(stego_str);
             let max_mb = app.get_max_decompressed_mb().max(16) as u64;
             reset_idle_timer(&app);
             app.set_busy(true);
@@ -485,6 +542,7 @@ fn main() -> Result<(), slint::PlatformError> {
         app.on_lock_and_wipe_vault(move || {
             if let Some(app) = weak.upgrade() {
                 lock_and_wipe_vault_state(&app, &vault_arc, &clip_rc);
+                app.invoke_focus_shortcuts();
                 app.set_extract_status_kind(1);
                 app.set_extract_status_message("Vault locked — unlocked RAM & preview buffers zeroized.".into());
             }
@@ -519,6 +577,123 @@ fn main() -> Result<(), slint::PlatformError> {
                     model.set_row_data(idx, item);
                 }
             }
+        });
+    }
+
+    {
+        let weak = app.as_weak();
+        let vault_arc = shared_vault.clone();
+        app.on_add_vault_files(move || {
+            let Some(app) = weak.upgrade() else { return };
+            reset_idle_timer(&app);
+            let Some(paths) = FileDialog::new().pick_files() else {
+                return;
+            };
+            if paths.is_empty() {
+                return;
+            }
+            let strip = app.get_strip_timestamps();
+            let mut new_entries = Vec::with_capacity(paths.len());
+            for path in paths {
+                let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                    app.set_extract_status_kind(2);
+                    app.set_extract_status_message("Payload filename must be valid UTF-8.".into());
+                    return;
+                };
+                let bytes = match fs::read(&path) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        app.set_extract_status_kind(2);
+                        app.set_extract_status_message(format!("Failed to read {}: {e}", path.display()).into());
+                        return;
+                    }
+                };
+                let mtime = if strip {
+                    0
+                } else {
+                    fs::metadata(&path)
+                        .ok()
+                        .and_then(|m| m.modified().ok())
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0)
+                };
+                match VaultEntry::from_bytes(name, bytes, mtime) {
+                    Ok(entry) => new_entries.push(entry),
+                    Err(e) => {
+                        app.set_extract_status_kind(2);
+                        app.set_extract_status_message(e.to_string().into());
+                        return;
+                    }
+                }
+            }
+
+            let updated = vault_arc.lock().ok().and_then(|mut guard| {
+                let state = guard.as_mut()?;
+                state.extracted.vault.entries.extend(new_entries);
+                state.extracted.vault.normalize_names();
+                let count = state.extracted.vault.entries.len();
+                let rows = build_vault_rows(&state.extracted.vault.entries);
+                Some((state.extracted.embedding_mode, count, rows))
+            });
+            if let Some((mode, count, rows)) = updated {
+                app.set_vault_files(ModelRc::new(VecModel::from(rows)));
+                app.set_vault_dirty(true);
+                app.set_vault_summary_text(
+                    format!("{mode:?} • {count} file(s) in RAM (Modified — Re-pack Fresh Cover to save)").into(),
+                );
+                app.set_extract_status_kind(1);
+                app.set_extract_status_message(
+                    format!("Added file(s) in RAM ({count} total). Re-pack onto a fresh cover image to save.").into(),
+                );
+            }
+        });
+    }
+
+    {
+        let weak = app.as_weak();
+        let vault_arc = shared_vault.clone();
+        app.on_remove_vault_item(move |idx| {
+            let Some(app) = weak.upgrade() else { return };
+            reset_idle_timer(&app);
+            if idx < 0 {
+                return;
+            }
+            let Ok(mut guard) = vault_arc.lock() else {
+                return;
+            };
+            let Some(state) = guard.as_mut() else {
+                return;
+            };
+            if (idx as usize) >= state.extracted.vault.entries.len() {
+                return;
+            }
+            if state.extracted.vault.entries.len() <= 1 {
+                app.set_extract_status_kind(2);
+                app.set_extract_status_message("Vault must keep at least 1 file before re-packing.".into());
+                return;
+            }
+            let removed = state.extracted.vault.entries.remove(idx as usize);
+            state.extracted.vault.normalize_names();
+            let count = state.extracted.vault.entries.len();
+            let rows = build_vault_rows(&state.extracted.vault.entries);
+            let mode = state.extracted.embedding_mode;
+            drop(guard);
+
+            app.set_ram_preview_kind(0);
+            app.set_ram_preview_title("".into());
+            app.set_ram_preview_text("".into());
+            app.set_ram_preview_note("".into());
+            app.set_ram_preview_image(slint::Image::default());
+            app.set_vault_files(ModelRc::new(VecModel::from(rows)));
+            app.set_vault_dirty(true);
+            app.set_vault_summary_text(
+                format!("{mode:?} • {count} file(s) in RAM (Modified — Re-pack Fresh Cover to save)").into(),
+            );
+            app.set_extract_status_kind(1);
+            app.set_extract_status_message(
+                format!("Removed '{}' from RAM vault ({count} left).", removed.sanitized_name).into(),
+            );
         });
     }
 
@@ -570,6 +745,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 app.set_ram_preview_title("".into());
                 app.set_ram_preview_text("".into());
                 app.set_ram_preview_note("".into());
+                app.set_ram_preview_image(slint::Image::default());
             }
         });
     }
@@ -693,17 +869,25 @@ fn main() -> Result<(), slint::PlatformError> {
                 );
                 return;
             }
-            let is_jpg = fresh_cover
-                .extension()
-                .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"));
-            let Some(out_path) = FileDialog::new()
-                .add_filter("Supported Images (PNG, JPEG)", &["png", "jpg", "jpeg"])
-                .set_file_name(if is_jpg { "repacked.jpg" } else { "repacked.png" })
-                .save_file()
-            else {
+            let is_jpg = is_jpeg_carrier(&fresh_cover);
+            let mut dlg = FileDialog::new()
+                .set_file_name(if is_jpg { "repacked.jpg" } else { "repacked.png" });
+            dlg = if is_jpg {
+                dlg.add_filter("Baseline JPEG", &["jpg", "jpeg"])
+            } else {
+                dlg.add_filter("PNG Image", &["png"])
+            };
+            let Some(raw_out_path) = dlg.save_file() else {
                 return;
             };
+            let out_path = enforce_extension(raw_out_path, is_jpg);
+            if out_path == fresh_cover || old_stego.as_ref().is_some_and(|p| p == &out_path) {
+                app.set_extract_status_kind(2);
+                app.set_extract_status_message(
+                    "Choose a separate output path from both the cover and open container.".into(),
+                );
+                return;
+            }
             app.set_busy(true);
             worker::spawn_repack_vault_job(
                 app.as_weak(),
@@ -730,7 +914,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             };
             if let Ok(bytes) = fs::read(&path)
-                && let Some(img) = load_png_preview_from_bytes(&bytes)
+                && let Some(img) = load_image_preview_from_bytes(&bytes)
             {
                 app.set_analyze_cover_preview(img);
                 app.set_analyze_has_cover_preview(true);
@@ -760,6 +944,13 @@ fn main() -> Result<(), slint::PlatformError> {
         let weak = app.as_weak();
         app.on_run_analyze(move || {
             let Some(app) = weak.upgrade() else { return };
+            let cover_str = app.get_analyze_cover_path().to_string();
+            let payload_str = app.get_analyze_payload_path().to_string();
+            if cover_str.is_empty() || payload_str.is_empty() {
+                app.set_analyze_status_kind(2);
+                app.set_analyze_status_message("Select cover image and payload file first.".into());
+                return;
+            }
             let password = Zeroizing::new(app.get_analyze_password().to_string());
             app.set_analyze_password("".into());
             if password.is_empty() {
@@ -768,8 +959,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             }
 
-            let cover = PathBuf::from(app.get_analyze_cover_path().to_string());
-            let payload = PathBuf::from(app.get_analyze_payload_path().to_string());
+            let cover = PathBuf::from(cover_str);
+            let payload = PathBuf::from(payload_str);
             let compression_level = app.get_compression_level();
             let oxipng_preset = app.get_oxipng_preset().clamp(0, 6) as u8;
             let png_mode = app.get_png_mode();
@@ -787,6 +978,17 @@ fn main() -> Result<(), slint::PlatformError> {
                 png_mode,
                 experimental_cascade,
             );
+        });
+    }
+
+    {
+        let weak = app.as_weak();
+        app.on_idle_lock_changed(move || {
+            if let Some(app) = weak.upgrade()
+                && app.get_vault_unlocked()
+            {
+                reset_idle_timer(&app);
+            }
         });
     }
 
@@ -832,15 +1034,28 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
-    // 1-second persistent security timer: idle auto-lock, minimize guard (UX-6),
-    // clipboard 15s wipe (UX-4), and progressive failed-unlock cooldown (Workstream C)
+    // 500ms timer: FlowerMark busy breathing pulse + 1-second idle/cooldown/clipboard ticks
     let security_timer = Timer::default();
+    let half_tick = Rc::new(RefCell::new(false));
     {
         let weak = app.as_weak();
         let vault_arc = shared_vault.clone();
         let clip_rc = copied_secret_text.clone();
-        security_timer.start(TimerMode::Repeated, Duration::from_secs(1), move || {
+        let half_tick_rc = half_tick.clone();
+        security_timer.start(TimerMode::Repeated, Duration::from_millis(500), move || {
             let Some(app) = weak.upgrade() else { return };
+
+            if app.get_busy() && !app.global::<RibbonTheme>().get_reduced_motion() {
+                app.set_busy_pulse_phase(!app.get_busy_pulse_phase());
+            } else if app.get_busy_pulse_phase() {
+                app.set_busy_pulse_phase(false);
+            }
+
+            let mut second_elapsed = half_tick_rc.borrow_mut();
+            *second_elapsed = !*second_elapsed;
+            if !*second_elapsed {
+                return;
+            }
 
             let cooldown = app.get_vault_cooldown_secs();
             if cooldown > 0 {

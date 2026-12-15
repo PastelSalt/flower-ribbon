@@ -75,7 +75,9 @@ export component HideView inherits ScrollView {
                             y: 6px;
                         }
                         if !root.has-cover-preview : Text {
-                            text: root.cover-path == "" ? "No cover image selected" : "JPEG cover selected (DCT domain)";
+                            width: parent.width;
+                            height: parent.height;
+                            text: root.cover-path == "" ? "No cover image selected" : "Cover image loaded (preview unavailable)";
                             font-size: 12px;
                             color: RibbonTheme.text-secondary;
                             horizontal-alignment: center;
@@ -132,8 +134,11 @@ export component HideView inherits ScrollView {
                         background: RibbonTheme.bg-card-soft;
                         border-width: 1px;
                         border-color: RibbonTheme.border-soft;
+                        clip: true;
 
                         if root.pack-files.length == 0 : Text {
+                            width: parent.width;
+                            height: parent.height;
                             text: "Add 1 or more files to hide inside this image";
                             font-size: 12px;
                             color: RibbonTheme.text-secondary;
@@ -142,6 +147,8 @@ export component HideView inherits ScrollView {
                         }
 
                         if root.pack-files.length > 0 : ScrollView {
+                            width: parent.width;
+                            height: parent.height;
                             VerticalLayout {
                                 padding: 6px;
                                 spacing: 4px;
@@ -262,7 +269,7 @@ export component HideView inherits ScrollView {
                         background: root.password-strength >= 3 ? RibbonTheme.status-green
                             : root.password-strength == 2 ? RibbonTheme.status-yellow
                             : RibbonTheme.status-red;
-                        animate width { duration: 140ms; }
+                        animate width { duration: RibbonTheme.reduced-motion ? 0ms : 140ms; }
                     }
                 }
             }

@@ -13,7 +13,7 @@ try {
     if ($CargoToml -match 'version\s*=\s*"([^"]+)"') {
         $Version = $Matches[1]
     } else {
-        $Version = "0.1.0-alpha.2"
+        $Version = "0.1.0-alpha.2.2"
     }
 
     $Suffix = if ($WithCascade) { "-cascade" } else { "" }
@@ -37,6 +37,12 @@ try {
     Copy-Item (Join-Path $Root "target\release\ribbon-ui.exe") (Join-Path $StageDir "ribbon-ui.exe")
     Copy-Item (Join-Path $Root "target\release\ribbon-cli.exe") (Join-Path $StageDir "ribbon-cli.exe")
     Copy-Item (Join-Path $Root "README.md") (Join-Path $StageDir "README.md")
+    foreach ($lic in @("LICENSE-MIT", "LICENSE-APACHE", "LICENSE")) {
+        $licPath = Join-Path $Root $lic
+        if (Test-Path $licPath) {
+            Copy-Item $licPath (Join-Path $StageDir $lic)
+        }
+    }
 
     @"
 Flower Ribbon v$Version — Portable Edition (Windows x86_64)

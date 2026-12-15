@@ -85,6 +85,26 @@ pub fn evaluate_png_roundtrip(
     hide_opts: &HideOptions,
     extract_opts: &ExtractOptions,
 ) -> Result<EvalReport> {
+    Ok(evaluate_png_roundtrip_with_stego(
+        cover_png,
+        payload,
+        filename,
+        password,
+        hide_opts,
+        extract_opts,
+    )?
+    .0)
+}
+
+/// Single-pass PNG evaluation returning both [`EvalReport`] and the exact evaluated stego PNG bytes.
+pub fn evaluate_png_roundtrip_with_stego(
+    cover_png: &[u8],
+    payload: &[u8],
+    filename: &str,
+    password: &[u8],
+    hide_opts: &HideOptions,
+    extract_opts: &ExtractOptions,
+) -> Result<(EvalReport, Vec<u8>)> {
     let cover_img = decode_validated_png(cover_png)?;
     let expected_hash = blake3::hash(payload);
 
@@ -127,7 +147,7 @@ pub fn evaluate_png_roundtrip(
         (hidden.stats.modified_channels as f64 / hidden.stats.eligible_channels as f64) * 100.0
     };
 
-    Ok(EvalReport {
+    let report = EvalReport {
         width: hidden.stats.width,
         height: hidden.stats.height,
         cover_file_bytes,
@@ -154,7 +174,9 @@ pub fn evaluate_png_roundtrip(
         peak_rss_bytes: current_peak_rss_bytes(),
         format_compliant: true,
         roundtrip_blake3_match,
-    })
+    };
+
+    Ok((report, hidden.stego_png))
 }
 
 /// Quantitative evaluation report for a Baseline JPEG round-trip.
@@ -211,6 +233,26 @@ pub fn evaluate_jpeg_roundtrip(
     hide_opts: &HideOptions,
     extract_opts: &ExtractOptions,
 ) -> Result<JpegEvalReport> {
+    Ok(evaluate_jpeg_roundtrip_with_stego(
+        cover_jpeg,
+        payload,
+        filename,
+        password,
+        hide_opts,
+        extract_opts,
+    )?
+    .0)
+}
+
+/// Single-pass Baseline JPEG evaluation returning both [`JpegEvalReport`] and stego JPEG bytes.
+pub fn evaluate_jpeg_roundtrip_with_stego(
+    cover_jpeg: &[u8],
+    payload: &[u8],
+    filename: &str,
+    password: &[u8],
+    hide_opts: &HideOptions,
+    extract_opts: &ExtractOptions,
+) -> Result<(JpegEvalReport, Vec<u8>)> {
     let expected_hash = blake3::hash(payload);
 
     let enc_start = Instant::now();
@@ -246,7 +288,7 @@ pub fn evaluate_jpeg_roundtrip(
     let app_segments_preserved =
         extract_app_segments(cover_jpeg) == extract_app_segments(&hidden.stego_bytes);
 
-    Ok(JpegEvalReport {
+    let report = JpegEvalReport {
         width: hidden.stats.width,
         height: hidden.stats.height,
         cover_file_bytes,
@@ -267,7 +309,9 @@ pub fn evaluate_jpeg_roundtrip(
         peak_rss_bytes: current_peak_rss_bytes(),
         format_compliant: true,
         roundtrip_blake3_match,
-    })
+    };
+
+    Ok((report, hidden.stego_bytes))
 }
 
 /// Extracts all JPEG `APP0`–`APP15` (`0xFFE0`–`0xFFEF`) marker payloads for verbatim comparison.
@@ -356,7 +400,10 @@ mod tests {
     use ribbon_core::carrier::StealthBudgetTier;
     use ribbon_core::pipeline::{ExtractOptions, HideOptions};
 
-    use super::evaluate_png_roundtrip;
+    use super::{
+        evaluate_jpeg_roundtrip_with_stego, evaluate_png_roundtrip,
+        evaluate_png_roundtrip_with_stego,
+    };
 
     fn make_textured_rgb_png(w: u32, h: u32) -> Vec<u8> {
         let mut out = Vec::new();
@@ -440,6 +487,41 @@ mod tests {
                 r.encode_ms,
                 r.decode_ms,
             );
+        }
+    }
+
+    #[test]
+    fn single_pass_eval_with_stego_returns_matching_bytes() {
+        let cover = make_textured_rgb_png(128, 128);
+        let payload = b"Single-pass eval stego consistency payload.".repeat(6);
+        let (report, stego_png) = evaluate_png_roundtrip_with_stego(
+            &cover,
+            &payload,
+            "single_pass.txt",
+            b"eval-pass",
+            &HideOptions::default(),
+            &ExtractOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(stego_png.len(), report.stego_file_bytes);
+        assert!(report.roundtrip_blake3_match);
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let sample_jpg = root.join("samples/sample-3.jpg");
+        if sample_jpg.exists() {
+            let jpg_bytes = std::fs::read(&sample_jpg).unwrap();
+            let (jreport, stego_jpg) = evaluate_jpeg_roundtrip_with_stego(
+                &jpg_bytes,
+                &payload,
+                "single_pass.txt",
+                b"eval-pass",
+                &HideOptions::default(),
+                &ExtractOptions::default(),
+            )
+            .unwrap();
+            assert_eq!(stego_jpg.len(), jreport.stego_file_bytes);
+            assert!(jreport.app_segments_preserved);
+            assert!(jreport.roundtrip_blake3_match);
         }
     }
 }

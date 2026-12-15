@@ -22,6 +22,7 @@ export component AppWindow inherits Window {
 
     in-out property <int> active-tab: 0; // 0=Hide, 1=Vault/Open, 2=Analyze, 3=Settings, 4=About
     in-out property <bool> busy: false;
+    in-out property <bool> busy-pulse-phase: false;
 
     // Onboarding overlay (always shown on normal launch, skippable via Skip / Esc)
     in-out property <bool> show-onboarding: true;
@@ -57,6 +58,7 @@ export component AppWindow inherits Window {
     in-out property <bool> extract-has-stego-preview: false;
     in-out property <string> extract-password;
     in-out property <bool> vault-unlocked: false;
+    in-out property <bool> vault-dirty: false;
     in-out property <[VaultFileItem]> vault-files: [];
     in-out property <string> vault-summary-text: "";
     in-out property <float> vault-shake-x: 0.0;
@@ -107,7 +109,15 @@ export component AppWindow inherits Window {
     in-out property <bool> cooldown-on-fail: true;
     in-out property <int> settings-status-kind: 0;
     in-out property <string> settings-status-message: "";
-    in-out property <string> app-version-text: "Flower Ribbon v0.1.0-alpha.2 (Binary Format v1)";
+    in-out property <string> app-version-text: "Flower Ribbon v0.1.0-alpha.2.2 (Binary Format v1)";
+
+    public function focus-shortcuts() {
+        key-scope.focus();
+    }
+
+    init => {
+        key-scope.focus();
+    }
 
     // Callbacks
     callback dismiss-onboarding();
@@ -126,6 +136,8 @@ export component AppWindow inherits Window {
     callback lock-and-wipe-vault();
     callback toggle-vault-item(int);
     callback select-all-vault(bool);
+    callback add-vault-files();
+    callback remove-vault-item(int);
     callback preview-vault-item(int);
     callback close-ram-preview();
     callback copy-ram-preview-text();
@@ -138,6 +150,7 @@ export component AppWindow inherits Window {
     callback run-analyze();
 
     callback refresh-hide-budget();
+    callback idle-lock-changed();
     callback save-portable-settings();
     callback reset-portable-settings();
 
@@ -175,6 +188,7 @@ export component AppWindow inherits Window {
                         FlowerMark {
                             size: 36px;
                             pulse: root.busy;
+                            pulse-phase: root.busy-pulse-phase;
                         }
                         VerticalLayout {
                             alignment: center;
@@ -185,25 +199,25 @@ export component AppWindow inherits Window {
                                 color: RibbonTheme.text-primary;
                             }
                             Text {
-                                text: "v0.1.0-alpha.2 • Portable";
+                                text: RibbonTheme.discreet-mode ? "v0.1.0-alpha.2.2 • Viewer" : "v0.1.0-alpha.2.2 • Portable";
                                 font-size: 11px;
                                 color: RibbonTheme.text-secondary;
                             }
                         }
                     }
 
-                    NavButton { label: "Hide"; icon-name: "hide"; active: root.active-tab == 0; clicked => { root.active-tab = 0; } }
-                    NavButton { label: "Vault / Open"; icon-name: "vault"; active: root.active-tab == 1; clicked => { root.active-tab = 1; } }
-                    NavButton { label: "Analyze"; icon-name: "analyze"; active: root.active-tab == 2; clicked => { root.active-tab = 2; } }
-                    NavButton { label: "Settings"; icon-name: "settings"; active: root.active-tab == 3; clicked => { root.active-tab = 3; } }
-                    NavButton { label: "About"; icon-name: "about"; active: root.active-tab == 4; clicked => { root.active-tab = 4; } }
+                    NavButton { label: RibbonTheme.discreet-mode ? "Export" : "Hide"; icon-name: "hide"; active: root.active-tab == 0; clicked => { root.active-tab = 0; root.focus-shortcuts(); } }
+                    NavButton { label: RibbonTheme.discreet-mode ? "Viewer" : "Vault / Open"; icon-name: "vault"; active: root.active-tab == 1; clicked => { root.active-tab = 1; root.focus-shortcuts(); } }
+                    NavButton { label: RibbonTheme.discreet-mode ? "Inspect" : "Analyze"; icon-name: "analyze"; active: root.active-tab == 2; clicked => { root.active-tab = 2; root.focus-shortcuts(); } }
+                    NavButton { label: RibbonTheme.discreet-mode ? "Preferences" : "Settings"; icon-name: "settings"; active: root.active-tab == 3; clicked => { root.active-tab = 3; root.focus-shortcuts(); } }
+                    NavButton { label: RibbonTheme.discreet-mode ? "Info" : "About"; icon-name: "about"; active: root.active-tab == 4; clicked => { root.active-tab = 4; root.focus-shortcuts(); } }
 
                     Rectangle { vertical-stretch: 1; background: transparent; }
 
                     if root.busy : VerticalLayout {
                         spacing: 6px;
                         Text {
-                            text: "Processing (Argon2id / STC)...";
+                            text: RibbonTheme.discreet-mode ? "Working..." : "Processing (Argon2id / STC)...";
                             font-size: 11px;
                             color: RibbonTheme.text-secondary;
                         }
@@ -287,6 +301,7 @@ export component AppWindow inherits Window {
                     has-stego-preview: root.extract-has-stego-preview;
                     password <=> root.extract-password;
                     vault-unlocked: root.vault-unlocked;
+                    vault-dirty: root.vault-dirty;
                     vault-files: root.vault-files;
                     vault-summary-text: root.vault-summary-text;
                     shake-x: root.vault-shake-x;
@@ -306,6 +321,8 @@ export component AppWindow inherits Window {
                     lock-and-wipe => { root.lock-and-wipe-vault(); }
                     toggle-vault-item(idx) => { root.toggle-vault-item(idx); }
                     select-all-vault(v) => { root.select-all-vault(v); }
+                    add-vault-files => { root.add-vault-files(); }
+                    remove-vault-item(idx) => { root.remove-vault-item(idx); }
                     preview-vault-item(idx) => { root.preview-vault-item(idx); }
                     close-ram-preview => { root.close-ram-preview(); }
                     copy-ram-preview-text => { root.copy-ram-preview-text(); }
@@ -362,6 +379,7 @@ export component AppWindow inherits Window {
                     settings-status-kind: root.settings-status-kind;
                     settings-status-message: root.settings-status-message;
                     settings-changed => { root.refresh-hide-budget(); }
+                    idle-lock-changed => { root.idle-lock-changed(); }
                     replay-onboarding => { root.replay-onboarding(); }
                     save-portable-settings => { root.save-portable-settings(); }
                     reset-portable-settings => { root.reset-portable-settings(); }

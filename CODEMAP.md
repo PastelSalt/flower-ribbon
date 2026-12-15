@@ -1,6 +1,6 @@
 # Codebase Map
 
-> Describes the **current** repository contents (**Alpha 2 `v0.1.0-alpha.2`** — portable run-and-go Windows packaging, multi-file `RibbonVault` container + `ls`/`--only`, uniform clean-image prompt, skippable startup onboarding, Theme Studio + background patterns, `"Ribbon-Wrap"` unlock, Bloom capacity gauge, RAM Keepsake Drawer + 15s clipboard wipe, and `Analyze` diff heatmap over the Alpha 1 core engine).
+> Describes the **current** repository contents (**Alpha 2.2 `v0.1.0-alpha.2.2`** — full E2E hardening & UI polish over Alpha 2: unlocked Vault Add/Remove, native in-RAM JPEG previews via `zune-jpeg`, single-pass `Analyze` heatmaps, `reduced-motion` & responsive `840px` Slint layout, static-CRT portable `.zip` w/ `LICENSE-MIT` & `LICENSE-APACHE`).
 
 ## Repository Structure
 
@@ -10,7 +10,9 @@ flower-ribbon/
 │   └── config.toml            # Release --remap-path-prefix & +crt-static for x86_64-pc-windows-msvc
 ├── .gitignore                 # Ignores /target, /samples, /dist, editor/OS temp files
 ├── Cargo.lock                 # Pinned Rust 1.88+ compatible workspace lockfile
-├── Cargo.toml                 # 4-member Workspace (v0.1.0-alpha.2, Edition 2024, MSRV 1.88, release hardening)
+├── Cargo.toml                 # 4-member Workspace (v0.1.0-alpha.2.2, Edition 2024, MSRV 1.88, release hardening)
+├── LICENSE-APACHE             # Apache License 2.0 (`PastelSalt`)
+├── LICENSE-MIT                # MIT License (`PastelSalt`)
 ├── CODEMAP.md                 # Current repository index (this file)
 ├── INSTRUCTIONS.md            # Documentation maintenance rules for contributors and agents
 ├── LOG.md                     # Chronological activity log and entry template
@@ -91,6 +93,8 @@ flower-ribbon/
 │   └── plans/                 # Modularized phased & refinement implementation plans
 │       ├── README.md
 │       ├── alpha-2-refinement.md
+│       ├── alpha-2.1-hardening.md
+│       ├── alpha-2.2-ui-polish.md
 │       ├── alpha-3-decoy-vault.md
 │       ├── phase-0-feasibility.md
 │       ├── phase-1-core-engine.md
@@ -122,11 +126,11 @@ flower-ribbon/
 | `Cargo.toml` / `Cargo.lock` | Workspace manifest (`resolver = "3"`, `edition = "2024"`, MSRV `1.88`), pinned v1.0 dependencies, and hardened `[profile.release]`. |
 | `.cargo/config.toml` | Strips local workspace path prefixes and links static CRT (`+crt-static`) for portable Windows `x86_64` MSVC builds. |
 | `crates/ribbon-core/` | Core library implementing `error.rs`, `crypto/` (Argon2id, BLAKE3 key tree, `ChaCha20` scattering, XChaCha20-Poly1305 AEAD, opt-in `AEGIS-256` cascade, quarantined `research_ascon`, `VirtualLock` + `zeroize`), `codec/` (adaptive Zstd + bomb caps), `format/` (40B bootstrap, 256B LE manifest w/ `PayloadKind`, Windows filename sanitizer, multi-file `RibbonVault`), `carrier/{stc,hill,png,jpeg}.rs` (PNG v1/v2/v3 + Baseline JPEG), and `pipeline.rs` (atomic single-file & vault hide/extract) with zero UI dependencies. |
-| `crates/ribbon-eval/` | Quantitative evaluation library implementing RGB PSNR, 11×11 Gaussian SSIM, Chi-Square PoV, RS Steganalysis, JPEG `bpnzAC` + APP segment preservation checks, peak RSS tracking, file-size deltas, and BLAKE3 round-trip reporting. |
+| `crates/ribbon-eval/` | Quantitative evaluation library implementing RGB PSNR, 11×11 Gaussian SSIM, Chi-Square PoV, RS Steganalysis, JPEG `bpnzAC` + APP segment preservation checks, peak RSS tracking, file-size deltas, single-pass `evaluate_*_with_stego`, and BLAKE3 round-trip reporting. |
 | `apps/ribbon-cli/` | Headless CLI (`inspect`, `hide`, `ls`, `extract`, `eval`) with multi-file `--payload` / `--payload-dir`, `--only`, `--keep-timestamps`, `--mode png-v1\|png-v2\|png-v3`, `--experimental-cascade`, and JSON reporting. |
 | `tests/` | Cross-crate integration tests (`roundtrip_png`, `roundtrip_jpeg`, `vault_roundtrip`, `experimental_cascade`), benchmarks (`bench_v1_vs_v2`), and 6-category security fault matrix (`fault_matrix`). |
-| `apps/ribbon-ui/` | Portable native Windows `x86_64` Slint `1.19` (`renderer-femtovg`) desktop app with skippable onboarding tutorial, 4 themes + `"Paper & Ink"` live preview (`UX-5`), optional background patterns, custom vector `RibbonIcon`s, `"Ribbon-Wrap"` unlock (`UX-1`), Signature Bloom gauge (`UX-3`), unified Vault File Manager, Keepsake Drawer RAM preview + 15s clipboard auto-clear (`Opt-2` + `UX-4`), auto-lock (`Opt-3` + `UX-6`), `Analyze` diff heatmap (`UX-7`), Discreet Viewer (`Opt-5`), and `Opt-1` image launch routing. |
-| `scripts/` | `package-portable.ps1` release packager generating the zero-install portable Windows `.zip` and `SHA256SUMS.txt`. |
+| `apps/ribbon-ui/` | Portable native Windows `x86_64` Slint `1.19` (`renderer-femtovg`) desktop app with skippable onboarding tutorial, 4 themes + `"Paper & Ink"` live preview (`UX-5`), optional background patterns, `reduced-motion` support, custom vector `RibbonIcon`s (`evenodd`), `"Ribbon-Wrap"` unlock (`UX-1`), Signature Bloom gauge (`UX-3`), Vault File Manager (with RAM Add/Remove + fresh-cover atomic repack), Keepsake Drawer PNG+JPEG RAM preview + 15s clipboard auto-clear (`Opt-2` + `UX-4`), auto-lock (`Opt-3` + `UX-6`), single-pass `Analyze` diff heatmap (`UX-7`), Discreet Viewer (`Opt-5`), and `Opt-1` image launch routing. |
+| `scripts/` | `package-portable.ps1` release packager generating the zero-install portable Windows `.zip` (with `LICENSE-MIT` & `LICENSE-APACHE`) and `SHA256SUMS.txt`. |
 | `docs/architecture.md` | Crate dependency boundaries, 6-stage pipeline diagram, and 3-region bitstream contract. |
 | `docs/threat-model.md` | Protected assets, adversary mitigations, and non-goals. |
 | `docs/limitations.md` | Supported/rejected PNG and JPEG variants plus operational caveats. |
