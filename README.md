@@ -4,15 +4,16 @@ Flower Ribbon is a native Windows (`x86_64`) steganography utility and empirical
 
 ## Current Status
 
-**Alpha 3.2 (`v0.1.0-alpha.3.2`) — Unlimited Encrypted Overflow ("Ribbon-Tail") & E2E Audit Polish** | Maintainer: `PastelSalt`  
-Alpha 3.2 builds on Alpha 3.1's zero-install portable Windows utility (`+crt-static`, zero Registry/`%AppData%` writes, optional adjacent `ribbon-settings.json`, embedded `.ico`, `LICENSE-MIT` / `LICENSE-APACHE`, and `scripts/package-portable.ps1`) with **100% binary compatibility** (`FORMAT_VERSION = 1`, `RibbonVault` v1):
+**Release Candidate 1 (`v1.0.0-rc.1` / Alpha 3.3) — Final Pre-1.0 Hardening, Responsiveness & Discreet Audit Freeze** | Maintainer: `PastelSalt`  
+`v1.0.0-rc.1` finalizes the pre-stable feature freeze over Alpha 3.2's zero-install portable Windows utility (`+crt-static`, zero Registry/`%AppData%` writes, optional UTF-8-BOM-tolerant `ribbon-settings.json`, embedded `.ico`, `LICENSE-MIT` / `LICENSE-APACHE`, and `scripts/package-portable.ps1`) with **100% binary compatibility** (`FORMAT_VERSION = 1`, `RibbonVault` v1):
+- **Pre-1.0 Release Freeze Fixes (`A3.3-01`–`A3.3-10`):** Preserved active Discreet queue summaries & custom Quick Note titles (`main.rs`), completed full 5-tab `Discreet Viewer Mode` copy/placeholder parity (`state.rs`, `hide`, `extract`, `analyze`, `about`, `onboarding`), added UTF-8 BOM tolerance in `load_portable_settings()` (`portable.rs`), unified an `O(1)` 64 KiB midpoint Zstd probe across both single-vault and Dual-Ribbon budgets, added streaming PNG `IEND`/JPEG `EOI` prefix reading (`read_image_prefix_for_preview`) so 100+ MiB overflow containers open instantaneously in UI, dropped overflow intermediate buffers immediately in `pipeline.rs`, added `--allow-overflow` CLI capacity hints, upgraded `docs/{architecture,threat-model,limitations}.md` to `v1.0` status, and added [`CHANGELOG.md`](./CHANGELOG.md).
 - **Unlimited-Size Encrypted Overflow Mode (`AppendedTail = 0x20`):** Single-vault Hide (`ribbon-ui` auto-overflow when exceeding cover stego space, `ribbon-cli hide --allow-overflow`) and Vault Repack can now attach payloads larger than cover pixel/DCT capacity (e.g., hiding a 25–100+ MiB video inside a 5 MiB PNG/JPEG) whenever the cover fits the 312 B header. Region 1+2 remain steganographically embedded while Region 3 ciphertext is strictly bounded after PNG `IEND` / Baseline JPEG `EOI`, with **zero plaintext headers** and explicit UI (`tier == 5` amber callout) + CLI `stderr` warnings that file size is noticeably enlarged while remaining undecryptable without Flower Ribbon + the exact passphrase. `Dual-Ribbon` remains pixel-capacity-bounded.
 - **Performance & Security Polish (`A3.2-01`–`A3.2-03`):** Added a 64 KiB Zstd entropy probe for >2 MiB files, `O(1)` >2 MiB Hide budget estimation, tail-safe thumbnail decoding, raised Decompression Cap SpinBox/portable clamp (`16..=4096` MiB), inner `ScrollView` `content-width: self.visible-width` in `HideView`/`ExtractView`, neutral pre-interaction Discreet Mode copy, and repaired `LOG.md` links.
 - **Live Visual Audit Fixes (`VIS-1`–`VIS-8`):** Explicit Slint `Palette.color-scheme` sync so native inputs stay high-contrast regardless of Windows OS Light/Dark preference (`VIS-1`), `840×600` `ScrollView` wrapping/eliding (`VIS-2`), `alignment: start` card layouts (`VIS-3`), compact above-fold Hide primary CTA at `1020×710` (`VIS-4`), embedded runtime `flower_ribbon_64.png` titlebar icon (`VIS-5`), shrunk `ExtractView` sash + Cozy Mode onboarding/`StealthBudgetMeter` copy (`VIS-6`), instant `Discreet Viewer Mode` budget sync (`VIS-7`), and multi-theme `PrintWindow` screenshot verification (`VIS-8`).
 - **`PNG v4` Ternary `±1` STC & `UX-8` Offline Word-Ribbon Generator:** Promoted Phase 6's `PngV4TernaryStc` (`0x04`, `~1.585` bits/coeff HILL + ternary `±1` STC) into `ribbon-core`, `ribbon-cli` (`--mode png-v4`), `ribbon-eval`, and `ribbon-ui`; added an offline CSPRNG 4-word botanical/stationery + 2-digit passphrase generator (`+ Generate` / `Show`/`Hide` in Hide).
 - **Strictly Opt-In `Dual-Ribbon` Decoy Vault (PNG Only):** Disabled by default (`hide` CLI and Hide GUI keep single-vault untouched). When explicitly enabled (`hide-dual` CLI or the **Optional: Decoy Vault** switch), **Password A** unlocks an outer Decoy Vault in `±1 LSB` while distinct **Password B** derives domain-separated `HiddenKeys` (`Manifest B` + `Payload B`) embedded strictly inside non-modified wet-paper HILL+STC (`v2`/`v3`/`v4`) slots. Wrong passwords and clean images still spend a single Argon2id evaluation and fail identically.
 
-See [`docs/plans/README.md`](./docs/plans/README.md), [`docs/plans/alpha-3-decoy-vault.md`](./docs/plans/alpha-3-decoy-vault.md), [`docs/plans/alpha-3.1-audit-fixes.md`](./docs/plans/alpha-3.1-audit-fixes.md), and [`docs/plans/alpha-3.2-overflow-and-polish.md`](./docs/plans/alpha-3.2-overflow-and-polish.md) for details.
+See [`CHANGELOG.md`](./CHANGELOG.md), [`docs/plans/README.md`](./docs/plans/README.md), [`docs/plans/alpha-3.2-overflow-and-polish.md`](./docs/plans/alpha-3.2-overflow-and-polish.md), and [`docs/plans/alpha-3.3-overflow-audit-fixes.md`](./docs/plans/alpha-3.3-overflow-audit-fixes.md) for details.
 
 ## Building, Running & Checking
 
@@ -25,7 +26,7 @@ cargo test --workspace
 cargo run -p ribbon-ui
 cargo run -p ribbon-ui -- stego.jpg
 
-# Build portable ZIP release (`dist/flower-ribbon-v0.1.0-alpha.3.2-win64-portable.zip` + SHA256SUMS.txt)
+# Build portable ZIP release (`dist/flower-ribbon-v1.0.0-rc.1-win64-portable.zip` + SHA256SUMS.txt)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-portable.ps1
 
 # Inspect cover capacity & stealth budget preview (PNG or Baseline JPEG)
@@ -56,6 +57,7 @@ cargo test -p ribbon-core --all-features
 
 | File | Purpose |
 | --- | --- |
+| [`CHANGELOG.md`](./CHANGELOG.md) | Consolidated release changelog from Alpha 1 through `v1.0.0-rc.1`. |
 | [`PROJECT-SPECS.md`](./PROJECT-SPECS.md) | Full technical specification, binary format, cryptography, carrier design, and phased roadmap. |
 | [`docs/architecture.md`](./docs/architecture.md) | 4-crate workspace boundaries, 6-stage pipeline data flow, and 3-region framing. |
 | [`docs/threat-model.md`](./docs/threat-model.md) | Protected assets, adversary profiles, concrete mitigations, and explicit non-goals. |

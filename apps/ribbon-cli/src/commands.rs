@@ -4,9 +4,10 @@ use std::fs;
 use std::path::PathBuf;
 
 use clap::{Args, Subcommand, ValueEnum};
-use ribbon_core::carrier::StealthBudgetTier;
+use ribbon_core::carrier::{HEADER_OVERHEAD_BITS, StealthBudgetTier};
 use ribbon_core::codec::{CompressionId, DEFAULT_ZSTD_LEVEL, MAX_ZSTD_LEVEL, compress_adaptive};
 use ribbon_core::crypto::aead::{AEAD_TAG_LEN, CASCADE_TAG_OVERHEAD};
+use ribbon_core::error::RibbonError;
 use ribbon_core::format::vault::{RibbonVault, VaultEntry};
 use ribbon_core::format::{CarrierTypeId, EmbeddingMode};
 use ribbon_core::pipeline::{
@@ -552,7 +553,16 @@ fn run_hide(args: HideArgs) -> Result<(), String> {
         !args.keep_timestamps,
         &opts,
     )
-    .map_err(|err| err.to_string())?;
+    .map_err(|err| match err {
+        RibbonError::InsufficientCapacity { available_bits, .. }
+            if !args.allow_overflow && available_bits >= HEADER_OVERHEAD_BITS =>
+        {
+            format!(
+                "{err} (hint: re-run with --allow-overflow to append encrypted ciphertext after IEND/EOI; visibly increases file size)"
+            )
+        }
+        other => other.to_string(),
+    })?;
 
     let rate_unit = match out.carrier_type {
         CarrierTypeId::Png => "bpp",

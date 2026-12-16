@@ -407,9 +407,11 @@ export component HideView inherits ScrollView {
                     spacing: 6px;
                     LineEdit {
                         horizontal-stretch: 1;
-                        placeholder-text: RibbonTheme.simple-mode && !RibbonTheme.discreet-mode
-                            ? "Type or generate a secret passphrase you'll remember"
-                            : "Enter strong passphrase (Argon2id 128 MiB + XChaCha20-Poly1305)";
+                        placeholder-text: RibbonTheme.discreet-mode
+                            ? "Enter access passphrase"
+                            : RibbonTheme.simple-mode
+                                ? "Type or generate a secret passphrase you'll remember"
+                                : "Enter strong passphrase (Argon2id 128 MiB + XChaCha20-Poly1305)";
                         input-type: root.password-visible ? InputType.text : InputType.password;
                         enabled: !root.busy;
                         text <=> root.password;
@@ -454,29 +456,29 @@ export component HideView inherits ScrollView {
                 if !root.cover-is-jpeg : HorizontalLayout {
                     spacing: 8px;
                     QualityPill {
-                        label: "Quick Wrap";
-                        sub: root.dual-enabled ? "Decoy Layer (v1)" : "Fastest PNG";
+                        label: RibbonTheme.discreet-mode ? "Preset 1" : "Quick Wrap";
+                        sub: RibbonTheme.discreet-mode ? "Fast export" : root.dual-enabled ? "Decoy Layer (v1)" : "Fastest PNG";
                         active: root.png-mode == 0;
                         enabled: !root.busy && !root.dual-enabled;
                         clicked => { root.png-mode = 0; root.quality-changed(); }
                     }
                     QualityPill {
-                        label: "Balanced";
-                        sub: "Smart stealth (v2)";
+                        label: RibbonTheme.discreet-mode ? "Preset 2" : "Balanced";
+                        sub: RibbonTheme.discreet-mode ? "Standard export" : "Smart stealth (v2)";
                         active: root.png-mode == 1;
                         enabled: !root.busy;
                         clicked => { root.png-mode = 1; root.quality-changed(); }
                     }
                     QualityPill {
-                        label: "Extra Sneaky";
-                        sub: "Deep edge blend (v3)";
+                        label: RibbonTheme.discreet-mode ? "Preset 3" : "Extra Sneaky";
+                        sub: RibbonTheme.discreet-mode ? "Compact export" : "Deep edge blend (v3)";
                         active: root.png-mode == 2;
                         enabled: !root.busy;
                         clicked => { root.png-mode = 2; root.quality-changed(); }
                     }
                     QualityPill {
-                        label: "Ternary ±1";
-                        sub: "Wet STC (v4)";
+                        label: RibbonTheme.discreet-mode ? "Preset 4" : "Ternary ±1";
+                        sub: RibbonTheme.discreet-mode ? "High density" : "Wet STC (v4)";
                         active: root.png-mode == 3;
                         enabled: !root.busy;
                         clicked => { root.png-mode = 3; root.quality-changed(); }
@@ -492,9 +494,11 @@ export component HideView inherits ScrollView {
                         padding-left: 12px;
                         padding-right: 12px;
                         Text {
-                            text: RibbonTheme.simple-mode && !RibbonTheme.discreet-mode
-                                ? "JPEG Photo Mode: Automatically blends secrets cleanly without re-compressing image quality."
-                                : "Baseline JPEG Carrier: Automatically uses UERD + Wet-Paper STC h=7 (PNG mode presets apply to PNGs only).";
+                            text: RibbonTheme.discreet-mode
+                                ? "JPEG Mode: Uses default image export settings (PNG presets apply to PNG files only)."
+                                : RibbonTheme.simple-mode
+                                    ? "JPEG Photo Mode: Automatically blends secrets cleanly without re-compressing image quality."
+                                    : "Baseline JPEG Carrier: Automatically uses UERD + Wet-Paper STC h=7 (PNG mode presets apply to PNGs only).";
                             font-size: 11px;
                             color: RibbonTheme.text-secondary;
                             vertical-alignment: center;

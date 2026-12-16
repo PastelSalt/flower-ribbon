@@ -37,6 +37,27 @@ impl TryFrom<u8> for CompressionId {
     }
 }
 
+/// Probes whether a representative byte slice resists fast Zstandard compression (`< 2%` savings).
+pub fn is_sample_incompressible(sample: &[u8], level: i32) -> Result<bool> {
+    if !(0..=MAX_ZSTD_LEVEL).contains(&level) {
+        return Err(RibbonError::InvalidInput(format!(
+            "zstd compression level {level} outside valid range 0..={MAX_ZSTD_LEVEL}"
+        )));
+    }
+    if sample.is_empty() {
+        return Ok(false);
+    }
+    let mut probe_encoder = zstd::stream::Encoder::new(Vec::new(), level.min(3))
+        .map_err(|err| RibbonError::Codec(format!("zstd probe init failed: {err}")))?;
+    probe_encoder
+        .write_all(sample)
+        .map_err(|err| RibbonError::Codec(format!("zstd probe encode failed: {err}")))?;
+    let probe_out = probe_encoder
+        .finish()
+        .map_err(|err| RibbonError::Codec(format!("zstd probe finish failed: {err}")))?;
+    Ok(probe_out.len() * 100 >= sample.len() * 98)
+}
+
 /// Attempts Zstandard compression and retains compressed output only if it is
 /// strictly smaller than `raw.len()`.
 pub fn compress_adaptive(raw: &[u8], level: i32) -> Result<(CompressionId, Zeroizing<Vec<u8>>)> {
@@ -53,15 +74,7 @@ pub fn compress_adaptive(raw: &[u8], level: i32) -> Result<(CompressionId, Zeroi
     if raw.len() > PROBE_THRESHOLD_BYTES {
         let mid_start = (raw.len() - PROBE_SAMPLE_BYTES) / 2;
         let sample = &raw[mid_start..mid_start + PROBE_SAMPLE_BYTES];
-        let mut probe_encoder = zstd::stream::Encoder::new(Vec::new(), level.min(3))
-            .map_err(|err| RibbonError::Codec(format!("zstd probe init failed: {err}")))?;
-        probe_encoder
-            .write_all(sample)
-            .map_err(|err| RibbonError::Codec(format!("zstd probe encode failed: {err}")))?;
-        let probe_out = probe_encoder
-            .finish()
-            .map_err(|err| RibbonError::Codec(format!("zstd probe finish failed: {err}")))?;
-        if probe_out.len() * 100 >= sample.len() * 98 {
+        if is_sample_incompressible(sample, level)? {
             return Ok((CompressionId::Raw, Zeroizing::new(raw.to_vec())));
         }
     }

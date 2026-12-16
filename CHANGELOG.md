@@ -1,0 +1,27 @@
+# Changelog
+
+All notable milestones of **Flower Ribbon** (`PastelSalt`) are documented below. Full per-commit audit logs and SHA-256 verification records live in [`LOG.md`](./LOG.md).
+
+---
+
+## `v1.0.0-rc.1` (Pre-1.0 Release Candidate 1 — Feature Freeze)
+- **Discreet & Overflow Polish (`A3.3-01`–`A3.3-10`):**
+  - Fixed `Discreet Viewer Mode` so active pack queue summaries and custom note titles are preserved cleanly (`main.rs`), and neutralized Discreet budget tiers, cover summaries, Quality Pills, placeholders, and all 5 tabs (`hide`, `extract`, `analyze`, `about`, `onboarding`).
+  - Tolerates UTF-8 BOM (`\u{feff}`) in portable `ribbon-settings.json` edited by Windows Notepad / PowerShell (`portable.rs`).
+  - Added streaming PNG `IEND` / JPEG `EOI` prefix reading (`read_image_prefix_for_preview`) so opening 100+ MiB overflow containers in UI is instant, plus immediate buffer drops (`pipeline.rs`) cutting transient RAM during overflow hides.
+  - Shared `O(1)` 64 KiB mid-file Zstd entropy probing across both single-vault and Dual-Ribbon budgets (`state.rs`, `codec/mod.rs`), added `--allow-overflow` hint on capacity errors (`commands.rs`), and brought `docs/{architecture,threat-model,limitations}.md` + `CHANGELOG.md` to `v1.0` status.
+
+## `v0.1.0-alpha.3.2` — Unlimited Encrypted Overflow ("Ribbon-Tail") & E2E Audit Polish
+- Added opt-in **Overflow Mode (`EmbeddingMode::AppendedTail = 0x20`)** storing Region 1+2 in pixels/DCT and appending AEAD ciphertext cleanly after PNG `IEND` or JPEG `EOI` with zero plaintext headers, strict tail bounds, CLI `--allow-overflow` warning, GUI `tier == 5` amber callout banner, `max_decompressed_mb` raised to `4096` MiB, and inner `ScrollView` `content-width` + `LOG.md` link fixes.
+
+## `v0.1.0-alpha.3.1` — Alpha 3 E2E Audit Remediation
+- Fixed Dual-Ribbon RGB channel budget math, hidden-state cleanup across UI transitions, single-pass `PreparedVault` compression, disabled `QualityPill` styling, clamped portable settings, dry-slot STC capacity errors, RAM preview wrapping, and `--decoy-payload-dir` / `--hidden-payload-dir` CLI parity.
+
+## `v0.1.0-alpha.3` — Live Visual Fixes, `PNG v4` Ternary STC & Opt-In `Dual-Ribbon`
+- Resolved live Windows `PrintWindow` visual issues (`Palette.color-scheme` sync, `840×600` responsiveness, titlebar PNG emblem), promoted `PngV4TernaryStc` (`0x04`), added offline Word-Ribbon passphrase generator (`UX-8`), and shipped strictly opt-in `Dual-Ribbon` deniable decoy vaults.
+
+## `v0.1.0-alpha.2` through `alpha.2.4` — Portable Desktop UI & Hardening
+- Zero-install `+crt-static` portable Windows build, multi-file `RibbonVault` (`RVLT`), uniform clean-image passphrase prompt, theme/pattern customization, skippable onboarding, Demo Keepsake, inline RAM Quick Notes, `O(1)` `f32` HILL blur, linear-space STC (`h=7`/`h=10`), and Explorer reveal.
+
+## `v0.1.0-alpha.1` (Phases 0–6 Prototype)
+- Core Argon2id + BLAKE3 + XChaCha20-Poly1305 framing (`FORMAT_VERSION = 1`), PNG v1–v3 & Baseline JPEG `UERD + Wet-Paper STC`, adaptive Zstd bomb guards, `ribbon-eval` metrics, `ribbon-cli`, and feature-gated AEGIS-256 cascade.

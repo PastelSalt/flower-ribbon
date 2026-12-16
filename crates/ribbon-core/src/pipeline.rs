@@ -325,6 +325,7 @@ fn hide_png_with_kind(
         &compressed_payload,
         &p_aad,
     )?;
+    drop(compressed_payload);
     if payload_ciphertext.len() as u64 != payload_cipher_len {
         return Err(RibbonError::Crypto("ciphertext length mismatch".into()));
     }
@@ -375,6 +376,7 @@ fn hide_png_with_kind(
     if effective_mode == EmbeddingMode::AppendedTail {
         stego_png.extend_from_slice(&payload_ciphertext);
     }
+    drop(payload_ciphertext);
     let post_oxipng_bytes = stego_png.len();
     let total_bits_embedded = if effective_mode == EmbeddingMode::AppendedTail {
         HEADER_OVERHEAD_BITS
@@ -670,6 +672,7 @@ fn hide_jpeg_with_kind(
         &compressed_payload,
         &p_aad,
     )?;
+    drop(compressed_payload);
 
     let (boot_coords, mut remaining_dry) = partition_jpeg_header_pool(&meta, &coeffs)?;
     let mut shuffler = CoordinateShuffler::new(k_scatter.as_bytes());
@@ -691,6 +694,7 @@ fn hide_jpeg_with_kind(
     if effective_mode == EmbeddingMode::AppendedTail {
         stego_jpeg.extend_from_slice(&payload_ciphertext);
     }
+    drop(payload_ciphertext);
     let stego_len = stego_jpeg.len();
     let total_bits_embedded = if effective_mode == EmbeddingMode::AppendedTail {
         HEADER_OVERHEAD_BITS

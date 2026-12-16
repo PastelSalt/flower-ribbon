@@ -461,3 +461,51 @@
   * `CREATED`: `docs/plans/alpha-3.2-overflow-and-polish.md`, `tests/overflow_tail.rs`.
   * `MODIFIED`: `Cargo.toml`, `scripts/package-portable.ps1`, `crates/ribbon-core/src/{carrier/{jpeg,png}.rs,codec/mod.rs,format/{dual,mod}.rs,pipeline.rs}`, `apps/ribbon-cli/{Cargo.toml,src/commands.rs}`, `apps/ribbon-ui/{src/{main,portable,state,worker}.rs,ui/{app.slint,components/widgets.slint,views/{about,extract,hide,onboarding,settings}.slint}}`, `docs/plans/README.md`, `README.md`, `CODEMAP.md`, `LOG.md`.
 * **Branch / Commit Ref:** `main` (`Alpha 3.2 local commit`)
+
+
+
+### `[2026-12-16 09:46 PHT]` — Alpha 3.2 Full E2E Re-Audit & Alpha 3.3 Plan Draft (`v1`)
+* **Author / Contributor:** PastelSalt
+* **Category:** `Docs`
+* **Summary:** Completed a full E2E re-audit of Alpha 3.2 (`7594868`) across `ribbon-core --all-features` (`34 passed, 1 ignored`), live `ribbon-cli.exe` edge cases (rejecting overflow without `--allow-overflow`, compressing 3 MiB zeros in-pixel, multi-file overflow vault `inspect`/`ls`/`extract --only`, tail-stripping when re-hiding onto overflowed PNG/JPEG, Dual-Ribbon overflow rejection, and `png-v4`/JPEG `eval`), GUI source code, and portable config loading; authored [`docs/plans/alpha-3.3-overflow-audit-fixes.md`](./docs/plans/alpha-3.3-overflow-audit-fixes.md) (`v1`, `Draft`, zero code modified) targeting 5 findings (`A3.3-01` Discreet `sync_discreet_idle_copy` clobbering active queue/note titles, `A3.3-02` Discreet budget/placeholder terminology leaks when queued, `A3.3-03` UTF-8 BOM `ribbon-settings.json` silent ignore, `A3.3-04` shared `O(1)` 64 KiB Zstd probe for Dual-Ribbon & compressible >2 MiB files, and `A3.3-05` CLI `--allow-overflow` hint + About `Overflow Tail` docs) plus `A3.3-06` version sync; registered in [`docs/plans/README.md`](./docs/plans/README.md).
+* **Files Changed:**
+  * `CREATED`: `docs/plans/alpha-3.3-overflow-audit-fixes.md`.
+  * `MODIFIED`: `docs/plans/README.md`, `LOG.md`.
+* **Branch / Commit Ref:** `main` (`7594868` + draft Alpha 3.3 plan docs; zero code edited)
+
+
+
+### `[2026-12-16 09:50 PHT]` — Upgrade Alpha 3.3 Plan (`v2`) to Final Pre-`v1.0.0` Feature Freeze (`v1.0.0-rc.1`)
+* **Author / Contributor:** PastelSalt
+* **Category:** `Docs`
+* **Summary:** Upgraded [`docs/plans/alpha-3.3-overflow-audit-fixes.md`](./docs/plans/alpha-3.3-overflow-audit-fixes.md) from `v1` to `v2` (`Draft`, zero code modified) as the final pre-`v1.0.0` development & hardening pass before maintenance-only / minor UI refinements: added SemVer release naming guidance (`v1.0.0-rc.1` -> `v1.0.0`) alongside `A3.3-01`–`A3.3-05`, and incorporated 5 final pre-release items (`A3.3-06` streaming `read_image_prefix_for_preview` up to PNG `IEND`/JPEG `EOI` so 100+ MiB overflow files open instantaneously in Viewer, `A3.3-07` explicit buffer drops cutting transient peak RAM during overflow hides, `A3.3-08` full 5-tab Discreet Mode parity across `Analyze`/`About`/`Onboarding`, `A3.3-09` upgrading Phase 0 `docs/{architecture,threat-model,limitations}.md` + About/Onboarding copy to `v1.0` truth, and `A3.3-10` root `CHANGELOG.md` + RC version sync); updated [`docs/plans/README.md`](./docs/plans/README.md).
+* **Files Changed:**
+  * `MODIFIED`: `docs/plans/alpha-3.3-overflow-audit-fixes.md`, `docs/plans/README.md`, `LOG.md`.
+* **Branch / Commit Ref:** `main` (`7594868` + `v2` pre-1.0 freeze draft; zero code edited)
+
+
+
+### `[2026-12-16 09:53 PHT]` — Upgrade Alpha 3.3 Plan (`v3`) with Single-Pass 6-Wave Execution Blueprint
+* **Author / Contributor:** PastelSalt
+* **Category:** `Docs`
+* **Summary:** Upgraded [`docs/plans/alpha-3.3-overflow-audit-fixes.md`](./docs/plans/alpha-3.3-overflow-audit-fixes.md) from `v2` to `v3` (`Draft`, zero code modified), adding an ordered **Single-Pass Execution Blueprint (Waves 1–6)** detailing exact file targets, helper signatures (`read_image_prefix_for_preview`, `probe_sources_incompressible`, `parse_portable_settings`, `sync_discreet_idle_copy`, streaming PNG `IEND`/JPEG `EOI` prefix reading, buffer drops in `pipeline.rs`, CLI hint in `commands.rs`), 5-tab `Discreet Viewer Mode` Slint parity (including Hide quality pills & cover description), pre-1.0 doc updates, unit tests, and verification commands; synced [`docs/plans/README.md`](./docs/plans/README.md).
+* **Files Changed:**
+  * `MODIFIED`: `docs/plans/alpha-3.3-overflow-audit-fixes.md`, `docs/plans/README.md`, `LOG.md`.
+* **Branch / Commit Ref:** `main` (`7594868` + `v3` single-pass draft; zero code edited)
+
+
+
+### `[2026-12-16 10:52 PHT]` — Complete Release Candidate 1 (`v1.0.0-rc.1` / Alpha 3.3): Pre-1.0 Feature Freeze & 2-Cycle E2E Audit Pass
+* **Author / Contributor:** PastelSalt
+* **Category:** `Feat`
+* **Summary:** Executed all 6 waves of [`docs/plans/alpha-3.3-overflow-audit-fixes.md`](./docs/plans/alpha-3.3-overflow-audit-fixes.md) (`v3`) and bumped the release baseline to **`v1.0.0-rc.1`** while preserving `FORMAT_VERSION = 1` and `RibbonVault` v1 compatibility: extracted shared `is_sample_incompressible` in [`codec/mod.rs`](./crates/ribbon-core/src/codec/mod.rs) and added immediate intermediate buffer drops in [`pipeline.rs`](./crates/ribbon-core/src/pipeline.rs) (`A3.3-07`); added `--allow-overflow` CLI hints gated by header capacity in [`commands.rs`](./apps/ribbon-cli/src/commands.rs) (`A3.3-05`); added UTF-8 BOM stripping in [`portable.rs`](./apps/ribbon-ui/src/portable.rs) (`A3.3-03`); implemented streaming PNG `IEND`/Baseline JPEG `EOI` preview prefix loading (`read_image_prefix_for_preview`), shared `O(1)` 64 KiB Zstd probe across single & Dual-Ribbon budgets, and Discreet Mode neutral budget previews in [`state.rs`](./apps/ribbon-ui/src/state.rs) (`A3.3-02`, `A3.3-04`, `A3.3-06`); wired `sync_discreet_idle_copy` active-queue preservation, `arm_vault_container_path`/`on_pick_hide_cover` streaming reads, and 12-byte JPEG sniffing in [`main.rs`](./apps/ribbon-ui/src/main.rs)/[`worker.rs`](./apps/ribbon-ui/src/worker.rs) (`A3.3-01`); completed full 5-tab Discreet Mode camouflage across [`hide.slint`](./apps/ribbon-ui/ui/views/hide.slint), [`extract.slint`](./apps/ribbon-ui/ui/views/extract.slint), [`analyze.slint`](./apps/ribbon-ui/ui/views/analyze.slint), [`about.slint`](./apps/ribbon-ui/ui/views/about.slint), [`onboarding.slint`](./apps/ribbon-ui/ui/views/onboarding.slint), and [`widgets.slint`](./apps/ribbon-ui/ui/components/widgets.slint) (`A3.3-08`, plus Audit Pass #1 remediation hiding `Density:`/`bpp`/`bpnzAC` legend inside `StealthBudgetMeter`); upgraded [`docs/architecture.md`](./docs/architecture.md), [`docs/threat-model.md`](./docs/threat-model.md), and [`docs/limitations.md`](./docs/limitations.md) from Phase 0 baselines to `v1.0` reality (`A3.3-09`); and created [`CHANGELOG.md`](./CHANGELOG.md) (`A3.3-10`).
+* **Checks & Results:**
+  * `cargo clippy --workspace --all-targets -- -D warnings` (default & `--features experimental-cascade`): Passed (`0` warnings, re-run after final `widgets.slint`/`main.rs` edit).
+  * `cargo test --workspace`, `cargo test --workspace --features experimental-cascade`, & `cargo test -p ribbon-core --all-features`: Passed (`0` failures across `ribbon-core` [`34 passed, 1 ignored`], `ribbon-eval` [`8` tests], `ribbon-ui` [`11 passed` incl. `parses_utf8_bom_prefixed_settings_json` & `discreet_budget_preview_omits_stego_terms_and_streaming_prefix_skips_tail`], `ribbon-cli`, `overflow_tail`, `dual_vault`, `bench_v1_vs_v2`, `experimental_cascade`, `fault_matrix`, `roundtrip_jpeg`, `roundtrip_png`, `vault_roundtrip`; `cargo test -p ribbon-ui` re-verified `11 passed, 0 failed` after final edit).
+  * Portable `.\scripts\package-portable.ps1` + `dumpbin /dependents`: Built `dist/flower-ribbon-v1.0.0-rc.1-win64-portable.zip` (`8,780,050` B, SHA-256 `42f8d65b1a82c54b85dd02ad84269518446901506efab3365783fdb9897bd7f2`), `ribbon-ui.exe` (`16,001,024` B, SHA-256 `d845e3c961b2149269a4c918c444ae24065f88c8eacbe7802126824ae2a1b5bd`), and `ribbon-cli.exe` (`2,345,984` B, SHA-256 `cdabab7cdf8e695e09bee91fa5b56e4d910cc0f1ddc4981fa566868ad7b2fa80`); `dumpbin` confirmed `0` non-system CRT DLL imports.
+  * Black-box `ribbon-cli.exe`: Confirmed `--allow-overflow` hint on capacity error for `samples/sample-1.png` (`need 209717824 bits, have 921282 bits`), absence of hint on tiny `16×16` PNG (`768` bits), and exact 25 MiB PNG & JPEG `--allow-overflow` round-trip SHA-256 matches.
+  * Iterative Live Visual Audit (`PrintWindow` + `read_file` across 2 cycles): Cycle #1 caught lingering `Density:` / `bpp | bpnzAC` / `"distortion density"` text in `StealthBudgetMeter` while verifying UTF-8 BOM `ribbon-settings.json` load and instantaneous `1187 ms` Opt-1 launch of a 25 MiB overflow PNG; Cycle #2 inspected `p2_discreet_export.png`, `p2_discreet_inspect.png`, `p2_discreet_info.png`, `p2_cozy_hide.png`, plus `discreet_tab1_25m.png` and confirmed zero bugs/leaks. Temporary screenshots cleaned up.
+* **Files Changed:**
+  * `CREATED`: `CHANGELOG.md`.
+  * `MODIFIED`: `Cargo.toml`, `scripts/package-portable.ps1`, `crates/ribbon-core/src/{codec/mod.rs,pipeline.rs}`, `apps/ribbon-cli/src/commands.rs`, `apps/ribbon-ui/{src/{main,portable,state,worker}.rs,ui/{app.slint,components/widgets.slint,views/{about,analyze,extract,hide,onboarding}.slint}}`, `docs/{architecture,limitations,threat-model}.md`, `docs/plans/{README,alpha-3.3-overflow-audit-fixes}.md`, `README.md`, `CODEMAP.md`, `LOG.md`.
+* **Branch / Commit Ref:** `main` (`v1.0.0-rc.1 local commit`)

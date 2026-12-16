@@ -179,9 +179,11 @@ export component ExtractView inherits ScrollView {
                                 color: RibbonTheme.text-primary;
                             }
                             Text {
-                                text: RibbonTheme.simple-mode && !RibbonTheme.discreet-mode
-                                    ? "Pick a photo (or try our instant Demo Keepsake) and enter your passphrase to peek inside safely in memory."
-                                    : "Enter the container passphrase to unlock hidden files in RAM (works uniformly for all valid PNG and Baseline JPEG images).";
+                                text: RibbonTheme.discreet-mode
+                                    ? "Enter the container passphrase to view or export attached files in memory."
+                                    : RibbonTheme.simple-mode
+                                        ? "Pick a photo (or try our instant Demo Keepsake) and enter your passphrase to peek inside safely in memory."
+                                        : "Enter the container passphrase to unlock hidden files in RAM (works uniformly for all valid PNG and Baseline JPEG images).";
                                 font-size: 11px;
                                 wrap: word-wrap;
                                 color: RibbonTheme.text-secondary;

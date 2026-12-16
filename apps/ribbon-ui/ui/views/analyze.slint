@@ -68,7 +68,7 @@ export component AnalyzeView inherits ScrollView {
         spacing: 14px;
 
         Text {
-            text: "Analyze Distortion & Stealth";
+            text: RibbonTheme.discreet-mode ? "Inspect Image Metrics" : "Analyze Distortion & Stealth";
             font-size: 22px;
             font-weight: 700;
             color: RibbonTheme.text-primary;
@@ -82,20 +82,20 @@ export component AnalyzeView inherits ScrollView {
                 HorizontalLayout {
                     spacing: 12px;
                     RibbonButton {
-                        label: "Select Cover Image";
+                        label: RibbonTheme.discreet-mode ? "Select Source Image" : "Select Cover Image";
                         primary: false;
                         icon-name: "IMG";
                         enabled: !root.busy;
                         clicked => { root.pick-cover(); }
                     }
                     RibbonButton {
-                        label: "Select Payload";
+                        label: RibbonTheme.discreet-mode ? "Select Data File" : "Select Payload";
                         primary: false;
                         enabled: !root.busy;
                         clicked => { root.pick-payload(); }
                     }
                     RibbonButton {
-                        label: root.busy ? "Evaluating..." : "Run Evaluation";
+                        label: root.busy ? "Evaluating..." : RibbonTheme.discreet-mode ? "Run Check" : "Run Evaluation";
                         primary: true;
                         icon-name: "analyze";
                         enabled: !root.busy && root.cover-path != "" && root.payload-path != "" && root.password != "";
@@ -103,19 +103,19 @@ export component AnalyzeView inherits ScrollView {
                     }
                 }
                 Text {
-                    text: "Cover: " + (root.cover-path == "" ? "(none)" : root.cover-path);
+                    text: (RibbonTheme.discreet-mode ? "Source: " : "Cover: ") + (root.cover-path == "" ? "(none)" : root.cover-path);
                     font-size: 11px;
                     color: RibbonTheme.text-secondary;
                     overflow: elide;
                 }
                 Text {
-                    text: "Payload: " + (root.payload-path == "" ? "(none)" : root.payload-path);
+                    text: (RibbonTheme.discreet-mode ? "Attachment: " : "Payload: ") + (root.payload-path == "" ? "(none)" : root.payload-path);
                     font-size: 11px;
                     color: RibbonTheme.text-secondary;
                     overflow: elide;
                 }
                 LineEdit {
-                    placeholder-text: "Temporary evaluation passphrase";
+                    placeholder-text: RibbonTheme.discreet-mode ? "Temporary check passphrase" : "Temporary evaluation passphrase";
                     input-type: InputType.password;
                     enabled: !root.busy;
                     text <=> root.password;
@@ -132,7 +132,7 @@ export component AnalyzeView inherits ScrollView {
                     padding: 12px;
                     spacing: 8px;
                     Text {
-                        text: "Original Cover";
+                        text: RibbonTheme.discreet-mode ? "Original Image" : "Original Cover";
                         font-size: 12px;
                         font-weight: 700;
                         color: RibbonTheme.text-primary;
@@ -169,7 +169,9 @@ export component AnalyzeView inherits ScrollView {
                     HorizontalLayout {
                         alignment: space-between;
                         Text {
-                            text: root.show-diff-heatmap && root.has-diff-preview ? "Diff Heatmap (×128)" : "Generated Stego";
+                            text: root.show-diff-heatmap && root.has-diff-preview
+                                ? "Diff Heatmap (×128)"
+                                : (RibbonTheme.discreet-mode ? "Processed Image" : "Generated Stego");
                             font-size: 12px;
                             font-weight: 700;
                             color: RibbonTheme.text-primary;
@@ -229,7 +231,7 @@ export component AnalyzeView inherits ScrollView {
                 padding: 16px;
                 spacing: 10px;
                 Text {
-                    text: "ribbon-eval Quantitative Report";
+                    text: RibbonTheme.discreet-mode ? "Image Metrics Summary" : "ribbon-eval Quantitative Report";
                     font-size: 14px;
                     font-weight: 700;
                     color: RibbonTheme.text-primary;
@@ -238,13 +240,13 @@ export component AnalyzeView inherits ScrollView {
                     spacing: 10px;
                     MetricBox { horizontal-stretch: 1; label: "PSNR (dB)"; value: root.metric-psnr; }
                     MetricBox { horizontal-stretch: 1; label: "SSIM (0.0–1.0)"; value: root.metric-ssim; }
-                    MetricBox { horizontal-stretch: 1; label: "Embedding Rate"; value: root.metric-bpp; }
+                    MetricBox { horizontal-stretch: 1; label: RibbonTheme.discreet-mode ? "Data Density" : "Embedding Rate"; value: root.metric-bpp; }
                     MetricBox { horizontal-stretch: 1; label: "Modification Rate"; value: root.metric-mod-rate; }
                 }
                 HorizontalLayout {
                     spacing: 10px;
                     MetricBox { horizontal-stretch: 1; label: "File-Size Delta"; value: root.metric-size-delta; }
-                    MetricBox { horizontal-stretch: 1; label: "Chi-Sq PoV / RS"; value: root.metric-steganalysis; }
+                    MetricBox { horizontal-stretch: 1; label: RibbonTheme.discreet-mode ? "Variance Check" : "Chi-Sq PoV / RS"; value: root.metric-steganalysis; }
                     MetricBox { horizontal-stretch: 1; label: "Timing & Peak RSS"; value: root.metric-timing; }
                     MetricBox { horizontal-stretch: 1; label: "Integrity & Format"; value: root.metric-integrity; }
                 }

@@ -6,7 +6,8 @@ mod state;
 mod worker;
 
 use std::cell::RefCell;
-use std::fs;
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -29,19 +30,35 @@ use crate::portable::{
 use crate::state::{
     PackSource, RamPreviewContent, UnlockedVaultState, build_ram_preview, build_vault_rows,
     estimate_password_strength, format_bytes, generate_word_ribbon_passphrase,
-    load_image_preview_from_bytes,
+    load_image_preview_from_bytes, read_image_prefix_for_preview,
 };
 use crate::worker::ContainerSource;
 
 slint::include_modules!();
 
-fn sync_discreet_idle_copy(app: &AppWindow, discreet: bool) {
+fn sync_discreet_idle_copy(app: &AppWindow, discreet: bool, pack_queue_empty: bool) {
     if discreet {
-        app.set_hide_pack_summary("No items queued yet".into());
-        app.set_hide_note_title("note.txt".into());
-        app.set_hide_hidden_note_title("note-2.txt".into());
-        app.set_hide_budget_label("Select cover & files".into());
-        app.set_vault_note_title("note.txt".into());
+        if pack_queue_empty {
+            app.set_hide_pack_summary("No items queued yet".into());
+        }
+        let hide_title = app.get_hide_note_title().to_string();
+        if hide_title.is_empty() || hide_title == "secret-note.txt" {
+            app.set_hide_note_title("note.txt".into());
+        }
+        let hidden_title = app.get_hide_hidden_note_title().to_string();
+        if hidden_title.is_empty() || hidden_title == "vault-secret.txt" {
+            app.set_hide_hidden_note_title("note-2.txt".into());
+        }
+        let vault_title = app.get_vault_note_title().to_string();
+        if vault_title.is_empty() || vault_title == "secret-note.txt" {
+            app.set_vault_note_title("note.txt".into());
+        }
+        if pack_queue_empty || app.get_hide_cover_path().is_empty() {
+            app.set_hide_budget_label("Select cover & files".into());
+            app.set_hide_budget_coaching_tip(
+                "Choose a cover image and add files or a note to preview container size.".into(),
+            );
+        }
     }
 }
 
@@ -68,7 +85,7 @@ fn apply_portable_settings(app: &AppWindow, s: &PortableSettings) {
     app.set_oxipng_preset(s.oxipng_preset);
     app.set_png_mode(s.png_mode);
     app.set_experimental_cascade(s.experimental_cascade && app.get_experimental_cascade_available());
-    sync_discreet_idle_copy(app, s.discreet_mode);
+    sync_discreet_idle_copy(app, s.discreet_mode, true);
     app.invoke_sync_native_palette();
 }
 
@@ -243,7 +260,9 @@ fn update_hide_budget_ui(
         );
         app.set_hide_budget_bloom_state(0);
         app.set_hide_budget_coaching_tip(
-            if simple_mode {
+            if discreet_mode {
+                "Choose a cover image and add files or a note to preview container size."
+            } else if simple_mode {
                 "Choose a cover photo and add a file or Quick Note to see how comfortably it fits."
             } else {
                 "Pack one or more files into a PNG or Baseline JPEG to gauge embedding density."
@@ -277,6 +296,7 @@ fn update_hide_budget_ui(
                 app.get_strip_timestamps(),
                 app.get_experimental_cascade(),
                 simple_mode,
+                discreet_mode,
                 req_id,
                 Arc::clone(budget_req_id),
             );
@@ -301,10 +321,13 @@ fn clear_clipboard_if_matched(copied_guard: &Rc<RefCell<Option<Zeroizing<String>
 }
 
 fn is_jpeg_carrier(path: &Path) -> bool {
-    if let Ok(bytes) = fs::read(path)
-        && let Ok(kind) = detect_carrier_type(&bytes)
-    {
-        return kind == CarrierTypeId::Jpeg;
+    if let Ok(mut f) = File::open(path) {
+        let mut head = [0u8; 12];
+        if let Ok(n) = f.read(&mut head)
+            && let Ok(kind) = detect_carrier_type(&head[..n])
+        {
+            return kind == CarrierTypeId::Jpeg;
+        }
     }
     path.extension()
         .and_then(|e| e.to_str())
@@ -358,8 +381,8 @@ fn lock_and_wipe_vault_state(
     app.set_vault_note_body("".into());
 }
 
-fn arm_vault_container_path(app: &AppWindow, path: &PathBuf) -> Result<(), String> {
-    let bytes = fs::read(path).map_err(|err| format!("Failed to read image: {err}"))?;
+fn arm_vault_container_path(app: &AppWindow, path: &Path) -> Result<(), String> {
+    let bytes = read_image_prefix_for_preview(path)?;
     if let Some(img) = load_image_preview_from_bytes(&bytes) {
         app.set_extract_stego_preview(img);
         app.set_extract_has_stego_preview(true);
@@ -447,7 +470,7 @@ fn main() -> Result<(), slint::PlatformError> {
             else {
                 return;
             };
-            match fs::read(&path) {
+            match read_image_prefix_for_preview(&path) {
                 Ok(bytes) => match inspect_carrier_capacity(&bytes) {
                     Ok(cap) => {
                         if let Some(img) = load_image_preview_from_bytes(&bytes) {
@@ -465,7 +488,17 @@ fn main() -> Result<(), slint::PlatformError> {
                         }
                         let discreet_mode = app.global::<RibbonTheme>().get_discreet_mode();
                         let simple_mode = app.global::<RibbonTheme>().get_simple_mode() && !discreet_mode;
-                        let desc = if simple_mode {
+                        let desc = if discreet_mode {
+                            format!(
+                                "{} {}×{} • Ready",
+                                match cap.carrier_type {
+                                    CarrierTypeId::Png => "PNG",
+                                    CarrierTypeId::Jpeg => "JPEG",
+                                },
+                                cap.width,
+                                cap.height,
+                            )
+                        } else if simple_mode {
                             format!(
                                 "{} {}×{} • Ready for keepsakes (~{} limit)",
                                 match cap.carrier_type {
@@ -521,7 +554,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 },
                 Err(err) => {
                     app.set_hide_status_kind(2);
-                    app.set_hide_status_message(format!("Failed to read cover: {err}").into());
+                    app.set_hide_status_message(err.into());
                 }
             }
         });
@@ -764,7 +797,7 @@ fn main() -> Result<(), slint::PlatformError> {
         app.on_refresh_hide_budget(move || {
             if let Some(app) = weak.upgrade() {
                 let discreet = app.global::<RibbonTheme>().get_discreet_mode();
-                sync_discreet_idle_copy(&app, discreet);
+                sync_discreet_idle_copy(&app, discreet, queue_rc.borrow().is_empty());
                 if discreet && app.get_hide_dual_enabled() {
                     app.set_hide_dual_enabled(false);
                     clear_hidden_dual_state(&app, &hidden_rc);

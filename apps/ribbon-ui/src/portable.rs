@@ -90,14 +90,21 @@ pub fn settings_file_exists() -> bool {
     portable_settings_path().is_some_and(|p| p.is_file())
 }
 
+/// Parses and clamps portable settings JSON, tolerating a leading UTF-8 BOM from Windows editors.
+#[must_use]
+pub fn parse_portable_settings(raw: &str) -> Option<PortableSettings> {
+    let trimmed = raw.trim_start_matches('\u{feff}');
+    serde_json::from_str::<PortableSettings>(trimmed)
+        .ok()
+        .map(PortableSettings::clamped)
+}
+
 /// Loads portable settings from beside the executable if present.
 #[must_use]
 pub fn load_portable_settings() -> Option<PortableSettings> {
     let path = portable_settings_path()?;
     let raw = fs::read_to_string(path).ok()?;
-    serde_json::from_str::<PortableSettings>(&raw)
-        .ok()
-        .map(PortableSettings::clamped)
+    parse_portable_settings(&raw)
 }
 
 /// Saves portable settings strictly beside the running executable (zero Registry/AppData).
@@ -148,5 +155,15 @@ mod tests {
         assert_eq!(clean.max_decompressed_mb, 16);
         assert_eq!(clean.oxipng_preset, 6);
         assert_eq!(clean.png_mode, 3);
+    }
+
+    #[test]
+    fn parses_utf8_bom_prefixed_settings_json() {
+        let bom_json = "\u{feff}{\"theme_id\":2,\"discreet_mode\":true,\"show_onboarding_on_startup\":false,\"max_decompressed_mb\":4096}";
+        let parsed = super::parse_portable_settings(bom_json).expect("BOM JSON should parse");
+        assert_eq!(parsed.theme_id, 2);
+        assert!(parsed.discreet_mode);
+        assert!(!parsed.show_onboarding_on_startup);
+        assert_eq!(parsed.max_decompressed_mb, 4096);
     }
 }

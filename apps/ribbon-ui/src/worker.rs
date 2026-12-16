@@ -68,6 +68,7 @@ pub fn spawn_budget_job(
     strip_timestamps: bool,
     experimental_cascade: bool,
     simple_mode: bool,
+    discreet_mode: bool,
     req_id: u64,
     latest_req_id: Arc<AtomicU64>,
 ) {
@@ -82,6 +83,7 @@ pub fn spawn_budget_job(
             strip_timestamps,
             experimental_cascade,
             simple_mode,
+            discreet_mode,
         );
         if latest_req_id.load(Ordering::Acquire) != req_id {
             return;
