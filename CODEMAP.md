@@ -1,6 +1,6 @@
 # Codebase Map
 
-> Describes the **current** repository contents (**Release Candidate 1 `v1.0.0-rc.1` / Alpha 3.3** — Final Pre-`v1.0.0` Feature Freeze: 5-tab Discreet Viewer parity, active-queue/title preservation, UTF-8 BOM `ribbon-settings.json` support, shared `O(1)` 64 KiB Zstd probe for single/Dual-Ribbon budgets, streaming PNG `IEND`/JPEG `EOI` prefix preview reader, overflow RAM buffer drops, CLI `--allow-overflow` hint, pre-1.0 docs sync, & `CHANGELOG.md`).
+> Describes the **current** repository contents (**Stable Release `v1.0.0`** — Portable Windows steganography utility, `FORMAT_VERSION = 1`, `RibbonVault` v1, `PNG v1–v4`, Baseline JPEG `UERD + Wet-Paper STC`, opt-in `Dual-Ribbon`, unlimited `AppendedTail = 0x20` overflow mode, streaming preview prefix loading, UTF-8 BOM `ribbon-settings.json` support, and 5-tab `Discreet Viewer Mode`).
 
 ## Repository Structure
 
@@ -10,8 +10,8 @@ flower-ribbon/
 │   └── config.toml            # Release --remap-path-prefix & +crt-static for x86_64-pc-windows-msvc
 ├── .gitignore                 # Ignores /target, /samples, /dist, editor/OS temp files
 ├── Cargo.lock                 # Pinned Rust 1.88+ compatible workspace lockfile
-├── Cargo.toml                 # 4-member Workspace (v1.0.0-rc.1, Edition 2024, MSRV 1.88, release hardening)
-├── CHANGELOG.md               # Consolidated release changelog from Alpha 1 through v1.0.0-rc.1
+├── Cargo.toml                 # 4-member Workspace (v1.0.0, Edition 2024, MSRV 1.88, release hardening)
+├── CHANGELOG.md               # Consolidated release changelog from Alpha 1 through v1.0.0
 ├── LICENSE-APACHE             # Apache License 2.0 (`PastelSalt`)
 ├── LICENSE-MIT                # MIT License (`PastelSalt`)
 ├── CODEMAP.md                 # Current repository index (this file)

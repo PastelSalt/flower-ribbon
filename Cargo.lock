@@ -4086,7 +4086,7 @@ dependencies = [
 
 [[package]]
 name = "ribbon-cli"
-version = "1.0.0-rc.1"
+version = "1.0.0"
 dependencies = [
  "blake3",
  "clap",
@@ -4105,7 +4105,7 @@ dependencies = [
 
 [[package]]
 name = "ribbon-core"
-version = "1.0.0-rc.1"
+version = "1.0.0"
 dependencies = [
  "aegis",
  "argon2",
@@ -4126,7 +4126,7 @@ dependencies = [
 
 [[package]]
 name = "ribbon-eval"
-version = "1.0.0-rc.1"
+version = "1.0.0"
 dependencies = [
  "blake3",
  "png",
@@ -4136,7 +4136,7 @@ dependencies = [
 
 [[package]]
 name = "ribbon-ui"
-version = "1.0.0-rc.1"
+version = "1.0.0"
 dependencies = [
  "arboard",
  "png",

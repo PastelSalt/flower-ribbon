@@ -5,7 +5,7 @@ import { RibbonButton, RibbonCard } from "../components/widgets.slint";
 
 export component AboutView inherits ScrollView {
     in property <bool> busy: false;
-    in property <string> version-text: "Flower Ribbon v1.0.0-rc.1 (Binary Format v1)";
+    in property <string> version-text: "Flower Ribbon v1.0.0 (Binary Format v1)";
 
     callback replay-onboarding();
     callback load-demo();
@@ -61,7 +61,7 @@ export component AboutView inherits ScrollView {
                         alignment: center;
                         spacing: 2px;
                         Text {
-                            text: RibbonTheme.discreet-mode ? "Image Viewer v1.0.0-rc.1" : root.version-text;
+                            text: RibbonTheme.discreet-mode ? "Image Viewer v1.0.0" : root.version-text;
                             font-size: 15px;
                             font-weight: 700;
                             color: RibbonTheme.text-primary;

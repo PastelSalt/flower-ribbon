@@ -1,6 +1,6 @@
 # Flower Ribbon — Threat Model
 
-> **Status:** `v1.0.0-rc.1` Release Security Model  
+> **Status:** `v1.0.0` Release Security Model  
 > **Scope:** Protected assets, realistic adversary capabilities, concrete mitigations, and explicit non-goals.
 
 ---

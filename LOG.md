@@ -509,3 +509,16 @@
   * `CREATED`: `CHANGELOG.md`.
   * `MODIFIED`: `Cargo.toml`, `scripts/package-portable.ps1`, `crates/ribbon-core/src/{codec/mod.rs,pipeline.rs}`, `apps/ribbon-cli/src/commands.rs`, `apps/ribbon-ui/{src/{main,portable,state,worker}.rs,ui/{app.slint,components/widgets.slint,views/{about,analyze,extract,hide,onboarding}.slint}}`, `docs/{architecture,limitations,threat-model}.md`, `docs/plans/{README,alpha-3.3-overflow-audit-fixes}.md`, `README.md`, `CODEMAP.md`, `LOG.md`.
 * **Branch / Commit Ref:** `main` (`v1.0.0-rc.1 local commit`)
+
+
+
+### `[2026-12-16 11:08 PHT]` — Release Flower Ribbon `v1.0.0` (Stable GA)
+* **Author / Contributor:** PastelSalt
+* **Category:** `Docs`
+* **Summary:** Promoted the verified `v1.0.0-rc.1` baseline (`f8fa458`) to stable **`v1.0.0`**: updated version metadata across `Cargo.toml`, `scripts/package-portable.ps1`, Slint UI (`app.slint`, `about.slint`, `onboarding.slint`), technical specifications (`docs/{architecture,limitations,threat-model}.md`), [`CHANGELOG.md`](./CHANGELOG.md), [`README.md`](./README.md), [`CODEMAP.md`](./CODEMAP.md), and `LOG.md`; rebuilt and signed the static-CRT Windows `x86_64` portable release ZIP (`flower-ribbon-v1.0.0-win64-portable.zip`) and `SHA256SUMS.txt`.
+* **Checks & Results:**
+  * `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test -p ribbon-ui` (`11 passed, 0 failed`), & `cargo test -p ribbon-cli --bin ribbon-cli` (`1 passed, 0 failed`): Passed (`0` warnings / failures; underlying core/CLI/UI logic identical to `f8fa458` 2-cycle full E2E pass).
+  * Portable `.\scripts\package-portable.ps1` + `dumpbin /dependents` + `ribbon-cli.exe --version`: Built `dist/flower-ribbon-v1.0.0-win64-portable.zip` (`8,780,205` B, SHA-256 `ca097d35d2bfbafe4e9af71206e8a92e6b8e210df969b4d9e5ed57fbe2604f7d`), `ribbon-ui.exe` (`16,001,024` B, SHA-256 `1f21b4cd5763f8e3a56e1cf4f76df75154466aeab59592b2edb4a17cde35bd1e`), `ribbon-cli.exe` (`2,345,984` B, SHA-256 `9c4f83d9c9245bc4acbd0fc248f090eb95ca1fc78cd829feced2df38e2e277c0`, `ribbon-cli 1.0.0`), and `SHA256SUMS.txt` (`273` B); `dumpbin` confirmed `0` non-system CRT DLL imports.
+* **Files Changed:**
+  * `MODIFIED`: `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`, `CODEMAP.md`, `LOG.md`, `README.md`, `apps/ribbon-ui/ui/{app.slint,views/{about,onboarding}.slint}`, `docs/{architecture,limitations,threat-model}.md`, `scripts/package-portable.ps1`.
+* **Branch / Commit Ref:** `main` (`v1.0.0` release tag)

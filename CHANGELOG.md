@@ -4,6 +4,9 @@ All notable milestones of **Flower Ribbon** (`PastelSalt`) are documented below.
 
 ---
 
+## `v1.0.0` — Stable Release
+- First stable release (`FORMAT_VERSION = 1`, `RibbonVault` v1), promoting the audited `v1.0.0-rc.1` baseline to GA with zero-install portable Windows `x86_64` binaries (`+crt-static`, `ribbon-ui.exe` + `ribbon-cli.exe`), `PNG v1–v4`, Baseline JPEG (`UERD + Wet-Paper STC`), opt-in `Dual-Ribbon`, unlimited `AppendedTail = 0x20` overflow mode, and 5-tab `Discreet Viewer Mode`.
+
 ## `v1.0.0-rc.1` (Pre-1.0 Release Candidate 1 — Feature Freeze)
 - **Discreet & Overflow Polish (`A3.3-01`–`A3.3-10`):**
   - Fixed `Discreet Viewer Mode` so active pack queue summaries and custom note titles are preserved cleanly (`main.rs`), and neutralized Discreet budget tiers, cover summaries, Quality Pills, placeholders, and all 5 tabs (`hide`, `extract`, `analyze`, `about`, `onboarding`).

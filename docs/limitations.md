@@ -1,6 +1,6 @@
 # Flower Ribbon — Documented Limitations & Supported Formats
 
-> **Status:** `v1.0.0-rc.1` Supported Carrier Matrix  
+> **Status:** `v1.0.0` Supported Carrier Matrix  
 > **Primary References:** [`PROJECT-SPECS.md`](../PROJECT-SPECS.md) (Sections 7, 13), [`docs/RESEARCH.md`](./RESEARCH.md)
 
 ---

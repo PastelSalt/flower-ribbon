@@ -132,7 +132,7 @@ export component AppWindow inherits Window {
     in-out property <bool> playful-copy: true;
     in-out property <int> settings-status-kind: 0;
     in-out property <string> settings-status-message: "";
-    in-out property <string> app-version-text: "Flower Ribbon v1.0.0-rc.1 (Binary Format v1)";
+    in-out property <string> app-version-text: "Flower Ribbon v1.0.0 (Binary Format v1)";
 
     public function sync-native-palette() {
         Palette.color-scheme = (RibbonTheme.is-dark && !RibbonTheme.discreet-mode)
@@ -242,7 +242,7 @@ export component AppWindow inherits Window {
                                 color: RibbonTheme.text-primary;
                             }
                             Text {
-                                text: RibbonTheme.discreet-mode ? "v1.0.0-rc.1 • Viewer" : "v1.0.0-rc.1 • Portable";
+                                text: RibbonTheme.discreet-mode ? "v1.0.0 • Viewer" : "v1.0.0 • Portable";
                                 font-size: 11px;
                                 color: RibbonTheme.text-secondary;
                             }

@@ -1,6 +1,6 @@
 # Flower Ribbon — System Architecture
 
-> **Status:** `v1.0.0-rc.1` Architecture Baseline (`FORMAT_VERSION = 1`, `RibbonVault` v1)  
+> **Status:** `v1.0.0` Stable Architecture (`FORMAT_VERSION = 1`, `RibbonVault` v1)  
 > **Primary References:** [`PROJECT-SPECS.md`](../PROJECT-SPECS.md), [`docs/RESEARCH.md`](./RESEARCH.md)
 
 ---
