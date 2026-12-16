@@ -113,6 +113,11 @@ pub struct HideArgs {
     #[arg(long)]
     pub experimental_cascade: bool,
 
+    /// Allow payloads exceeding stego capacity by appending authenticated ciphertext after `IEND`/`EOI`
+    /// (makes file size obviously larger; zero plaintext headers).
+    #[arg(long)]
+    pub allow_overflow: bool,
+
     /// Zstandard compression level (`0..=19`).
     #[arg(long, default_value_t = DEFAULT_ZSTD_LEVEL, value_parser = clap::value_parser!(i32).range(0..=i64::from(MAX_ZSTD_LEVEL)))]
     pub compression_level: i32,
@@ -162,6 +167,11 @@ pub struct HideDualArgs {
     /// Opt-in Phase 6 randomized cascade (`XChaCha20 <-> AEGIS-256`, requires feature build).
     #[arg(long)]
     pub experimental_cascade: bool,
+
+    /// Allow payloads exceeding stego capacity by appending authenticated ciphertext after `IEND`/`EOI`
+    /// (makes file size obviously larger; zero plaintext headers).
+    #[arg(long)]
+    pub allow_overflow: bool,
 
     /// Zstandard compression level (`0..=19`).
     #[arg(long, default_value_t = DEFAULT_ZSTD_LEVEL, value_parser = clap::value_parser!(i32).range(0..=i64::from(MAX_ZSTD_LEVEL)))]
@@ -249,6 +259,11 @@ pub struct EvalArgs {
     /// Opt-in Phase 6 randomized cascade (`XChaCha20 <-> AEGIS-256`, requires feature build).
     #[arg(long)]
     pub experimental_cascade: bool,
+
+    /// Allow payloads exceeding stego capacity by appending authenticated ciphertext after `IEND`/`EOI`
+    /// (makes file size obviously larger; zero plaintext headers).
+    #[arg(long)]
+    pub allow_overflow: bool,
 
     /// Zstandard compression level (`0..=19`).
     #[arg(long, default_value_t = DEFAULT_ZSTD_LEVEL, value_parser = clap::value_parser!(i32).range(0..=i64::from(MAX_ZSTD_LEVEL)))]
@@ -527,6 +542,7 @@ fn run_hide(args: HideArgs) -> Result<(), String> {
     opts.oxipng_preset = args.oxipng_preset;
     opts.embedding_mode = args.mode.into();
     opts.experimental_cascade = args.experimental_cascade;
+    opts.allow_overflow = args.allow_overflow;
 
     let out = hide_vault_to_file(
         &args.cover,
@@ -543,7 +559,12 @@ fn run_hide(args: HideArgs) -> Result<(), String> {
         CarrierTypeId::Jpeg => "bpnzAC",
     };
 
-    if matches!(
+    if out.embedding_mode == EmbeddingMode::AppendedTail {
+        eprintln!(
+            "Warning: Overflow Mode (AppendedTail) used — output file size ({} bytes) is visibly larger than normal stego capacity (not covert against file-size checks), though the appended payload has no plaintext headers and cannot be decrypted without the exact passphrase.",
+            out.stats.post_oxipng_bytes
+        );
+    } else if matches!(
         out.stats.budget_tier,
         StealthBudgetTier::Yellow | StealthBudgetTier::Red
     ) {

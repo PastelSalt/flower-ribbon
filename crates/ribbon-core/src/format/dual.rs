@@ -188,9 +188,10 @@ pub fn hide_dual_png_in_memory(
         EmbeddingMode::PngV1Lsb | EmbeddingMode::PngV2HillStc7 => EmbeddingMode::PngV2HillStc7,
         EmbeddingMode::PngV3HillStc10 => EmbeddingMode::PngV3HillStc10,
         EmbeddingMode::PngV4TernaryStc => EmbeddingMode::PngV4TernaryStc,
-        EmbeddingMode::JpegUerdStc7 => {
+        EmbeddingMode::JpegUerdStc7 | EmbeddingMode::AppendedTail => {
             return Err(RibbonError::UnsupportedCarrier(
-                "Dual-Ribbon decoy vaults currently require an 8-bit PNG cover".into(),
+                "Dual-Ribbon decoy vaults require pixel-bounded 8-bit PNG modes (overflow is not permitted)"
+                    .into(),
             ));
         }
     };

@@ -69,7 +69,7 @@ impl PortableSettings {
         self.pattern_id = self.pattern_id.clamp(0, 4);
         self.idle_lock_minutes = self.idle_lock_minutes.clamp(0, 60);
         self.compression_level = self.compression_level.clamp(0, 19);
-        self.max_decompressed_mb = self.max_decompressed_mb.clamp(16, 1024);
+        self.max_decompressed_mb = self.max_decompressed_mb.clamp(16, 4096);
         self.oxipng_preset = self.oxipng_preset.clamp(0, 6);
         self.png_mode = self.png_mode.clamp(0, 3);
         self

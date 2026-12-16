@@ -4,8 +4,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use ribbon_core::carrier::jpeg::jpeg_eoi_end_offset;
 use ribbon_core::carrier::png::{PngImage, decode_validated_png, encode_and_optimize_png};
-use ribbon_core::carrier::{CapacityInfo, StealthBudgetTier};
+use ribbon_core::carrier::{CapacityInfo, HEADER_OVERHEAD_BITS, StealthBudgetTier};
 use ribbon_core::codec::compress_adaptive;
 use ribbon_core::crypto::aead::{AEAD_TAG_LEN, CASCADE_TAG_OVERHEAD, MANIFEST_CIPHERTEXT_LEN};
 use ribbon_core::crypto::kdf::fill_random;
@@ -368,12 +369,21 @@ pub fn compute_hide_budget_cached(
     if sources.is_empty() {
         return Err("Select at least one secret file or note".to_owned());
     }
-    let compressed_len = compressed_sources_len(sources, compression_level, strip_timestamps)?;
+    let total_raw: u64 = sources.iter().map(|s| s.byte_len() as u64).sum();
     let tag_len = if experimental_cascade {
         CASCADE_TAG_OVERHEAD
     } else {
         AEAD_TAG_LEN
     };
+    let raw_cipher_est = total_raw.saturating_add(tag_len as u64);
+    // O(1) overflow fast-path (>2 MiB and >4x stego capacity): skip reading 100+ MiB files in UI thread.
+    if total_raw > 2 * 1024 * 1024
+        && raw_cipher_est > cap.max_payload_cipher_bytes.saturating_mul(4)
+    {
+        return Ok(build_budget_preview(cap, raw_cipher_est, false, simple_mode));
+    }
+
+    let compressed_len = compressed_sources_len(sources, compression_level, strip_timestamps)?;
     let cipher_len = (compressed_len + tag_len) as u64;
     Ok(build_budget_preview(cap, cipher_len, false, simple_mode))
 }
@@ -441,7 +451,16 @@ fn build_budget_preview(
     } else {
         raw_tier
     };
-    let (tier_code, tier_label, bloom_state) = if simple_mode {
+    let overflow_allowed_for_cover = !force_over_capacity && cap.eligible_bits >= HEADER_OVERHEAD_BITS;
+    let is_overflow_tail = tier == StealthBudgetTier::OverCapacity && overflow_allowed_for_cover;
+
+    let (tier_code, tier_label, bloom_state) = if is_overflow_tail {
+        if simple_mode {
+            (5, "Overflow Mode (Size Noticeable)", 3)
+        } else {
+            (5, "Overflow Tail (Size Visible • Encrypted)", 3)
+        }
+    } else if simple_mode {
         match tier {
             StealthBudgetTier::Green => (1, "Safe & Subtle", 1),
             StealthBudgetTier::Yellow => (2, "Getting Cozy", 2),
@@ -457,7 +476,13 @@ fn build_budget_preview(
         }
     };
 
-    let coaching_tip = if simple_mode {
+    let coaching_tip = if is_overflow_tail {
+        if simple_mode {
+            "This file is larger than the photo's hidden space — Flower Ribbon will encrypt and attach the extra bytes after the photo. Anyone inspecting the file size will notice it's unusually large, but the data has no readable header and only this app + your password can open it."
+        } else {
+            "Exceeds in-pixel/DCT capacity — Header stays inside image; full payload uses AppendedTail (0x20, Argon2id + AEAD) after IEND/EOI. File size will visibly inflate (zero stealth vs. file-size audit), with no plaintext headers."
+        }
+    } else if simple_mode {
         match (cap.carrier_type, tier) {
             (CarrierTypeId::Png, StealthBudgetTier::Green) => {
                 "Looking great! Plenty of room so your picture stays crystal clean."
@@ -478,7 +503,7 @@ fn build_budget_preview(
                 "Getting full for a JPEG — try a bigger photo or fewer files."
             }
             (_, StealthBudgetTier::OverCapacity) => {
-                "Too big for this photo right now — pick a bigger picture or trim your list."
+                "Too small even for the 312 B encrypted header — pick a slightly larger photo."
             }
         }
     } else {
@@ -502,7 +527,7 @@ fn build_budget_preview(
                 "High DCT density (>0.15 bpnzAC): consider a larger Baseline JPEG or 24-bit PNG cover."
             }
             (_, StealthBudgetTier::OverCapacity) => {
-                "Exceeds carrier capacity: pick a larger cover image or remove files from the pack queue."
+                "Exceeds dual/header capacity: cover too small for wet-paper Dual-Ribbon or 312 B header."
             }
         }
     }
@@ -512,13 +537,18 @@ fn build_budget_preview(
         CarrierTypeId::Png => 0.35,
         CarrierTypeId::Jpeg => 0.22,
     };
-    let fill_ratio = if density.is_finite() {
-        (density / scale_max).clamp(0.03, 1.0) as f32
-    } else {
+    let fill_ratio = if is_overflow_tail || !density.is_finite() {
         1.0
+    } else {
+        (density / scale_max).clamp(0.03, 1.0) as f32
     };
 
-    let bpp_text = if !density.is_finite() {
+    let bpp_text = if is_overflow_tail {
+        format!(
+            "Overflow Tail • {} encrypted",
+            format_bytes(usize::try_from(cipher_len).unwrap_or(usize::MAX))
+        )
+    } else if !density.is_finite() {
         "N/A".to_owned()
     } else if simple_mode {
         let pct = ((density / scale_max) * 100.0).clamp(1.0, 999.0);
@@ -647,8 +677,9 @@ pub fn load_image_preview_and_dims(bytes: &[u8]) -> Option<(Image, u32, u32)> {
     }
 
     if bytes.len() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8 {
+        let clean = jpeg_eoi_end_offset(bytes).map_or(bytes, |end| &bytes[..end]);
         let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGB);
-        let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), options);
+        let mut decoder = JpegDecoder::new_with_options(ZCursor::new(clean), options);
         let pixels = Zeroizing::new(decoder.decode().ok()?);
         let info = decoder.info()?;
         let width = u32::from(info.width);
@@ -1061,5 +1092,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(over.tier_code, 4);
+
+        let single_over = super::build_budget_preview(&cap, 10 * 1024 * 1024, false, false);
+        assert_eq!(single_over.tier_code, 5);
+        assert!(single_over.bpp_text.contains("Overflow Tail"));
     }
 }

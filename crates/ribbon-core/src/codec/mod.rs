@@ -46,6 +46,26 @@ pub fn compress_adaptive(raw: &[u8], level: i32) -> Result<(CompressionId, Zeroi
         )));
     }
 
+    // Fast-path for large pre-compressed files (videos, archives, encrypted blobs):
+    // probe a 64 KiB slice from the middle before committing to full-file Zstd.
+    const PROBE_THRESHOLD_BYTES: usize = 2 * 1024 * 1024;
+    const PROBE_SAMPLE_BYTES: usize = 64 * 1024;
+    if raw.len() > PROBE_THRESHOLD_BYTES {
+        let mid_start = (raw.len() - PROBE_SAMPLE_BYTES) / 2;
+        let sample = &raw[mid_start..mid_start + PROBE_SAMPLE_BYTES];
+        let mut probe_encoder = zstd::stream::Encoder::new(Vec::new(), level.min(3))
+            .map_err(|err| RibbonError::Codec(format!("zstd probe init failed: {err}")))?;
+        probe_encoder
+            .write_all(sample)
+            .map_err(|err| RibbonError::Codec(format!("zstd probe encode failed: {err}")))?;
+        let probe_out = probe_encoder
+            .finish()
+            .map_err(|err| RibbonError::Codec(format!("zstd probe finish failed: {err}")))?;
+        if probe_out.len() * 100 >= sample.len() * 98 {
+            return Ok((CompressionId::Raw, Zeroizing::new(raw.to_vec())));
+        }
+    }
+
     let mut encoder = zstd::stream::Encoder::new(Vec::new(), level)
         .map_err(|err| RibbonError::Codec(format!("failed to initialize zstd encoder: {err}")))?;
     encoder

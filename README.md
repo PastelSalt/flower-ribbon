@@ -4,13 +4,15 @@ Flower Ribbon is a native Windows (`x86_64`) steganography utility and empirical
 
 ## Current Status
 
-**Alpha 3.1 (`v0.1.0-alpha.3.1`) — E2E Audit Remediation over Alpha 3 (`VIS-1`–`VIS-8`, `PNG v4`, `UX-8`, Opt-In `Dual-Ribbon`)** | Maintainer: `PastelSalt`  
-Alpha 3.1 builds on Alpha 3's zero-install portable Windows utility (`+crt-static`, zero Registry/`%AppData%` writes, optional adjacent `ribbon-settings.json`, embedded `.ico`, `LICENSE-MIT` / `LICENSE-APACHE`, and `scripts/package-portable.ps1`) with **100% binary compatibility** (`FORMAT_VERSION = 1`, `RibbonVault` v1), closing all 8 Alpha 3 E2E audit findings (`A3.1-01`–`A3.1-08`):
+**Alpha 3.2 (`v0.1.0-alpha.3.2`) — Unlimited Encrypted Overflow ("Ribbon-Tail") & E2E Audit Polish** | Maintainer: `PastelSalt`  
+Alpha 3.2 builds on Alpha 3.1's zero-install portable Windows utility (`+crt-static`, zero Registry/`%AppData%` writes, optional adjacent `ribbon-settings.json`, embedded `.ico`, `LICENSE-MIT` / `LICENSE-APACHE`, and `scripts/package-portable.ps1`) with **100% binary compatibility** (`FORMAT_VERSION = 1`, `RibbonVault` v1):
+- **Unlimited-Size Encrypted Overflow Mode (`AppendedTail = 0x20`):** Single-vault Hide (`ribbon-ui` auto-overflow when exceeding cover stego space, `ribbon-cli hide --allow-overflow`) and Vault Repack can now attach payloads larger than cover pixel/DCT capacity (e.g., hiding a 25–100+ MiB video inside a 5 MiB PNG/JPEG) whenever the cover fits the 312 B header. Region 1+2 remain steganographically embedded while Region 3 ciphertext is strictly bounded after PNG `IEND` / Baseline JPEG `EOI`, with **zero plaintext headers** and explicit UI (`tier == 5` amber callout) + CLI `stderr` warnings that file size is noticeably enlarged while remaining undecryptable without Flower Ribbon + the exact passphrase. `Dual-Ribbon` remains pixel-capacity-bounded.
+- **Performance & Security Polish (`A3.2-01`–`A3.2-03`):** Added a 64 KiB Zstd entropy probe for >2 MiB files, `O(1)` >2 MiB Hide budget estimation, tail-safe thumbnail decoding, raised Decompression Cap SpinBox/portable clamp (`16..=4096` MiB), inner `ScrollView` `content-width: self.visible-width` in `HideView`/`ExtractView`, neutral pre-interaction Discreet Mode copy, and repaired `LOG.md` links.
 - **Live Visual Audit Fixes (`VIS-1`–`VIS-8`):** Explicit Slint `Palette.color-scheme` sync so native inputs stay high-contrast regardless of Windows OS Light/Dark preference (`VIS-1`), `840×600` `ScrollView` wrapping/eliding (`VIS-2`), `alignment: start` card layouts (`VIS-3`), compact above-fold Hide primary CTA at `1020×710` (`VIS-4`), embedded runtime `flower_ribbon_64.png` titlebar icon (`VIS-5`), shrunk `ExtractView` sash + Cozy Mode onboarding/`StealthBudgetMeter` copy (`VIS-6`), instant `Discreet Viewer Mode` budget sync (`VIS-7`), and multi-theme `PrintWindow` screenshot verification (`VIS-8`).
 - **`PNG v4` Ternary `±1` STC & `UX-8` Offline Word-Ribbon Generator:** Promoted Phase 6's `PngV4TernaryStc` (`0x04`, `~1.585` bits/coeff HILL + ternary `±1` STC) into `ribbon-core`, `ribbon-cli` (`--mode png-v4`), `ribbon-eval`, and `ribbon-ui`; added an offline CSPRNG 4-word botanical/stationery + 2-digit passphrase generator (`+ Generate` / `Show`/`Hide` in Hide).
 - **Strictly Opt-In `Dual-Ribbon` Decoy Vault (PNG Only):** Disabled by default (`hide` CLI and Hide GUI keep single-vault untouched). When explicitly enabled (`hide-dual` CLI or the **Optional: Decoy Vault** switch), **Password A** unlocks an outer Decoy Vault in `±1 LSB` while distinct **Password B** derives domain-separated `HiddenKeys` (`Manifest B` + `Payload B`) embedded strictly inside non-modified wet-paper HILL+STC (`v2`/`v3`/`v4`) slots. Wrong passwords and clean images still spend a single Argon2id evaluation and fail identically.
 
-See [`docs/plans/README.md`](./docs/plans/README.md), [`docs/plans/alpha-3-decoy-vault.md`](./docs/plans/alpha-3-decoy-vault.md), and [`docs/plans/alpha-3.1-audit-fixes.md`](./docs/plans/alpha-3.1-audit-fixes.md) for details.
+See [`docs/plans/README.md`](./docs/plans/README.md), [`docs/plans/alpha-3-decoy-vault.md`](./docs/plans/alpha-3-decoy-vault.md), [`docs/plans/alpha-3.1-audit-fixes.md`](./docs/plans/alpha-3.1-audit-fixes.md), and [`docs/plans/alpha-3.2-overflow-and-polish.md`](./docs/plans/alpha-3.2-overflow-and-polish.md) for details.
 
 ## Building, Running & Checking
 
@@ -23,14 +25,15 @@ cargo test --workspace
 cargo run -p ribbon-ui
 cargo run -p ribbon-ui -- stego.jpg
 
-# Build portable ZIP release (`dist/flower-ribbon-v0.1.0-alpha.3.1-win64-portable.zip` + SHA256SUMS.txt)
+# Build portable ZIP release (`dist/flower-ribbon-v0.1.0-alpha.3.2-win64-portable.zip` + SHA256SUMS.txt)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-portable.ps1
 
 # Inspect cover capacity & stealth budget preview (PNG or Baseline JPEG)
 cargo run -p ribbon-cli -- inspect --cover samples\sample-1.png --payload samples\payload\艦上LOYALTY.txt
 
-# Hide single or multi-file RibbonVault (`--mode png-v2|png-v3|png-v4`)
+# Hide single or multi-file RibbonVault (`--mode png-v2|png-v3|png-v4`, optional `--allow-overflow`)
 cargo run -p ribbon-cli -- hide --cover cover.png --payload secret1.txt --payload secret2.png --out stego.png --mode png-v4
+cargo run -p ribbon-cli -- hide --cover cover.jpg --payload large_video.mp4 --out stego.jpg --allow-overflow
 cargo run -p ribbon-cli -- hide --cover cover.jpg --payload-dir .\secrets --out stego.jpg
 cargo run -p ribbon-cli -- hide-dual --cover cover.png --decoy-payload decoy.txt --hidden-payload secret.txt --out dual.png --mode png-v4
 cargo run -p ribbon-cli -- ls --stego stego.png --json

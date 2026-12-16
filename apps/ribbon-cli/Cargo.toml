@@ -54,3 +54,7 @@ path = "../../tests/vault_roundtrip.rs"
 [[test]]
 name = "dual_vault"
 path = "../../tests/dual_vault.rs"
+
+[[test]]
+name = "overflow_tail"
+path = "../../tests/overflow_tail.rs"

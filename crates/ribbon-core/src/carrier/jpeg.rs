@@ -164,10 +164,95 @@ pub fn parse_baseline_jpeg_meta(bytes: &[u8]) -> Result<JpegMeta> {
     })
 }
 
+/// Returns the byte offset immediately after the Baseline JPEG `EOI` (`0xFF 0xD9`) marker.
+///
+/// Walks marker headers and SOS entropy-coded scan data (skipping byte-stuffed `0xFF 0x00`
+/// and `RST0..7` markers) so overflow `AppendedTail` ciphertexts can be strictly isolated.
+pub fn jpeg_eoi_end_offset(bytes: &[u8]) -> Result<usize> {
+    if bytes.len() < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
+        return Err(RibbonError::UnsupportedCarrier(
+            "not a valid JPEG file (missing SOI marker)".into(),
+        ));
+    }
+
+    let mut pos = 2usize;
+    while pos < bytes.len() {
+        if bytes[pos] != 0xFF {
+            pos += 1;
+            continue;
+        }
+        while pos < bytes.len() && bytes[pos] == 0xFF {
+            pos += 1;
+        }
+        if pos >= bytes.len() {
+            break;
+        }
+        let marker = bytes[pos];
+        pos += 1;
+
+        if marker == 0xD9 {
+            return Ok(pos);
+        }
+        if marker == 0x00 || marker == 0x01 || (0xD0..=0xD8).contains(&marker) {
+            continue;
+        }
+
+        if pos + 2 > bytes.len() {
+            return Err(RibbonError::UnsupportedCarrier("truncated JPEG marker".into()));
+        }
+        let seg_len = usize::from(u16::from_be_bytes([bytes[pos], bytes[pos + 1]]));
+        if seg_len < 2 || pos + seg_len > bytes.len() {
+            return Err(RibbonError::UnsupportedCarrier(
+                "invalid JPEG segment length".into(),
+            ));
+        }
+        pos += seg_len;
+
+        if marker == 0xDA {
+            // Walk SOS entropy-coded scan data until next non-stuffed, non-RST marker.
+            while pos < bytes.len() {
+                if bytes[pos] != 0xFF {
+                    pos += 1;
+                    continue;
+                }
+                let mut mpos = pos + 1;
+                while mpos < bytes.len() && bytes[mpos] == 0xFF {
+                    mpos += 1;
+                }
+                if mpos >= bytes.len() {
+                    return Err(RibbonError::UnsupportedCarrier(
+                        "truncated JPEG entropy scan before EOI".into(),
+                    ));
+                }
+                let next_marker = bytes[mpos];
+                if next_marker == 0x00 {
+                    pos += 2;
+                    continue;
+                }
+                if (0xD0..=0xD7).contains(&next_marker) {
+                    pos = mpos + 1;
+                    continue;
+                }
+                if next_marker == 0xD9 {
+                    return Ok(mpos + 1);
+                }
+                pos = mpos - 1;
+                break;
+            }
+        }
+    }
+
+    Err(RibbonError::UnsupportedCarrier(
+        "JPEG missing terminating EOI marker".into(),
+    ))
+}
+
 /// Validates and reads quantized DCT coefficients from a Baseline JPEG byte slice.
 pub fn decode_validated_jpeg(bytes: &[u8]) -> Result<(JpegMeta, JpegCoefficients)> {
-    let meta = parse_baseline_jpeg_meta(bytes)?;
-    let coeffs = read_coefficients(bytes)
+    let eoi_end = jpeg_eoi_end_offset(bytes)?;
+    let clean = &bytes[..eoi_end];
+    let meta = parse_baseline_jpeg_meta(clean)?;
+    let coeffs = read_coefficients(clean)
         .map_err(|err| RibbonError::UnsupportedCarrier(format!("JPEG parse failed: {err}")))?;
     if coeffs.components.is_empty() || coeffs.components[0].blocks.is_empty() {
         return Err(RibbonError::UnsupportedCarrier(
@@ -179,8 +264,9 @@ pub fn decode_validated_jpeg(bytes: &[u8]) -> Result<(JpegMeta, JpegCoefficients
 
 /// Inspects a Baseline JPEG and returns its steganographic capacity (`bpnzAC` + dry `|AC| >= 2`).
 pub fn inspect_jpeg_capacity(bytes: &[u8]) -> Result<CapacityInfo> {
+    let eoi_end = jpeg_eoi_end_offset(bytes)?;
     let (meta, coeffs) = decode_validated_jpeg(bytes)?;
-    let _info = inspect(bytes)
+    let _info = inspect(&bytes[..eoi_end])
         .map_err(|err| RibbonError::UnsupportedCarrier(format!("JPEG inspect failed: {err}")))?;
     Ok(capacity_of_jpeg(&meta, &coeffs))
 }
@@ -464,7 +550,8 @@ pub fn serialize_and_verify_jpeg(
     original_jpeg: &[u8],
     coeffs: &JpegCoefficients,
 ) -> Result<Vec<u8>> {
-    let out = write_coefficients(original_jpeg, coeffs)
+    let eoi_end = jpeg_eoi_end_offset(original_jpeg)?;
+    let out = write_coefficients(&original_jpeg[..eoi_end], coeffs)
         .map_err(|err| RibbonError::Codec(format!("JPEG coefficient encode failed: {err}")))?;
     let reparsed = read_coefficients(&out)
         .map_err(|err| RibbonError::Codec(format!("JPEG self-verify re-parse failed: {err}")))?;

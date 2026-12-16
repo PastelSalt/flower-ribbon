@@ -126,11 +126,11 @@ export component NavButton inherits Rectangle {
 }
 
 export component StealthBudgetMeter inherits RibbonCard {
-    // tier: 0 = Idle, 1 = Green, 2 = Yellow, 3 = Red, 4 = OverCapacity
+    // tier: 0 = Idle, 1 = Green, 2 = Yellow, 3 = Red, 4 = OverCapacity, 5 = OverflowTail
     in property <int> tier: 0;
     in property <float> fill-ratio: 0.0;
     in property <string> bpp-text: "--";
-    in property <string> tier-label: "Select cover & secret files";
+    in property <string> tier-label: "Select cover & files";
     // bloom-state (UX-3): 0 = Idle, 1 = Blooming, 2 = Folded, 3 = Wilted
     in property <int> bloom-state: 0;
     in property <string> coaching-tip: "Pack one or more files into a PNG or Baseline JPEG to gauge embedding density.";
@@ -161,7 +161,7 @@ export component StealthBudgetMeter inherits RibbonCard {
                 border-radius: RibbonTheme.radius-pill;
                 height: 22px;
                 background: root.tier == 1 ? RibbonTheme.status-green-bg
-                    : root.tier == 2 ? RibbonTheme.status-yellow-bg
+                    : (root.tier == 2 || root.tier == 5) ? RibbonTheme.status-yellow-bg
                     : (root.tier == 3 || root.tier == 4) ? RibbonTheme.status-red-bg
                     : RibbonTheme.meter-track;
                 HorizontalLayout {
@@ -172,7 +172,7 @@ export component StealthBudgetMeter inherits RibbonCard {
                         font-size: 11px;
                         font-weight: 700;
                         color: root.tier == 1 ? RibbonTheme.status-green
-                            : root.tier == 2 ? RibbonTheme.status-yellow
+                            : (root.tier == 2 || root.tier == 5) ? RibbonTheme.status-yellow
                             : (root.tier == 3 || root.tier == 4) ? RibbonTheme.status-red
                             : RibbonTheme.text-secondary;
                         vertical-alignment: center;
@@ -194,7 +194,7 @@ export component StealthBudgetMeter inherits RibbonCard {
                 width: parent.width * Math.clamp(root.fill-ratio, 0.0, 1.0);
                 border-radius: 5px;
                 background: root.tier == 1 ? RibbonTheme.status-green
-                    : root.tier == 2 ? RibbonTheme.status-yellow
+                    : (root.tier == 2 || root.tier == 5) ? RibbonTheme.status-yellow
                     : (root.tier == 3 || root.tier == 4) ? RibbonTheme.status-red
                     : RibbonTheme.border-soft;
                 animate width { duration: RibbonTheme.reduced-motion ? 0ms : 160ms; }

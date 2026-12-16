@@ -35,6 +35,16 @@ use crate::worker::ContainerSource;
 
 slint::include_modules!();
 
+fn sync_discreet_idle_copy(app: &AppWindow, discreet: bool) {
+    if discreet {
+        app.set_hide_pack_summary("No items queued yet".into());
+        app.set_hide_note_title("note.txt".into());
+        app.set_hide_hidden_note_title("note-2.txt".into());
+        app.set_hide_budget_label("Select cover & files".into());
+        app.set_vault_note_title("note.txt".into());
+    }
+}
+
 fn apply_portable_settings(app: &AppWindow, s: &PortableSettings) {
     let theme = app.global::<RibbonTheme>();
     theme.set_theme_id(s.theme_id);
@@ -58,6 +68,7 @@ fn apply_portable_settings(app: &AppWindow, s: &PortableSettings) {
     app.set_oxipng_preset(s.oxipng_preset);
     app.set_png_mode(s.png_mode);
     app.set_experimental_cascade(s.experimental_cascade && app.get_experimental_cascade_available());
+    sync_discreet_idle_copy(app, s.discreet_mode);
     app.invoke_sync_native_palette();
 }
 
@@ -175,9 +186,14 @@ fn append_memory_note_to_queue(
         app.set_hide_status_message("Write something inside your Quick Note first.".into());
         return false;
     }
+    let fallback_name = if app.global::<RibbonTheme>().get_discreet_mode() {
+        "note.txt"
+    } else {
+        "secret-note.txt"
+    };
     let raw_name = title.trim();
     let mut safe_name = if raw_name.is_empty() {
-        "secret-note.txt".to_owned()
+        fallback_name.to_owned()
     } else {
         raw_name.to_owned()
     };
@@ -186,7 +202,7 @@ fn append_memory_note_to_queue(
     }
     let safe_name = sanitize_filename(&safe_name);
     let safe_name = if safe_name.is_empty() {
-        "secret-note.txt".to_owned()
+        fallback_name.to_owned()
     } else {
         safe_name
     };
@@ -221,7 +237,7 @@ fn update_hide_budget_ui(
             } else if simple_mode {
                 "Pick a photo & secret item"
             } else {
-                "Select cover & secret files"
+                "Select cover & files"
             }
             .into(),
         );
@@ -331,7 +347,14 @@ fn lock_and_wipe_vault_state(
     app.set_ram_preview_image(slint::Image::default());
     app.set_extract_password("".into());
     app.set_vault_note_open(false);
-    app.set_vault_note_title("secret-note.txt".into());
+    app.set_vault_note_title(
+        if app.global::<RibbonTheme>().get_discreet_mode() {
+            "note.txt"
+        } else {
+            "secret-note.txt"
+        }
+        .into(),
+    );
     app.set_vault_note_body("".into());
 }
 
@@ -741,6 +764,7 @@ fn main() -> Result<(), slint::PlatformError> {
         app.on_refresh_hide_budget(move || {
             if let Some(app) = weak.upgrade() {
                 let discreet = app.global::<RibbonTheme>().get_discreet_mode();
+                sync_discreet_idle_copy(&app, discreet);
                 if discreet && app.get_hide_dual_enabled() {
                     app.set_hide_dual_enabled(false);
                     clear_hidden_dual_state(&app, &hidden_rc);
@@ -1094,9 +1118,14 @@ fn main() -> Result<(), slint::PlatformError> {
                 app.set_extract_status_message("Write something inside your Quick Note first.".into());
                 return;
             }
+            let fallback_name = if app.global::<RibbonTheme>().get_discreet_mode() {
+                "note.txt"
+            } else {
+                "secret-note.txt"
+            };
             let raw_name = title.trim();
             let mut safe_name = if raw_name.is_empty() {
-                "secret-note.txt".to_owned()
+                fallback_name.to_owned()
             } else {
                 raw_name.to_owned()
             };
@@ -1105,7 +1134,7 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             let safe_name = sanitize_filename(&safe_name);
             let safe_name = if safe_name.is_empty() {
-                "secret-note.txt".to_owned()
+                fallback_name.to_owned()
             } else {
                 safe_name
             };

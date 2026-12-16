@@ -56,7 +56,7 @@ export component HideView inherits ScrollView {
     in property <image> cover-preview;
     in property <bool> has-cover-preview: false;
     in property <[PackFileItem]> pack-files: [];
-    in property <string> pack-summary: "No secret files queued yet";
+    in property <string> pack-summary: "No items queued yet";
     in property <string> output-path;
     in property <string> last-output-path: "";
     in-out property <string> password;
@@ -84,7 +84,7 @@ export component HideView inherits ScrollView {
     in property <int> budget-tier: 0;
     in property <float> budget-ratio: 0.0;
     in property <string> budget-bpp: "--";
-    in property <string> budget-label: "Select cover & secret files";
+    in property <string> budget-label: "Select cover & files";
     in property <int> budget-bloom-state: 0;
     in property <string> budget-coaching-tip: "Pack one or more files into a PNG or Baseline JPEG to inspect distortion density.";
 
@@ -241,6 +241,7 @@ export component HideView inherits ScrollView {
                         if root.pack-files.length > 0 : ScrollView {
                             width: parent.width;
                             height: parent.height;
+                            content-width: self.visible-width;
                             VerticalLayout {
                                 padding: 6px;
                                 spacing: 4px;
@@ -777,6 +778,24 @@ export component HideView inherits ScrollView {
             coaching-tip: root.budget-coaching-tip;
         }
 
+        if root.budget-tier == 5 && !RibbonTheme.discreet-mode : Rectangle {
+            border-radius: RibbonTheme.radius-control;
+            background: RibbonTheme.status-yellow-bg;
+            border-width: 1px;
+            border-color: RibbonTheme.status-yellow;
+            HorizontalLayout {
+                padding: 10px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: "Overflow Mode Warning: These file(s) exceed normal photo capacity. Output file size will noticeably increase (making it obvious extra data is attached), but the appended payload contains zero plaintext headers and cannot be decrypted without your exact passphrase.";
+                    font-size: 11px;
+                    font-weight: 600;
+                    color: RibbonTheme.status-yellow;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
         // Safe Sharing Cheat-Sheet Strip (FUN-5, hidden in Discreet Mode)
         if !RibbonTheme.discreet-mode : HorizontalLayout {
             spacing: 10px;
@@ -830,6 +849,10 @@ export component HideView inherits ScrollView {
                 label: root.busy ? "Exporting..."
                     : RibbonTheme.discreet-mode ? "Export Image"
                     : (root.dual-enabled && !root.cover-is-jpeg) ? "Create Dual-Ribbon PNG"
+                    : root.budget-tier == 5
+                        ? (RibbonTheme.simple-mode
+                            ? (root.pack-files.length > 1 ? "Create Photo Overflow (" + root.pack-files.length + " Items)" : "Create Photo (Overflow)")
+                            : (root.pack-files.length > 1 ? "Hide Vault Overflow (" + root.pack-files.length + " Files)" : "Hide with Overflow Tail"))
                     : RibbonTheme.simple-mode
                         ? (root.pack-files.length > 1 ? "Create Secret Photo (" + root.pack-files.length + " Items)" : "Create Secret Photo")
                         : (root.pack-files.length > 1 ? "Hide Vault (" + root.pack-files.length + " Files)" : "Hide Payload");

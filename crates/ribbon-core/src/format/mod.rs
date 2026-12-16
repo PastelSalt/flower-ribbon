@@ -79,6 +79,8 @@ pub enum EmbeddingMode {
     PngV4TernaryStc = 0x04,
     /// Baseline JPEG: UERD cost map + Wet-Paper STC (`h = 7`).
     JpegUerdStc7 = 0x11,
+    /// Opt-in overflow mode: Region 1+2 in pixels/DCT, Region 3 AEAD ciphertext appended after `IEND`/`EOI`.
+    AppendedTail = 0x20,
 }
 
 impl TryFrom<u8> for EmbeddingMode {
@@ -91,6 +93,7 @@ impl TryFrom<u8> for EmbeddingMode {
             0x03 => Ok(Self::PngV3HillStc10),
             0x04 => Ok(Self::PngV4TernaryStc),
             0x11 => Ok(Self::JpegUerdStc7),
+            0x20 => Ok(Self::AppendedTail),
             _ => Err(RibbonError::AuthenticationFailed),
         }
     }

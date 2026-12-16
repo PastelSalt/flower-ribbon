@@ -46,12 +46,52 @@ impl PngImage {
     }
 }
 
+/// Returns the byte offset immediately after the PNG `IEND` chunk CRC.
+///
+/// Used so overflow `AppendedTail` ciphertexts after `IEND` can be cleanly bounded
+/// and isolated from the decoded pixel stream.
+pub fn png_iend_end_offset(bytes: &[u8]) -> Result<usize> {
+    const PNG_SIG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    if bytes.len() < PNG_SIG.len() || bytes[..PNG_SIG.len()] != PNG_SIG {
+        return Err(RibbonError::UnsupportedCarrier(
+            "invalid PNG signature".into(),
+        ));
+    }
+    let mut pos = PNG_SIG.len();
+    while pos + 12 <= bytes.len() {
+        let chunk_len = u32::from_be_bytes([
+            bytes[pos],
+            bytes[pos + 1],
+            bytes[pos + 2],
+            bytes[pos + 3],
+        ]) as usize;
+        let chunk_type = &bytes[pos + 4..pos + 8];
+        let chunk_end = pos
+            .checked_add(12)
+            .and_then(|v| v.checked_add(chunk_len))
+            .ok_or_else(|| RibbonError::UnsupportedCarrier("PNG chunk length overflow".into()))?;
+        if chunk_end > bytes.len() {
+            return Err(RibbonError::UnsupportedCarrier(
+                "truncated PNG chunk before IEND".into(),
+            ));
+        }
+        if chunk_type == b"IEND" {
+            return Ok(chunk_end);
+        }
+        pos = chunk_end;
+    }
+    Err(RibbonError::UnsupportedCarrier(
+        "PNG missing terminating IEND chunk".into(),
+    ))
+}
+
 /// Decodes raw PNG bytes while strictly enforcing v1.0 variant rules.
 ///
 /// Explicitly rejects indexed/palette, grayscale, grayscale+alpha, 16-bit,
 /// interlaced (Adam7), and animated (APNG `acTL`) PNGs without silent conversion.
 pub fn decode_validated_png(bytes: &[u8]) -> Result<PngImage> {
-    let mut decoder = Decoder::new(Cursor::new(bytes));
+    let iend_end = png_iend_end_offset(bytes)?;
+    let mut decoder = Decoder::new(Cursor::new(&bytes[..iend_end]));
     decoder.set_transformations(Transformations::IDENTITY);
 
     let mut reader = decoder

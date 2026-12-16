@@ -25,7 +25,7 @@ use zeroize::Zeroizing;
 use crate::state::{
     BudgetPreview, PackSource, UnlockedVaultState, build_demo_keepsake_png, build_vault_rows,
     compute_diff_heatmap_image, compute_dual_hide_budget_cached, compute_hide_budget_cached,
-    load_image_preview_from_bytes,
+    format_bytes, load_image_preview_from_bytes,
 };
 use crate::{AppWindow, RibbonTheme, VaultFileItem};
 
@@ -169,6 +169,7 @@ pub fn spawn_hide_job(
         opts.oxipng_preset = oxipng_preset;
         opts.embedding_mode = png_mode_from_index(png_mode);
         opts.experimental_cascade = experimental_cascade;
+        opts.allow_overflow = true;
 
         let count = sources.len();
         let res = (|| -> Result<_, String> {
@@ -200,7 +201,31 @@ pub fn spawn_hide_job(
                     let path_str = output_path.display().to_string();
                     app.set_hide_last_output_path(path_str.clone().into());
                     app.set_hide_status_kind(1);
-                    if discreet_mode {
+                    if out.embedding_mode == EmbeddingMode::AppendedTail {
+                        let msg = if discreet_mode {
+                            format!(
+                                "Export complete ({count} item(s), {} final) -> {path_str}",
+                                format_bytes(out.stats.post_oxipng_bytes)
+                            )
+                        } else if simple_mode {
+                            format!(
+                                "Saved with Overflow Mode ({count} item(s), {} total) -> {path_str} — Output size is noticeably larger, but stays encrypted with zero readable headers.",
+                                format_bytes(out.stats.post_oxipng_bytes)
+                            )
+                        } else {
+                            let codec = match out.compression {
+                                CompressionId::Raw => "RAW",
+                                CompressionId::Zstd => "Zstd",
+                            };
+                            format!(
+                                "Packed {count} item(s) via Overflow AppendedTail ({:?}, {:?}, codec={codec}, {} final — size visibly enlarged, zero plaintext headers) -> {path_str}",
+                                out.cipher_suite,
+                                out.payload_kind,
+                                format_bytes(out.stats.post_oxipng_bytes),
+                            )
+                        };
+                        app.set_hide_status_message(msg.into());
+                    } else if discreet_mode {
                         app.set_hide_status_message(
                             format!("Export complete ({count} item(s)) -> {path_str}").into(),
                         );
@@ -459,6 +484,7 @@ pub fn spawn_repack_vault_job(
             opts.oxipng_preset = oxipng_preset;
             opts.embedding_mode = png_mode_from_index(png_mode);
             opts.experimental_cascade = experimental_cascade;
+            opts.allow_overflow = true;
 
             let out = hide_vault_in_memory(&cover_bytes, &vault, password.as_bytes(), &opts)
                 .map_err(|e| e.to_string())?;
@@ -466,9 +492,25 @@ pub fn spawn_repack_vault_job(
 
             let out_str = output_path.display().to_string();
             let msg = if discreet_mode {
-                format!("Saved updated image ({} item(s)) -> {out_str}", vault.entries.len())
+                if out.embedding_mode == EmbeddingMode::AppendedTail {
+                    format!(
+                        "Saved updated image ({} item(s), extended container {}) -> {out_str}",
+                        vault.entries.len(),
+                        format_bytes(out.stats.post_oxipng_bytes),
+                    )
+                } else {
+                    format!("Saved updated image ({} item(s)) -> {out_str}", vault.entries.len())
+                }
             } else if simple_mode {
-                format!("Saved your updated keepsake photo with {} item(s) -> {out_str}", vault.entries.len())
+                if out.embedding_mode == EmbeddingMode::AppendedTail {
+                    format!(
+                        "Saved with Overflow Mode ({} item(s), {} total) -> {out_str} — Output size is noticeably larger, but stays encrypted with zero readable headers.",
+                        vault.entries.len(),
+                        format_bytes(out.stats.post_oxipng_bytes),
+                    )
+                } else {
+                    format!("Saved your updated keepsake photo with {} item(s) -> {out_str}", vault.entries.len())
+                }
             } else {
                 format!(
                     "Re-packed {} file(s) onto fresh cover ({:?}, {} B) -> {out_str}",
