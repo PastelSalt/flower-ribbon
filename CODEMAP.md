@@ -1,6 +1,6 @@
 # Codebase Map
 
-> Describes the **current** repository contents (**Stable Release `v1.0.0`** — Portable Windows steganography utility, `FORMAT_VERSION = 1`, `RibbonVault` v1, `PNG v1–v4`, Baseline JPEG `UERD + Wet-Paper STC`, opt-in `Dual-Ribbon`, unlimited `AppendedTail = 0x20` overflow mode, streaming preview prefix loading, UTF-8 BOM `ribbon-settings.json` support, and 5-tab `Discreet Viewer Mode`).
+> Describes the **current** repository contents (**Release `v1.2.0`** — Tauri 2 desktop app (`Flower Ribbon.exe`) with Home, Help, Looks and Technical details, plus the same portable Windows steganography engine, `FORMAT_VERSION = 1`, `RibbonVault` v1, `PNG v1–v4`, Baseline JPEG `UERD + Wet-Paper STC`, opt-in `Dual-Ribbon`, unlimited `AppendedTail = 0x20` overflow mode, streaming preview prefix loading, UTF-8 BOM `ribbon-settings.json` support, and 5-tab `Discreet Viewer Mode`).
 
 ## Repository Structure
 
@@ -11,7 +11,7 @@ flower-ribbon/
 ├── .gitignore                 # Ignores /target, /samples, /dist, editor/OS temp files
 ├── Cargo.lock                 # Pinned Rust 1.88+ compatible workspace lockfile
 ├── Cargo.toml                 # 4-member Workspace (v1.2.0, Edition 2024, MSRV 1.88, release hardening)
-├── CHANGELOG.md               # Consolidated release changelog from Alpha 1 through v1.0.0
+├── CHANGELOG.md               # Consolidated release changelog from Alpha 1 through v1.2.0
 ├── LICENSE-APACHE             # Apache License 2.0 (`PastelSalt`)
 ├── LICENSE-MIT                # MIT License (`PastelSalt`)
 ├── CODEMAP.md                 # Current repository index (this file)

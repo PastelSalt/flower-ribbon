@@ -71,7 +71,7 @@ Tests use the weak `test-fast-kdf` Argon2id feature (a dev-dependency only; `scr
 
 | File | Purpose |
 | --- | --- |
-| [`CHANGELOG.md`](./CHANGELOG.md) | Consolidated release changelog from Alpha 1 through `v1.0.0`. |
+| [`CHANGELOG.md`](./CHANGELOG.md) | Consolidated release changelog from Alpha 1 through `v1.2.0`. |
 | [`PROJECT-SPECS.md`](./PROJECT-SPECS.md) | Full technical specification, binary format, cryptography, carrier design, and phased roadmap. |
 | [`docs/architecture.md`](./docs/architecture.md) | 4-crate workspace boundaries, 6-stage pipeline data flow, and 3-region framing. |
 | [`docs/threat-model.md`](./docs/threat-model.md) | Protected assets, adversary profiles, concrete mitigations, and explicit non-goals. |

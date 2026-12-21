@@ -1,6 +1,6 @@
 # Flower Ribbon — System Architecture
 
-> **Status:** `v1.0.0` Stable Architecture (`FORMAT_VERSION = 1`, `RibbonVault` v1)  
+> **Status:** `v1.2.0` Architecture (`FORMAT_VERSION = 1`, `RibbonVault` v1; desktop app is Tauri 2 since v1.2)  
 > **Primary References:** [`PROJECT-SPECS.md`](../PROJECT-SPECS.md), [`docs/RESEARCH.md`](./RESEARCH.md)
 
 ---
@@ -14,7 +14,8 @@ Flower Ribbon separates core cryptography and steganography from evaluation, CLI
 | `crates/ribbon-core` | KDF, AEAD, Zstd codec, binary manifest, `RibbonVault`, opt-in `Dual-Ribbon`, filename sanitizer, PNG (`v1`–`v4` + `AppendedTail`) / Baseline JPEG carriers, STC solver | None | **Zero UI or CLI dependencies** (`slint`, `winit`, `clap`, etc. forbidden). |
 | `crates/ribbon-eval` | PSNR, SSIM, Chi-Square PoV, RS Steganalysis, JPEG `APP`/`bpnzAC` checks, size deltas, timings, RSS | `ribbon-core` | Read-only metrics & statistical benchmarking; never alters carrier rules. |
 | `apps/ribbon-cli` | Headless CLI (`inspect`, `hide`, `hide-dual`, `ls`, `extract`, `eval`) | `ribbon-core`, `ribbon-eval` | Thin argument parsing, secure password input, `--allow-overflow`, and JSON/text formatting. |
-| `apps/ribbon-ui` | Portable Windows `x86_64` Slint `1.19` desktop UI (`renderer-femtovg`) | `ribbon-core`, `ribbon-eval` | All heavy work runs off the UI thread via `slint::invoke_from_event_loop`. |
+| `apps/ribbon-app` | Portable Windows `x86_64` Tauri 2 desktop app (WebView2, plain HTML/CSS/JS in `ui/`) | `ribbon-core`, `ribbon-eval`, `ribbon-gui-core` | Replaced the Slint `apps/ribbon-ui` in v1.2. Heavy work runs on background threads behind Tauri commands. |
+| `crates/ribbon-gui-core` | Front-end-neutral helpers and the settings file | `ribbon-core` | Moved out of the retired Slint app. |
 
 ---
 

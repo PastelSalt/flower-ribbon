@@ -59,7 +59,7 @@ flower-ribbon/
 │   └── ribbon-eval/           # Quantitative evaluation (PSNR, SSIM, Chi-Square/RS, delta, timings)
 ├── apps/
 │   ├── ribbon-cli/            # Headless CLI for encode/decode/eval & CI testing
-│   └── ribbon-ui/             # Native Slint 1.19 Windows desktop application
+│   └── ribbon-app/            # Tauri 2 Windows desktop application (was Slint ribbon-ui before v1.2)
 ├── tests/                     # Cross-crate integration, corruption & round-trip suites
 └── docs/
     ├── RESEARCH.md            # Deep technical audit & algorithmic verification
@@ -255,7 +255,7 @@ Built with Slint `1.19` (selecting the **Skia** or **FemtoVG** renderer so `back
 | Phase 1 — Core Engine | `ribbon-core` (`crypto`, `codec`, `format`). | Full unit tests for Argon2id + BLAKE3 key tree, `ChaCha20` shuffle, XChaCha20-Poly1305, Zstd bomb limits, and 256-byte manifest serialization. |
 | Phase 2 — PNG v1 + Eval | `carrier/png` (scattered ±1 LSB + safe `oxipng`) and `ribbon-eval`. | Bit-exact round-trips on RGB/RGBA PNGs; automated PSNR/SSIM/Chi-Square/RS/size-delta benchmarks passing. |
 | Phase 3 — CLI & Fault Suite | `apps/ribbon-cli` (`hide`, `extract`, `eval`) + `tests/` negative matrix. | Wrong passwords, bit flips, Windows/path-traversal names, and malformed PNGs fail safely. |
-| Phase 4 — Native GUI | `apps/ribbon-ui` in Slint `1.19` (Hide / Extract / Analyze / Settings / About). | Responsive background worker threads, Skia/FemtoVG `backdrop-blur`, live Stealth Budget Meter, clean Windows binary. |
+| Phase 4 — Native GUI | `apps/ribbon-ui` in Slint `1.19` (Hide / Extract / Analyze / Settings / About); replaced by `apps/ribbon-app` (Tauri 2) in v1.2. | Responsive background worker threads, Skia/FemtoVG `backdrop-blur`, live Stealth Budget Meter, clean Windows binary. |
 | Phase 5 — JPEG & Adaptive PNG | Shared `carrier/stc.rs`, PNG v2 (HILL + Binary STC $h=7$), and `carrier/jpeg` (Baseline DCT + UERD + Wet-Paper STC). | Side-by-side `ribbon-eval` benchmarks comparing PNG v1 vs. v2 and Baseline JPEG with preserved EXIF/ICC. |
 | Phase 6 — Experimental Backlog | PNG v3 (STC $h=10$ / ternary), Opt-in Randomized Cascade (`aegis` `0.9.8`), OpenZL benchmarking, Dual-Ribbon research. | Kept behind explicit feature flags/experimental toggles without destabilizing v1.0. |
 

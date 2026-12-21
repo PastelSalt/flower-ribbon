@@ -1,6 +1,6 @@
 # Flower Ribbon — Documented Limitations & Supported Formats
 
-> **Status:** `v1.0.0` Supported Carrier Matrix  
+> **Status:** `v1.2.0` Supported Carrier Matrix  
 > **Primary References:** [`PROJECT-SPECS.md`](../PROJECT-SPECS.md) (Sections 7, 13), [`docs/RESEARCH.md`](./RESEARCH.md)
 
 ---
@@ -32,7 +32,7 @@ Every unsupported format is **explicitly detected and rejected** with a clear ty
 3. **Known-Original Diff Attack:**
    - Anyone possessing the exact original cover image can compute `cover ^ stego` to pinpoint every altered pixel or DCT coefficient. Always use unique, unpublished covers.
 4. **Memory Hygiene Caveats on Windows:**
-   - `zeroize` (`1.9.2`) wipes application-owned buffers on drop and best-effort `VirtualLock` locks small key structs, while OS pagefiles, crash dumps, hibernation files, and Slint/Win32 UI text-input buffers can retain transient copies.
+   - `zeroize` (`1.9.2`) wipes application-owned buffers on drop and best-effort `VirtualLock` locks small key structs, while OS pagefiles, crash dumps, hibernation files, and WebView2/Win32 UI text-input buffers can retain transient copies.
 5. **Empirical Stealth Only:**
    - Passing `binwalk`, `exiftool`, Chi-Square PoV, and RS checks demonstrates clean structural and first/second-order hygiene—not mathematical undetectability against modern ML steganalysis.
 6. **Zero-Install Portable Contract:**
