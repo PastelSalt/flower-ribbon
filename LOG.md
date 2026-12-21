@@ -677,3 +677,14 @@
 * **Checks & Results:** clippy `-D warnings` passed; `ribbon-ui` 23 tests passed. Only one control type was clicked by hand.
 * **Files Changed:** `MODIFIED`: `apps/ribbon-ui/ui/{components/widgets.slint,views/hide.slint}`, `apps/ribbon-ui/src/state.rs`, `LOG.md`.
 * **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+
+
+### `[2026-12-21]` — v1.2 Phase 1: design-system components
+* **Author / Contributor:** Claude Code (requested by PastelSalt)
+* **Category:** `Feature`
+* **Summary:** Phase 0 was committed as `6db9f58`. Phase 1 of [`docs/plans/v1.2-ui-redesign.md`](./docs/plans/v1.2-ui-redesign.md): new `components/ds.slint` with `PrimaryButton` (48 px), `PageTitle`, `HelperText`, `StepIndicator`, `DropZone`, `FitMeter`, `Notice`, `SummaryRail`, `MoreOptions`, `SuccessCard`, `TopBar`; type and spacing tokens and the `SummaryItem` struct in `theme.slint`; `RibbonButton` got a `label-size`. All interactive parts use the Wave 5 focus layer.
+  * `ribbon-ui --ds-gallery [--dark]` opens `ui/gallery.slint` with every component and sample data so the look can be reviewed without the real screens. The real app is unchanged.
+  * Looked at in the running gallery (light and dark): step pills, drop zone (empty and filled), fit meter, overflow notice, summary rail, top bar. Fixed two layout issues found there (Settings button not centred in the bar, tip card stretching).
+* **Checks & Results:** clippy `-D warnings` and `ribbon-ui` tests passed; contrast script passed. **Not done:** real drag-and-drop from Explorer (the drop zone is a click target for now), `SuccessCard` and the bottom of the gallery were only partly viewed (the window could not be scrolled from the background).
+* **Files Changed:** `CREATED`: `apps/ribbon-ui/ui/{components/ds.slint,gallery.slint}`. `MODIFIED`: `ui/{theme.slint,app.slint,components/widgets.slint}`, `src/main.rs`, `LOG.md`.
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)

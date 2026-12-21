@@ -91,6 +91,7 @@ export component RibbonButton inherits Rectangle {
     in property <bool> enabled: true;
     in property <string> icon-name: "";
     in property <length> btn-height: 36px;
+    in property <length> label-size: 13px;
     callback clicked();
 
     height: root.btn-height;
@@ -125,7 +126,7 @@ export component RibbonButton inherits Rectangle {
 
         Text {
             text: root.label;
-            font-size: 13px;
+            font-size: root.label-size;
             font-weight: 600;
             color: !root.enabled ? RibbonTheme.text-secondary
                 : root.primary ? RibbonTheme.text-on-accent : RibbonTheme.text-primary;

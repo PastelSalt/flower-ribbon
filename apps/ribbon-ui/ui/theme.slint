@@ -14,6 +14,13 @@ export struct VaultFileItem {
     checked: bool,
 }
 
+/// One line of the summary rail (what the user has chosen so far).
+export struct SummaryItem {
+    label: string,
+    value: string,
+    done: bool,
+}
+
 export global RibbonTheme {
     // theme-id: 0 = Tea Party (Mami light, default), 1 = Midnight Tea (Mami dark),
     //           2 = Sakura Blossom, 3 = Lavender Mist, 4 = Matcha Cream, 5 = Midnight Petal (legacy dark)
@@ -201,6 +208,19 @@ export global RibbonTheme {
     out property <color> status-red-bg: root.mami-dark ? #3d211b
         : root.mami ? #f8e3dc
         : root.dark-ui ? #46212c : #fde9ed;
+
+    // ---- Type scale and spacing (v1.2 design system) ---------------------------------------------
+    out property <length> fs-title: 28px;
+    out property <length> fs-heading: 20px;
+    out property <length> fs-body: 15px;
+    out property <length> fs-small: 13px;
+    out property <length> sp-1: 4px;
+    out property <length> sp-2: 8px;
+    out property <length> sp-3: 16px;
+    out property <length> sp-4: 24px;
+    out property <length> sp-5: 32px;
+    // Height of the one primary action on a screen.
+    out property <length> primary-height: 48px;
 
     // ---- Radii (Mami is squarer: 6 px cards, 4 px controls) ------------------------------------
     out property <length> radius-card: root.mami ? 6px : 16px;

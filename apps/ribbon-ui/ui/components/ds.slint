@@ -1,0 +1,571 @@
+// v1.2 design system: the building blocks of the guided, newbie-first screens.
+// Every interactive piece sits on the Wave 5 focus layer (RibbonFocusable).
+import { RibbonTheme, SummaryItem } from "../theme.slint";
+import { RibbonButton, RibbonCard, RibbonFocusable } from "widgets.slint";
+
+/// The one big action of a screen: gold, 48 px tall, 16 px label.
+export component PrimaryButton inherits RibbonButton {
+    primary: true;
+    btn-height: RibbonTheme.primary-height;
+    label-size: 16px;
+    min-width: 180px;
+}
+
+/// Page or step title in the display serif.
+export component PageTitle inherits Text {
+    font-family: RibbonTheme.font-display;
+    font-size: RibbonTheme.fs-title;
+    font-weight: 700;
+    color: RibbonTheme.text-primary;
+    wrap: word-wrap;
+}
+
+/// Short instruction under a title.
+export component HelperText inherits Text {
+    font-size: RibbonTheme.fs-body;
+    color: RibbonTheme.text-secondary;
+    wrap: word-wrap;
+}
+
+/// Numbered steps joined by chevrons. Steps up to `reachable` can be clicked to go back.
+export component StepIndicator inherits Rectangle {
+    in property <[string]> steps;
+    in property <int> current: 0;
+    in property <int> reachable: 0;
+    callback jump(int);
+
+    height: 36px;
+    accessible-role: groupbox;
+    accessible-label: "Progress";
+    accessible-description: "Step " + (root.current + 1) + " of " + root.steps.length;
+
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        for name[idx] in root.steps : HorizontalLayout {
+            spacing: 6px;
+            Rectangle {
+                width: label.preferred-width + 44px;
+                height: 36px;
+                border-radius: RibbonTheme.radius-pill;
+                background: idx == root.current ? RibbonTheme.accent-pink
+                    : idx < root.current ? RibbonTheme.accent-pink-soft : transparent;
+                border-width: idx > root.current ? 1px : 0px;
+                border-color: RibbonTheme.border-strong;
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 14px;
+                    spacing: 8px;
+                    alignment: center;
+                    Rectangle {
+                        width: 22px;
+                        height: 22px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 11px;
+                        background: idx == root.current ? RibbonTheme.text-on-accent
+                            : idx < root.current ? RibbonTheme.accent-text : transparent;
+                        border-width: idx > root.current ? 1px : 0px;
+                        border-color: RibbonTheme.border-strong;
+                        if idx < root.current : Path {
+                            commands: "M 6 11.5 L 9.5 15 L 16 7.5";
+                            stroke: RibbonTheme.bg-card;
+                            stroke-width: 2px;
+                            fill: transparent;
+                        }
+                        if idx >= root.current : Text {
+                            text: idx + 1;
+                            font-size: 13px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            color: idx == root.current ? RibbonTheme.accent-pink : RibbonTheme.text-secondary;
+                        }
+                    }
+                    label := Text {
+                        text: name;
+                        font-size: RibbonTheme.fs-small;
+                        font-weight: idx == root.current ? 700 : 500;
+                        vertical-alignment: center;
+                        color: idx == root.current ? RibbonTheme.text-on-accent : RibbonTheme.text-primary;
+                    }
+                }
+                TouchArea {
+                    enabled: idx <= root.reachable && idx != root.current;
+                    mouse-cursor: self.enabled ? pointer : default;
+                    clicked => { root.jump(idx); }
+                }
+                RibbonFocusable {
+                    label: "Step " + (idx + 1) + ": " + name;
+                    description: idx == root.current ? "Current step" : idx < root.current ? "Done" : "";
+                    actionable: idx <= root.reachable && idx != root.current;
+                    ring-radius: 18px;
+                    activated => { root.jump(idx); }
+                }
+            }
+            if idx < root.steps.length - 1 : Text {
+                text: "›";
+                font-size: 20px;
+                color: RibbonTheme.text-secondary;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+/// Big "drop it here" target (also a Browse button). `filled` shows what was chosen instead.
+export component DropZone inherits Rectangle {
+    in property <string> title: "Drop a file here";
+    in property <string> hint: "or click to browse";
+    in property <bool> filled: false;
+    in property <string> filled-title;
+    in property <string> filled-detail;
+    in property <image> preview;
+    in property <bool> has-preview: false;
+    in property <bool> enabled: true;
+    callback browse();
+
+    min-height: 150px;
+    border-radius: RibbonTheme.radius-card;
+    background: !root.enabled ? RibbonTheme.meter-track
+        : touch.has-hover ? RibbonTheme.accent-pink-soft : RibbonTheme.bg-card-soft;
+    border-width: 2px;
+    border-color: root.filled ? RibbonTheme.accent-pink : RibbonTheme.border-strong;
+    animate background { duration: RibbonTheme.reduced-motion ? 0ms : 140ms; }
+
+    if !root.filled : VerticalLayout {
+        alignment: center;
+        spacing: 6px;
+        padding: 16px;
+        // Upload arrow drawn as a path so it needs no icon font.
+        Rectangle {
+            height: 40px;
+            Path {
+                x: (parent.width - 32px) / 2;
+                y: 4px;
+                width: 32px;
+                height: 32px;
+                commands: "M 16 26 L 16 8 M 8 15 L 16 7 L 24 15 M 6 28 L 26 28";
+                stroke: RibbonTheme.accent-text;
+                stroke-width: 2.5px;
+                fill: transparent;
+            }
+        }
+        Text {
+            text: root.title;
+            font-family: RibbonTheme.font-display;
+            font-size: RibbonTheme.fs-heading;
+            font-weight: 700;
+            color: RibbonTheme.text-primary;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.hint;
+            font-size: RibbonTheme.fs-small;
+            color: RibbonTheme.text-secondary;
+            horizontal-alignment: center;
+        }
+    }
+
+    if root.filled : HorizontalLayout {
+        padding: 14px;
+        spacing: 14px;
+        alignment: start;
+        if root.has-preview : Rectangle {
+            width: 120px;
+            border-radius: RibbonTheme.radius-control;
+            clip: true;
+            background: RibbonTheme.meter-track;
+            Image {
+                source: root.preview;
+                width: parent.width;
+                height: parent.height;
+                image-fit: contain;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            Text {
+                text: root.filled-title;
+                font-size: RibbonTheme.fs-body;
+                font-weight: 700;
+                color: RibbonTheme.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: root.filled-detail;
+                font-size: RibbonTheme.fs-small;
+                color: RibbonTheme.text-secondary;
+                wrap: word-wrap;
+            }
+            Text {
+                text: "Click to choose a different one";
+                font-size: RibbonTheme.fs-small;
+                color: RibbonTheme.accent-text;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.browse(); }
+    }
+    RibbonFocusable {
+        label: root.filled ? root.filled-title + ". Choose a different one" : root.title;
+        description: root.hint;
+        actionable: root.enabled;
+        ring-radius: RibbonTheme.radius-card;
+        activated => { root.browse(); }
+    }
+}
+
+/// Plain-language "does it fit" bar. state: 0 idle, 1 fits, 2 tight, 3 too big, 4 extra-large (attached).
+export component FitMeter inherits RibbonCard {
+    in property <int> state: 0;
+    in property <float> ratio: 0.0;
+    in property <string> title: "Choose a photo and add files";
+    in property <string> detail: "";
+
+    accessible-role: groupbox;
+    accessible-label: "Will it fit";
+    accessible-description: root.title + ". " + root.detail;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                width: 14px;
+                height: 14px;
+                y: 3px;
+                border-radius: 7px;
+                background: root.state == 1 ? RibbonTheme.status-green
+                    : root.state == 2 || root.state == 4 ? RibbonTheme.status-yellow
+                    : root.state == 3 ? RibbonTheme.status-red : RibbonTheme.border-strong;
+            }
+            Text {
+                text: root.title;
+                font-size: RibbonTheme.fs-body;
+                font-weight: 700;
+                color: RibbonTheme.text-primary;
+                overflow: elide;
+            }
+        }
+        Rectangle {
+            height: 12px;
+            border-radius: 6px;
+            background: RibbonTheme.meter-track;
+            clip: true;
+            Rectangle {
+                x: 0px;
+                width: parent.width * Math.clamp(root.ratio, 0.0, 1.0);
+                height: parent.height;
+                border-radius: 6px;
+                background: root.state == 1 ? RibbonTheme.status-green
+                    : root.state == 2 || root.state == 4 ? RibbonTheme.status-yellow
+                    : root.state == 3 ? RibbonTheme.status-red : RibbonTheme.border-strong;
+                animate width { duration: RibbonTheme.reduced-motion ? 0ms : 160ms; }
+            }
+        }
+        if root.detail != "" : Text {
+            text: root.detail;
+            font-size: RibbonTheme.fs-small;
+            color: RibbonTheme.text-secondary;
+            wrap: word-wrap;
+        }
+    }
+}
+
+/// Calm callout with room for buttons (`@children`). kind: 0 info, 1 caution, 2 problem.
+export component Notice inherits Rectangle {
+    in property <int> kind: 1;
+    in property <string> title;
+    in property <string> text;
+
+    border-radius: RibbonTheme.radius-card;
+    background: root.kind == 2 ? RibbonTheme.status-red-bg
+        : root.kind == 1 ? RibbonTheme.status-yellow-bg : RibbonTheme.bg-card-soft;
+    border-width: 1px;
+    border-color: root.kind == 2 ? RibbonTheme.status-red
+        : root.kind == 1 ? RibbonTheme.status-yellow : RibbonTheme.border-strong;
+    accessible-role: groupbox;
+    accessible-label: (root.kind == 2 ? "Problem: " : root.kind == 1 ? "Heads up: " : "Note: ") + root.title;
+    accessible-description: root.text;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 8px;
+        Text {
+            text: root.title;
+            font-size: RibbonTheme.fs-body;
+            font-weight: 700;
+            color: root.kind == 2 ? RibbonTheme.status-red
+                : root.kind == 1 ? RibbonTheme.status-yellow : RibbonTheme.text-primary;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.text;
+            font-size: RibbonTheme.fs-small;
+            color: RibbonTheme.text-primary;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            @children
+        }
+    }
+}
+
+/// Right-hand "what you have so far" list.
+export component SummaryRail inherits RibbonCard {
+    in property <string> title: "Your choices";
+    in property <[SummaryItem]> items;
+
+    accessible-role: groupbox;
+    accessible-label: root.title;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        alignment: start;
+        Text {
+            text: root.title;
+            font-family: RibbonTheme.font-display;
+            font-size: RibbonTheme.fs-heading;
+            font-weight: 700;
+            color: RibbonTheme.text-primary;
+        }
+        for item in root.items : HorizontalLayout {
+            spacing: 10px;
+            Rectangle {
+                width: 20px;
+                height: 20px;
+                y: 1px;
+                border-radius: 10px;
+                background: item.done ? RibbonTheme.status-green : transparent;
+                border-width: item.done ? 0px : 1.5px;
+                border-color: RibbonTheme.border-strong;
+                if item.done : Path {
+                    commands: "M 5 10.5 L 8.5 14 L 15 6.5";
+                    stroke: RibbonTheme.bg-card;
+                    stroke-width: 2px;
+                    fill: transparent;
+                }
+            }
+            VerticalLayout {
+                spacing: 1px;
+                Text {
+                    text: item.label;
+                    font-size: RibbonTheme.fs-small;
+                    color: RibbonTheme.text-secondary;
+                }
+                Text {
+                    text: item.value != "" ? item.value : "Not chosen yet";
+                    font-size: RibbonTheme.fs-body;
+                    font-weight: item.done ? 600 : 400;
+                    color: item.done ? RibbonTheme.text-primary : RibbonTheme.text-secondary;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+}
+
+/// Collapsible panel for expert controls, closed by default.
+export component MoreOptions inherits Rectangle {
+    in property <string> title: "More options";
+    in-out property <bool> expanded: false;
+
+    border-radius: RibbonTheme.radius-card;
+    background: transparent;
+    border-width: 1px;
+    border-color: RibbonTheme.border-soft;
+
+    VerticalLayout {
+        Rectangle {
+            height: 44px;
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 8px;
+                Text {
+                    text: root.title;
+                    font-size: RibbonTheme.fs-body;
+                    font-weight: 600;
+                    color: RibbonTheme.text-primary;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: root.expanded ? "Hide" : "Show";
+                    font-size: RibbonTheme.fs-small;
+                    color: RibbonTheme.accent-text;
+                    vertical-alignment: center;
+                }
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.expanded = !root.expanded; }
+            }
+            RibbonFocusable {
+                label: root.title;
+                description: root.expanded ? "Expanded" : "Collapsed";
+                ring-radius: RibbonTheme.radius-card;
+                activated => { root.expanded = !root.expanded; }
+            }
+        }
+        // Not an `if`: Slint does not allow @children inside a conditional element.
+        Rectangle {
+            clip: true;
+            height: root.expanded ? body.preferred-height : 0px;
+            visible: root.expanded;
+            body := VerticalLayout {
+                padding: 14px;
+                padding-top: 4px;
+                spacing: 10px;
+                @children
+            }
+        }
+    }
+}
+
+/// Finished-job screen: what happened, where it is, and the next step.
+export component SuccessCard inherits RibbonCard {
+    in property <string> title: "All done";
+    in property <string> detail;
+    in property <string> path;
+    callback show-folder();
+    callback again();
+
+    accessible-role: groupbox;
+    accessible-label: "Success: " + root.title;
+    accessible-description: root.detail + " " + root.path;
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 12px;
+        alignment: center;
+        Rectangle {
+            height: 56px;
+            Rectangle {
+                x: (parent.width - 56px) / 2;
+                width: 56px;
+                height: 56px;
+                border-radius: 28px;
+                background: RibbonTheme.status-green-bg;
+                border-width: 2px;
+                border-color: RibbonTheme.status-green;
+                Path {
+                    x: 14px;
+                    y: 14px;
+                    width: 28px;
+                    height: 28px;
+                    commands: "M 4 15 L 11 22 L 24 7";
+                    stroke: RibbonTheme.status-green;
+                    stroke-width: 3px;
+                    fill: transparent;
+                }
+            }
+        }
+        Text {
+            text: root.title;
+            font-family: RibbonTheme.font-display;
+            font-size: RibbonTheme.fs-title;
+            font-weight: 700;
+            color: RibbonTheme.text-primary;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.detail;
+            font-size: RibbonTheme.fs-body;
+            color: RibbonTheme.text-secondary;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.path;
+            font-size: RibbonTheme.fs-small;
+            color: RibbonTheme.text-primary;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: center;
+            RibbonButton {
+                label: "Show in folder";
+                primary: false;
+                clicked => { root.show-folder(); }
+            }
+            RibbonButton {
+                label: "Hide another";
+                clicked => { root.again(); }
+            }
+        }
+    }
+}
+
+/// Slim website-style top bar: logo, tab names, and right-hand actions (`@children`).
+export component TopBar inherits Rectangle {
+    in property <[string]> items;
+    in property <int> current: 0;
+    callback selected(int);
+
+    height: 56px;
+    background: RibbonTheme.bg-sidebar;
+    border-width: 1px;
+    border-color: RibbonTheme.border-soft;
+    accessible-role: groupbox;
+    accessible-label: "Main menu";
+
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 16px;
+        spacing: 6px;
+        Text {
+            text: "Flower Ribbon";
+            font-family: RibbonTheme.font-display;
+            font-size: RibbonTheme.fs-heading;
+            font-weight: 700;
+            color: RibbonTheme.text-primary;
+            vertical-alignment: center;
+        }
+        Rectangle { width: 24px; }
+        for name[idx] in root.items : Rectangle {
+            width: tab-label.preferred-width + 28px;
+            height: 56px;
+            tab-label := Text {
+                text: name;
+                font-size: RibbonTheme.fs-body;
+                font-weight: idx == root.current ? 700 : 500;
+                color: idx == root.current ? RibbonTheme.text-primary : RibbonTheme.text-secondary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            // Gold underline marks the current page.
+            if idx == root.current : Rectangle {
+                y: parent.height - 4px;
+                height: 3px;
+                background: RibbonTheme.accent-pink;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.selected(idx); }
+            }
+            RibbonFocusable {
+                label: name;
+                description: idx == root.current ? "Current page" : "";
+                activated => { root.selected(idx); }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+    }
+}

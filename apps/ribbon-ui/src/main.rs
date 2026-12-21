@@ -489,6 +489,14 @@ fn arm_vault_container_path(app: &AppWindow, path: &Path) {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    // Developer aid: ibbon-ui --ds-gallery [--dark] shows the v1.2 design components.
+    if std::env::args().any(|a| a == "--ds-gallery") {
+        let gallery = DsGallery::new()?;
+        if std::env::args().any(|a| a == "--dark") {
+            gallery.global::<RibbonTheme>().set_theme_id(1);
+        }
+        return gallery.run();
+    }
     let app = AppWindow::new()?;
     app.set_experimental_cascade_available(ribbon_core::crypto::aead::is_cascade_supported());
     app.set_app_version_text(

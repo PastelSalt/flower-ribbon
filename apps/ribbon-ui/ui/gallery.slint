@@ -1,0 +1,113 @@
+// Design-system gallery: every v1.2 component with sample data. Open it with
+// `ribbon-ui --ds-gallery` (optionally `--dark`) to review the look without touching the real app.
+import { ScrollView } from "std-widgets.slint";
+import { RibbonTheme, SummaryItem } from "theme.slint";
+import { RibbonButton } from "components/widgets.slint";
+import { DropZone, FitMeter, HelperText, MoreOptions, Notice, PageTitle, PrimaryButton, StepIndicator, SuccessCard, SummaryRail, TopBar } from "components/ds.slint";
+
+export component DsGallery inherits Window {
+    title: "Flower Ribbon design gallery";
+    preferred-width: 1020px;
+    preferred-height: 710px;
+    min-width: 840px;
+    min-height: 600px;
+    background: RibbonTheme.bg-canvas;
+
+    in-out property <int> tab: 0;
+    in-out property <int> step: 1;
+    in-out property <bool> filled: false;
+
+    VerticalLayout {
+        TopBar {
+            items: ["Hide a file", "Open a photo", "Tools"];
+            current: root.tab;
+            selected(i) => { root.tab = i; }
+            RibbonButton { label: "Settings"; primary: false; btn-height: 32px; min-width: 80px; }
+        }
+        ScrollView {
+            VerticalLayout {
+                padding: 24px;
+                spacing: 18px;
+                alignment: start;
+
+                PageTitle { text: "Hide a file inside a photo"; }
+                HelperText { text: "Four quick steps. Nothing is saved until the last one."; }
+                StepIndicator {
+                    steps: ["Photo", "Files", "Password", "Save"];
+                    current: root.step;
+                    reachable: 2;
+                    jump(i) => { root.step = i; }
+                }
+
+                HorizontalLayout {
+                    spacing: 18px;
+                    VerticalLayout {
+                        horizontal-stretch: 2;
+                        spacing: 14px;
+                        DropZone {
+                            title: "Drop your photo here";
+                            hint: "PNG or JPEG. or click to browse";
+                            filled: root.filled;
+                            filled-title: "holiday.png";
+                            filled-detail: "4000 x 3000 pixels. Can hide about 340 KB without anyone noticing.";
+                            browse => { root.filled = !root.filled; }
+                        }
+                        FitMeter {
+                            state: root.filled ? 1 : 0;
+                            ratio: root.filled ? 0.28 : 0.0;
+                            title: root.filled ? "Fits easily" : "Choose a photo and add files";
+                            detail: root.filled ? "About 28% of this photo's hiding space." : "";
+                        }
+                        Notice {
+                            kind: 1;
+                            title: "These files are bigger than this photo can hide inside";
+                            text: "Flower Ribbon can attach them after the photo instead. They stay locked with your password, but the saved file will be much bigger than the original.";
+                            RibbonButton { label: "Use a bigger photo"; primary: false; }
+                            RibbonButton { label: "Attach anyway"; }
+                        }
+                        MoreOptions {
+                            title: "More options";
+                            HelperText { text: "Quality mode, decoy vault and compression live here."; }
+                        }
+                        HorizontalLayout {
+                            alignment: end;
+                            spacing: 10px;
+                            RibbonButton { label: "Back"; primary: false; btn-height: 48px; }
+                            PrimaryButton { label: "Next"; }
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        min-width: 240px;
+                        spacing: 14px;
+                        alignment: start;
+                        SummaryRail {
+                            items: [
+                                { label: "Photo", value: root.filled ? "holiday.png" : "", done: root.filled },
+                                { label: "Files", value: "2 items", done: true },
+                                { label: "Password", value: "", done: false },
+                                { label: "Save as", value: "", done: false },
+                            ];
+                        }
+                        Notice {
+                            kind: 0;
+                            title: "Tip";
+                            text: "Send the result as a file, not through a chat app that shrinks photos.";
+                        }
+                    }
+                }
+
+                SuccessCard {
+                    title: "Hidden safely";
+                    detail: "2 files are now inside the photo and locked with your password.";
+                    path: "C:\\Users\\you\\Pictures\\holiday-copy.png";
+                }
+                Notice {
+                    kind: 2;
+                    title: "That password did not open this photo";
+                    text: "Check the spelling, or try the other photo you saved.";
+                }
+            }
+        }
+    }
+}
