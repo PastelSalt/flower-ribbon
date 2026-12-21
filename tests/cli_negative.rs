@@ -1,0 +1,156 @@
+//! CLI black-box tests for `hide-dual` and for failure behaviour. Tests marked
+//! `#[ignore = "V11-xx"]` encode audit findings that are not fixed yet: they are expected to FAIL
+//! today (`cargo test -p ribbon-cli --test cli_negative -- --ignored`) and the `ignore` attribute is
+//! removed in the wave that fixes them.
+
+mod common;
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use tempfile::tempdir;
+
+fn cli() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_ribbon-cli"))
+}
+
+struct Fixture {
+    dir: tempfile::TempDir,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let dir = tempdir().unwrap();
+        std::fs::write(dir.path().join("cover.png"), common::cover("cover-rgb-224.png")).unwrap();
+        std::fs::write(dir.path().join("decoy.txt"), b"decoy contents").unwrap();
+        std::fs::write(dir.path().join("hidden.txt"), b"hidden contents").unwrap();
+        Self { dir }
+    }
+    fn p(&self, name: &str) -> PathBuf {
+        self.dir.path().join(name)
+    }
+}
+
+fn s(p: &Path) -> &str {
+    p.to_str().unwrap()
+}
+
+fn hide_dual(f: &Fixture, out: &str, decoy_pw: &str, hidden_pw: &str) -> Output {
+    cli()
+        .args([
+            "hide-dual", "--cover", s(&f.p("cover.png")), "--out", s(&f.p(out)),
+            "--decoy-payload", s(&f.p("decoy.txt")), "--hidden-payload", s(&f.p("hidden.txt")),
+            "--mode", "png-v2", "--decoy-password-env", "RB_DECOY", "--hidden-password-env", "RB_HIDDEN",
+        ])
+        .env("RB_DECOY", decoy_pw)
+        .env("RB_HIDDEN", hidden_pw)
+        .output()
+        .unwrap()
+}
+
+fn extract(f: &Fixture, stego: &str, out_dir: &str, pw: &str) -> Output {
+    cli()
+        .args(["extract", "--stego", s(&f.p(stego)), "--out-dir", s(&f.p(out_dir)), "--password-env", "RB_PW"])
+        .env("RB_PW", pw)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn hide_dual_cli_roundtrips_both_vaults_and_wrong_password_writes_nothing() {
+    let f = Fixture::new();
+    let out = hide_dual(&f, "dual.png", "decoy-pass-1", "hidden-pass-2");
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+
+    assert!(extract(&f, "dual.png", "out-a", "decoy-pass-1").status.success());
+    assert_eq!(std::fs::read(f.p("out-a/decoy.txt")).unwrap(), b"decoy contents");
+    assert!(extract(&f, "dual.png", "out-b", "hidden-pass-2").status.success());
+    assert_eq!(std::fs::read(f.p("out-b/hidden.txt")).unwrap(), b"hidden contents");
+
+    let bad = extract(&f, "dual.png", "out-bad", "not-it");
+    assert!(!bad.status.success());
+    assert!(
+        !f.p("out-bad").exists() || std::fs::read_dir(f.p("out-bad")).unwrap().next().is_none(),
+        "wrong password must not write any file"
+    );
+}
+
+#[test]
+fn extract_from_clean_image_and_wrong_password_fail_with_the_same_message() {
+    let f = Fixture::new();
+    assert!(hide_dual(&f, "dual.png", "decoy-pass-1", "hidden-pass-2").status.success());
+    let wrong = extract(&f, "dual.png", "o1", "nope");
+    let clean = extract(&f, "cover.png", "o2", "nope");
+    assert!(!wrong.status.success() && !clean.status.success());
+    assert_eq!(wrong.stderr, clean.stderr, "wrong password and clean image must be indistinguishable");
+}
+
+#[test]
+#[ignore = "V11-10 (CE-01): hide-dual reads only the first line of a password file, extract keeps the rest"]
+fn hide_dual_and_extract_read_the_same_password_file_identically() {
+    let f = Fixture::new();
+    // A password file that ends with a blank line: hide-dual uses "dual-pass", extract uses
+    // "dual-pass\n" (it strips only one trailing newline), so the vault cannot be reopened.
+    std::fs::write(f.p("decoy.pw"), "dual-pass\n\n").unwrap();
+    std::fs::write(f.p("hidden.pw"), "hidden-pass\n").unwrap();
+    let out = cli()
+        .args([
+            "hide-dual", "--cover", s(&f.p("cover.png")), "--out", s(&f.p("dual.png")),
+            "--decoy-payload", s(&f.p("decoy.txt")), "--hidden-payload", s(&f.p("hidden.txt")),
+            "--mode", "png-v2", "--decoy-password-file", s(&f.p("decoy.pw")),
+            "--hidden-password-file", s(&f.p("hidden.pw")),
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let open = cli()
+        .args(["extract", "--stego", s(&f.p("dual.png")), "--out-dir", s(&f.p("out")), "--password-file", s(&f.p("decoy.pw"))])
+        .output()
+        .unwrap();
+    assert!(open.status.success(), "the same password file must open what hide-dual just created");
+}
+
+#[test]
+#[ignore = "V11-11 (CE-02): hide may overwrite its own cover"]
+fn hide_refuses_out_equal_to_cover() {
+    let f = Fixture::new();
+    let before = std::fs::read(f.p("cover.png")).unwrap();
+    let out = cli()
+        .args(["hide", "--cover", s(&f.p("cover.png")), "--payload", s(&f.p("decoy.txt")), "--out", s(&f.p("cover.png")), "--password-env", "RB_PW"])
+        .env("RB_PW", "pw-123456")
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert_eq!(std::fs::read(f.p("cover.png")).unwrap(), before, "cover must be untouched");
+}
+
+#[test]
+#[ignore = "V11-11 (CE-02): hide silently overwrites an existing output without --force"]
+fn hide_refuses_existing_output_without_force() {
+    let f = Fixture::new();
+    std::fs::write(f.p("existing.png"), b"precious").unwrap();
+    let out = cli()
+        .args(["hide", "--cover", s(&f.p("cover.png")), "--payload", s(&f.p("decoy.txt")), "--out", s(&f.p("existing.png")), "--password-env", "RB_PW"])
+        .env("RB_PW", "pw-123456")
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert_eq!(std::fs::read(f.p("existing.png")).unwrap(), b"precious");
+}
+
+#[test]
+#[ignore = "V11-12 (CE-03): hide-dual accepts --allow-overflow but ignores it"]
+fn hide_dual_rejects_allow_overflow() {
+    let f = Fixture::new();
+    let out = cli()
+        .args([
+            "hide-dual", "--cover", s(&f.p("cover.png")), "--out", s(&f.p("d.png")),
+            "--decoy-payload", s(&f.p("decoy.txt")), "--hidden-payload", s(&f.p("hidden.txt")),
+            "--allow-overflow", "--decoy-password-env", "RB_DECOY", "--hidden-password-env", "RB_HIDDEN",
+        ])
+        .env("RB_DECOY", "decoy-pass-1")
+        .env("RB_HIDDEN", "hidden-pass-2")
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "a flag that has no effect must be an error");
+}

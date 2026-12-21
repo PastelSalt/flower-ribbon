@@ -23,6 +23,7 @@ default = []
 experimental-cascade = ["ribbon-core/experimental-cascade", "ribbon-eval/experimental-cascade"]
 
 [dev-dependencies]
+ribbon-core = { path = "../../crates/ribbon-core", features = ["test-fast-kdf"] }
 tempfile.workspace = true
 
 [build-dependencies]

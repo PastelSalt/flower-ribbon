@@ -4117,6 +4117,7 @@ dependencies = [
  "getrandom",
  "oxipng",
  "png",
+ "ribbon-core",
  "secrecy",
  "tempfile",
  "windows-sys 0.101.0",

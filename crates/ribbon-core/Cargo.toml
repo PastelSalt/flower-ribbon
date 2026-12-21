@@ -26,6 +26,11 @@ ascon-aead = { workspace = true, optional = true }
 default = []
 experimental-cascade = ["dep:aegis"]
 research-ascon = ["dep:ascon-aead"]
+# TEST ONLY: weak Argon2id so integration tests are fast. Never enable in a release build.
+test-fast-kdf = []
 
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
+
+[dev-dependencies]
+ribbon-core = { path = ".", features = ["test-fast-kdf"] }

@@ -453,7 +453,8 @@ mod tests {
         assert!(report.psnr_db > 55.0, "psnr was {}", report.psnr_db);
         assert!(report.ssim > 0.999, "ssim was {}", report.ssim);
         assert_eq!(report.budget_tier, StealthBudgetTier::Yellow);
-        assert!(report.peak_rss_bytes.is_some());
+        // Peak RSS is only measured on Windows (`GetProcessMemoryInfo`); elsewhere it is `None`.
+        assert_eq!(report.peak_rss_bytes.is_some(), cfg!(windows));
     }
 
     #[test]
@@ -461,6 +462,7 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let payload_path = root.join("samples/payload/艦上LOYALTY.txt");
         if !payload_path.exists() {
+            eprintln!("SKIPPED: samples/ not present, this test checked nothing");
             return;
         }
         let payload = std::fs::read(&payload_path).unwrap();

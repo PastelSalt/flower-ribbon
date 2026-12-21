@@ -110,7 +110,10 @@ flower-ribbon/
 │       ├── phase-4-native-gui.md
 │       ├── phase-5-jpeg-adaptive-png.md
 │       └── phase-6-experimental-backlog.md
+├── .github/workflows/ci.yml   # Windows CI: runs scripts/check.ps1
+├── AUDIT.md                   # v1.0.0 end-to-end audit (findings by ID)
 ├── scripts/
+│   ├── check.ps1              # Quality gate: check, clippy -D warnings, release-graph guard (no `test-fast-kdf`), tests (-j 2)
 │   └── package-portable.ps1   # Builds static-CRT release `.exe`s, ZIP bundle, and `SHA256SUMS.txt`
 ├── samples/                   # Local benchmark covers & payload fixtures (gitignored)
 │   ├── sample-{1..3}.jpg
@@ -118,6 +121,11 @@ flower-ribbon/
 │   └── payload/
 │       └── 艦上LOYALTY.txt
 └── tests/                     # Cross-crate integration, benchmark & security fault matrix
+    ├── common/mod.rs          # Helpers: committed synthetic covers, golden fixtures, deterministic LCG bytes
+    ├── fixtures/              # `make_fixtures.py`, `covers/` (synthetic PNG/JPEG 4:2:0 + 4:4:4), `v1.0.0/` golden stego files from the real v1.0.0 CLI
+    ├── cli_negative.rs        # `hide-dual` CLI round-trip, wrong-password parity; `#[ignore = "V11-xx"]` red tests for open audit findings
+    ├── golden_v1_0_0.rs       # Compatibility guard: every v1.0.0 fixture must still extract (production Argon2id)
+    ├── synthetic_covers.rs    # PNG v1-v4, JPEG 4:2:0/4:4:4, vault, overflow-tail tamper/truncation, CLI round-trips, SOF2 rejection: no `samples/` needed
     ├── bench_v1_vs_v2.rs      # Side-by-side PNG v1 vs. PNG v2 (HILL+STC) & JPEG benchmarks
     ├── dual_vault.rs          # PNG v4 ternary ±1 STC & Dual-Ribbon Decoy/Hidden cross-unlock isolation
     ├── experimental_cascade.rs# PNG v3 (`h=10`), opt-in AEGIS-256 cascade (`0x02`/`0x03`) & benchmarks

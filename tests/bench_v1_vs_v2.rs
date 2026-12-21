@@ -12,6 +12,7 @@ fn side_by_side_png_v1_vs_v2_and_jpeg_benchmarks() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let payload_path = root.join("samples/payload/艦上LOYALTY.txt");
     if !payload_path.exists() {
+        eprintln!("SKIPPED: samples/ not present, this test checked nothing");
         return;
     }
     let payload = std::fs::read(&payload_path).unwrap();

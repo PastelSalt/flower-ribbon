@@ -56,6 +56,15 @@ opt-level = 3
 [profile.dev.package.aegis]
 opt-level = 3
 
+# Engine crates are compute-bound (STC Viterbi, HILL, SSIM). Unoptimized test builds made the
+# integration suite take ~6 minutes on a 2-core laptop, so optimise them in dev/test builds too.
+# Debug assertions and overflow checks stay on (they are profile-wide, not per package).
+[profile.dev.package.ribbon-core]
+opt-level = 3
+
+[profile.dev.package.ribbon-eval]
+opt-level = 3
+
 [profile.release]
 strip = true
 lto = "fat"

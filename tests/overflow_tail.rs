@@ -139,6 +139,7 @@ fn png_overflow_tail_roundtrip_tamper_and_bomb_cap() {
 fn jpeg_overflow_tail_roundtrip_and_tamper() {
     let jpeg_path = Path::new("../../samples/sample-1.jpg");
     if !jpeg_path.exists() {
+        eprintln!("SKIPPED: samples/ not present, this test checked nothing");
         return;
     }
     let cover = std::fs::read(jpeg_path).unwrap();

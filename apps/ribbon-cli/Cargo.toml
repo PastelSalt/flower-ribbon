@@ -20,6 +20,7 @@ default = []
 experimental-cascade = ["ribbon-core/experimental-cascade", "ribbon-eval/experimental-cascade"]
 
 [dev-dependencies]
+ribbon-core = { path = "../../crates/ribbon-core", features = ["test-fast-kdf"] }
 blake3.workspace = true
 dct-io.workspace = true
 oxipng.workspace = true
@@ -58,3 +59,15 @@ path = "../../tests/dual_vault.rs"
 [[test]]
 name = "overflow_tail"
 path = "../../tests/overflow_tail.rs"
+
+[[test]]
+name = "golden_v1_0_0"
+path = "../../tests/golden_v1_0_0.rs"
+
+[[test]]
+name = "synthetic_covers"
+path = "../../tests/synthetic_covers.rs"
+
+[[test]]
+name = "cli_negative"
+path = "../../tests/cli_negative.rs"

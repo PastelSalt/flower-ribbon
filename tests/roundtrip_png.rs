@@ -149,6 +149,7 @@ fn cli_roundtrips_real_sample_when_present() {
     let cover_path = root.join("samples/sample-1.png");
     let payload_path = root.join("samples/payload/艦上LOYALTY.txt");
     if !cover_path.exists() || !payload_path.exists() {
+        eprintln!("SKIPPED: samples/ not present, this test checked nothing");
         return;
     }
 

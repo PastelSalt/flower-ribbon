@@ -53,8 +53,25 @@ impl KdfParams {
         }
     }
 
-    /// Lightweight parameters restricted strictly to unit tests.
-    #[cfg(test)]
+    /// Argon2id parameters used by `HideOptions::default()`, `ExtractOptions::default()` and
+    /// [`derive_root_key`].
+    ///
+    /// This is [`KdfParams::production`] in every normal build. It is the weak
+    /// [`KdfParams::fast_test`] set only for this crate's own unit tests (`cfg(test)`) and for
+    /// builds that enable the `test-fast-kdf` Cargo feature, which exists solely so that
+    /// integration tests do not pay for a 128 MiB Argon2id run per operation. The feature is a
+    /// `dev-dependencies` feature of the app crates and must never appear in a release build
+    /// (`scripts/check.ps1` verifies this).
+    #[must_use]
+    pub const fn active() -> Self {
+        if cfg!(any(test, feature = "test-fast-kdf")) {
+            Self::fast_test()
+        } else {
+            Self::production()
+        }
+    }
+
+    /// Lightweight parameters restricted strictly to tests.
     #[must_use]
     pub(crate) const fn fast_test() -> Self {
         Self {
@@ -84,9 +101,10 @@ pub fn random_locked_key<const N: usize>() -> Result<LockedKey<N>> {
     Ok(key)
 }
 
-/// Derives the 256-bit `RootKey` from a password and 16-byte salt using production Argon2id.
+/// Derives the 256-bit `RootKey` from a password and 16-byte salt using [`KdfParams::active`]
+/// (production Argon2id outside of tests).
 pub fn derive_root_key(password: &[u8], salt: &[u8; 16]) -> Result<LockedKey<32>> {
-    derive_root_key_with_params(password, salt, KdfParams::production())
+    derive_root_key_with_params(password, salt, KdfParams::active())
 }
 
 /// Derives the 256-bit `RootKey` using explicit `KdfParams`.

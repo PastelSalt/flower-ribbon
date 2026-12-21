@@ -18,6 +18,9 @@ See [`CHANGELOG.md`](./CHANGELOG.md), [`docs/plans/README.md`](./docs/plans/READ
 ## Building, Running & Checking
 
 ```powershell
+# One-shot quality gate (check, clippy -D warnings, release-graph guard, tests with -j 2)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check.ps1
+
 cargo check --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
@@ -50,6 +53,8 @@ cargo run -p ribbon-cli --features experimental-cascade -- hide --cover cover.pn
 # Quarantined unaudited research harness (`ribbon-core` only; never enabled in release binaries)
 cargo test -p ribbon-core --all-features
 ```
+
+Tests use the weak `test-fast-kdf` Argon2id feature (a dev-dependency only; `scripts/check.ps1` verifies it never reaches a shipped binary). Compatibility with real `v1.0.0` files is checked by `tests/golden_v1_0_0.rs` against committed fixtures with production parameters.
 
 **Supported Image Formats:** 8-bit/channel non-interlaced RGB and RGBA PNGs (indexed, grayscale, 16-bit, interlaced, and APNG files are explicitly rejected) and Baseline (`SOF0`) JPEGs (progressive `SOF2` / arithmetic JPEGs are explicitly rejected). See [`docs/limitations.md`](./docs/limitations.md) for the full variant matrix.
 

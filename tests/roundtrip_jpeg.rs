@@ -51,6 +51,7 @@ fn jpeg_roundtrips_real_samples_preserving_wet_acs_and_exif() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let payload_path = root.join("samples/payload/艦上LOYALTY.txt");
     if !payload_path.exists() {
+        eprintln!("SKIPPED: samples/ not present, this test checked nothing");
         return;
     }
     let payload = std::fs::read(&payload_path).unwrap();

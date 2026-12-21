@@ -81,8 +81,18 @@ impl Default for HideOptions {
             experimental_cascade: false,
             cipher_suite_override: None,
             allow_overflow: false,
-            kdf_params: KdfParams::production(),
+            kdf_params: KdfParams::active(),
         }
+    }
+}
+
+impl HideOptions {
+    /// Forces production Argon2id (`128 MiB`, `t = 3`, `p = 4`) even in builds that enable the
+    /// `test-fast-kdf` feature. Used by compatibility tests against real `v1.0.0` files.
+    #[must_use]
+    pub fn with_production_kdf(mut self) -> Self {
+        self.kdf_params = KdfParams::production();
+        self
     }
 }
 
@@ -124,8 +134,18 @@ impl Default for ExtractOptions {
     fn default() -> Self {
         Self {
             max_decompressed_bytes: DEFAULT_MAX_DECOMPRESSED_BYTES,
-            kdf_params: KdfParams::production(),
+            kdf_params: KdfParams::active(),
         }
+    }
+}
+
+impl ExtractOptions {
+    /// Forces production Argon2id (`128 MiB`, `t = 3`, `p = 4`) even in builds that enable the
+    /// `test-fast-kdf` feature. Required to open files made by a real release build.
+    #[must_use]
+    pub fn with_production_kdf(mut self) -> Self {
+        self.kdf_params = KdfParams::production();
+        self
     }
 }
 
