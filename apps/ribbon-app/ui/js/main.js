@@ -135,7 +135,7 @@ tauri.event.listen("tauri://drag-drop", async (ev) => {
   document.querySelectorAll(".drop").forEach((d) => d.classList.remove("over"));
   const paths = (ev.payload && ev.payload.paths) || [];
   if (!paths.length) return;
-  if (current === "settings" || current === "about") show("hide"); // a drop from anywhere starts a new hide
+  if (current === "home" || current === "settings" || current === "about") show("hide"); // a drop from anywhere starts a new hide
   try {
     if (current === "hide") await hide.handleDrop(paths);
     else if (current === "open") await open.handleDrop(paths);

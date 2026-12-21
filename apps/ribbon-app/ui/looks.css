@@ -15,10 +15,10 @@ html[data-accent="6"]:not([data-discreet="1"]) { --gold: #98a4b6; --gold-hover: 
 html[data-accent="6"][data-theme="dark"]:not([data-discreet="1"]) { --gold: #9aa5b7; --gold-hover: #abb5c4; --gold-soft: #353232; --gold-text: #9aa5b7; --on-gold: #1c1511; --drop-hover: #353232; }
 
 /* ---- Extra themes (data-skin). The light/dark base comes from data-theme. ---------------------- */
-html[data-skin="matcha"] { --canvas: #eef3e4; --canvas-2: #e3ebd3; --surface: #fbfdf6; --surface-2: #f1f6e6; --ink: #1f2a1c; --muted: #55644d; --line: #d3dfbe; --line-strong: #6f845a; --input-bg: #ffffff; }
-html[data-skin="strawberry"] { --canvas: #fbeef0; --canvas-2: #f6dde2; --surface: #fffafa; --surface-2: #fbeaee; --ink: #35171f; --muted: #7a5560; --line: #f0cdd5; --line-strong: #9c6171; --input-bg: #ffffff; }
-html[data-skin="blueberry"] { --canvas: #12162a; --canvas-2: #1f2547; --surface: #1a2038; --surface-2: #232a4a; --ink: #e9ecff; --muted: #a7afd6; --line: #2f3760; --line-strong: #7983b8; --input-bg: #12162a; --green-soft: #1d2f3a; --amber-soft: #302d3a; --red-soft: #3a2230; }
-html[data-skin="matcha"] body, html[data-skin="strawberry"] body, html[data-skin="blueberry"] body { background: radial-gradient(900px 500px at 12% -10%, color-mix(in srgb, var(--gold) 18%, transparent), transparent 60%), var(--canvas); }
+html[data-skin="matcha"]:not([data-discreet="1"]) { --canvas: #eef3e4; --canvas-2: #e3ebd3; --surface: #fbfdf6; --surface-2: #f1f6e6; --ink: #1f2a1c; --muted: #55644d; --line: #d3dfbe; --line-strong: #6f845a; --input-bg: #ffffff; }
+html[data-skin="strawberry"]:not([data-discreet="1"]) { --canvas: #fbeef0; --canvas-2: #f6dde2; --surface: #fffafa; --surface-2: #fbeaee; --ink: #35171f; --muted: #7a5560; --line: #f0cdd5; --line-strong: #9c6171; --input-bg: #ffffff; }
+html[data-skin="blueberry"]:not([data-discreet="1"]) { --canvas: #12162a; --canvas-2: #1f2547; --surface: #1a2038; --surface-2: #232a4a; --ink: #e9ecff; --muted: #a7afd6; --line: #2f3760; --line-strong: #7983b8; --input-bg: #12162a; --green-soft: #1d2f3a; --amber-soft: #302d3a; --red-soft: #3a2230; }
+html[data-skin]:not([data-discreet="1"]) body { background: radial-gradient(900px 500px at 12% -10%, color-mix(in srgb, var(--gold) 18%, transparent), transparent 60%), var(--canvas); }
 
 /* ---- Background patterns (data-pattern 1 to 7) -------------------------------------------------- */
 html { --pat-op: .13; }
@@ -136,3 +136,4 @@ html[data-discreet="1"] .exp-pill, html[data-discreet="1"] .home-foot img, html[
 .modal { max-height: calc(100vh / var(--ui-zoom, 1) - 32px); overflow: auto; }
 @media (max-width: 1100px) { .topbar { gap: 16px; padding: 0 16px; } .tagline { display: none; } .credit span { display: none; } }
 @media (max-width: 900px) { .credit { display: none; } .tab { padding-left: 12px; padding-right: 12px; } }
+html[data-discreet="1"] .home-foot > span { display: none; }

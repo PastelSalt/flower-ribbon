@@ -19,14 +19,18 @@ export function initHome(a) { actions = a; }
 
 export function renderHome() {
   const root = $("page-home");
+  const D = !!app.settings.discreet_mode;
+  const steps = D ? [STEPS[0], [STEPS[1][0], "Add files", "Any files, or type a note. A meter shows if it fits."], [STEPS[2][0], "Set a password", "It protects everything. A lost password cannot be recovered."], [STEPS[3][0], "Save the new file", "Check that you can open it, then share it."]] : STEPS;
+  const photoStep = D ? [STEPS[0][0], "Pick a photo", "Any PNG or JPEG. Your original is never changed."] : STEPS[0];
+  steps[0] = photoStep;
   const first = !!app.settings.show_onboarding_on_startup;
   root.innerHTML = `<div class="page-head" style="margin-bottom:6px">${helpButton("home")}</div>
     <section class="hero">
       <div>
         <span class="exp-pill">Experimental home</span>
-        <h1>Hide private files inside an ordinary photo.</h1>
-        <p class="lede">Lock your files with a password, tuck them inside a picture that looks completely normal, and open them again whenever you need. Free, offline and portable.</p>
-        <div class="cta"><button class="btn btn-primary" data-go="hide">Hide a file</button><button class="btn btn-soft" data-go="open">Open a photo</button><button class="btn btn-soft" id="home-sample">Try the sample photo</button></div>
+        <h1>${D ? "Keep your files together." : "Hide private files inside an ordinary photo."}</h1>
+        <p class="lede">${D ? "Attach files to a photo and protect them with a password. Open them again whenever you need. Offline and portable." : "Lock your files with a password, tuck them inside a picture that looks completely normal, and open them again whenever you need. Free, offline and portable."}</p>
+        <div class="cta"><button class="btn btn-primary" data-go="hide">${D ? "Attach files" : "Hide a file"}</button><button class="btn btn-soft" data-go="open">Open a photo</button><button class="btn btn-soft" id="home-sample">Try the sample photo</button></div>
       </div>
       <div class="hero-art">${art}</div>
     </section>
@@ -36,12 +40,12 @@ export function renderHome() {
       <div class="look-foot"><span class="s-note" style="margin:0">Looks are kept until you close the app. Save them next to the app in Settings.</span><button class="btn btn-soft btn-small" data-go="settings">More looks and options</button></div>
     </section>
 
-    <div class="home-step" style="margin-top:26px"><span class="n">2</span><div><h2>How it works</h2><span class="s">Hiding takes four short steps.</span></div></div>
-    <ol class="how">${STEPS.map(([ic, t, d]) => `<li><span class="ic">${ic}</span><b>${esc(t)}</b><p>${esc(d)}</p></li>`).join("")}</ol>
+    <div class="home-step" style="margin-top:26px"><span class="n">2</span><div><h2>How it works</h2><span class="s">${D ? "Attaching takes four short steps." : "Hiding takes four short steps."}</span></div></div>
+    <ol class="how">${steps.map(([ic, t, d]) => `<li><span class="ic">${ic}</span><b>${esc(t)}</b><p>${esc(d)}</p></li>`).join("")}</ol>
     <p class="how-open"><b>Opening a photo</b> is three steps: choose the photo, enter the password, then look at and save your files. Nothing touches your disk until you save.</p>
 
     <div class="home-step" style="margin-top:26px"><span class="n">3</span><div><h2>Good to know</h2><span class="s">The short version of the small print.</span></div></div>
-    <div class="facts"><span class="fact">Works offline</span><span class="fact">Nothing written to the Registry or AppData</span><span class="fact">Files from version 1.0 still open</span><span class="fact">Send photos as files, not through chat apps</span></div>
+    <div class="facts"><span class="fact">Works offline</span><span class="fact">Nothing written to the Registry or AppData</span><span class="fact">Files from version 1.0 still open</span><span class="fact">${D ? "Send photos as files, not through chat apps" : "Send photos as files, not through chat apps"}</span></div>
 
     <div class="home-foot">
       <label class="inline-check"><input type="checkbox" id="home-startup" ${app.settings.show_onboarding_on_startup ? "checked" : ""}> Show this page when the app starts</label>
