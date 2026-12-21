@@ -767,6 +767,19 @@ fn open_folder(path: String) {
     let _ = std::process::Command::new(format!("{root}\\explorer.exe")).arg(path).spawn();
 }
 
+/// The only web addresses the app will open. Anything else is ignored, so a page can never
+/// make the app launch an arbitrary link.
+const ALLOWED_URLS: [&str; 2] = ["https://moekoworks.vercel.app/", "https://flower-ribbon.vercel.app/"];
+
+#[tauri::command]
+fn open_url(url: String) {
+    if !ALLOWED_URLS.contains(&url.as_str()) {
+        return;
+    }
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_owned());
+    let _ = std::process::Command::new(format!("{root}\\explorer.exe")).arg(url).spawn();
+}
+
 #[tauri::command]
 fn app_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
@@ -892,6 +905,7 @@ fn main() {
             analyze,
             reveal,
             open_folder,
+            open_url,
             app_version
         ])
         .build(tauri::generate_context!())
@@ -921,6 +935,15 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_the_two_known_websites_may_be_opened() {
+        assert!(super::ALLOWED_URLS.contains(&"https://moekoworks.vercel.app/"));
+        assert!(super::ALLOWED_URLS.contains(&"https://flower-ribbon.vercel.app/"));
+        for bad in ["https://evil.example/", "file:///C:/Windows/System32/calc.exe", "https://moekoworks.vercel.app.evil.example/", "calc.exe", ""] {
+            assert!(!super::ALLOWED_URLS.contains(&bad), "{bad}");
+        }
+    }
+
     use super::*;
 
     #[test]

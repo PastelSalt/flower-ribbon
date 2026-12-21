@@ -172,6 +172,13 @@ open.flow.render = () => { origRender(); armIdle(); };
     sample: async () => { show("open"); await open.startSample(); },
   });
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyLook(app.settings));
+  // Web links open in the normal browser through an allowlisted command; the window itself never navigates.
+  document.addEventListener("click", (e) => {
+    const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
+    if (!a) return;
+    const href = a.getAttribute("href") || "";
+    if (/^https?:/i.test(href)) { e.preventDefault(); if (a.hasAttribute("data-ext")) invoke("open_url", { url: href }).catch(() => {}); }
+  });
   document.addEventListener("click", (e) => {
     const b = e.target instanceof Element ? e.target.closest("[data-help]") : null;
     if (b) showPageHelp(b.dataset.help, (p) => (p === "hide" ? hide.flow.step : open.flow.step));

@@ -3,6 +3,7 @@
 import { app, invoke, toast, esc, icons, modal, $ } from "./core.js";
 import { updateSettings, mountLook, LOOK_DEFAULTS } from "./look.js";
 import { helpButton } from "./help.js";
+import { techHtml, bindTech } from "./about-tech.js";
 
 // ---- Settings ---------------------------------------------------------------------------------
 const update = updateSettings;
@@ -86,7 +87,12 @@ export async function renderAbout() {
   $("page-about").innerHTML = `<div class="page-head"><h1>About Flower Ribbon</h1>${helpButton("about")}</div>
     <div class="about-hero"><img src="logo.png" alt="" width="84" height="84"><div><h2>Flower Ribbon <span class="pill">v${esc(v)}</span></h2>
       <p class="lede" style="margin:0">Hide private files inside an ordinary photo, locked with a password. Free, offline and portable. Nothing leaves your computer.</p></div></div>
-    <div class="maker"><img src="brand/moekoworks-logo.svg" alt="Moeko Works"><p>Flower Ribbon is made by <b>Moeko Works</b>. Free to use, and nothing you do in it leaves your computer.</p></div>
+    <div class="maker"><a class="logo-link" href="https://moekoworks.vercel.app/" data-ext title="Visit the Moeko Works website"><img src="brand/moekoworks-logo.svg" alt="Moeko Works"></a><p>Flower Ribbon is made by <b>Moeko Works</b>. Free to use, and nothing you do in it leaves your computer.</p></div>
+    <div class="link-row">
+      <a class="btn btn-soft" href="https://flower-ribbon.vercel.app/" data-ext>Flower Ribbon website <span class="ext" aria-hidden="true">\u2197</span></a>
+      <a class="btn btn-soft" href="https://moekoworks.vercel.app/" data-ext>Moeko Works website <span class="ext" aria-hidden="true">\u2197</span></a>
+      <span class="s-note" style="margin:0">Opens in your web browser.</span>
+    </div>
     <div class="cols" style="margin-top:18px">
       <section class="card"><h2>What it does</h2><ul class="ticks">
         <li>Locks your files with strong encryption before they go into the photo.</li>
@@ -102,7 +108,9 @@ export async function renderAbout() {
         <li>The app writes nothing to the Registry or AppData. Windows file dialogs may remember recent folders, and memory can still reach a hibernation file or crash dump.</li>
       </ul></section>
     </div>
+    <div style="margin-top:18px">${techHtml()}</div>
     <p class="s-note" style="margin-top:18px">Fonts: Fraunces and Plus Jakarta Sans, both under the SIL Open Font License. Built with Rust and Tauri.</p>`;
+  bindTech($("page-about"));
 }
 
 // ---- Photo lab --------------------------------------------------------------------------------

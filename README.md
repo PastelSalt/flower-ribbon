@@ -4,8 +4,8 @@ Flower Ribbon is a native Windows (`x86_64`) steganography utility and empirical
 
 ## Current Status
 
-**Stable Release (`v1.0.0`)** | Maintainer: `PastelSalt`  
-`v1.0.0` marks the stable General Availability release of Flower Ribbon (maintaining **100% binary compatibility** with `FORMAT_VERSION = 1` and `RibbonVault` v1) over its zero-install portable Windows utility (`+crt-static`, no Registry/`%AppData%` writes of its own (Windows file dialogs may still record recent files), optional UTF-8-BOM-tolerant `ribbon-settings.json`, embedded `.ico`, `LICENSE-MIT` / `LICENSE-APACHE`, and `scripts/package-portable.ps1`):
+**Release `v1.2.0`** | Maintainer: `PastelSalt` | Website: <https://flower-ribbon.vercel.app/> | Made by [Moeko Works](https://moekoworks.vercel.app/)  
+`v1.2.0` replaces the Slint GUI with the Tauri 2 app (`apps/ribbon-app`, `Flower Ribbon.exe`) and adds a Home page, Help on every page, a Looks system and an in-app Technical details section. The format is unchanged (`FORMAT_VERSION = 1`). `v1.0.0` marked the stable General Availability release of Flower Ribbon (maintaining **100% binary compatibility** with `FORMAT_VERSION = 1` and `RibbonVault` v1) over its zero-install portable Windows utility (`+crt-static`, no Registry/`%AppData%` writes of its own (Windows file dialogs may still record recent files), optional UTF-8-BOM-tolerant `ribbon-settings.json`, embedded `.ico`, `LICENSE-MIT` / `LICENSE-APACHE`, and `scripts/package-portable.ps1`):
 - **Pre-1.0 Release Freeze Fixes (`A3.3-01`–`A3.3-10`):** Preserved active Discreet queue summaries & custom Quick Note titles (`main.rs`), completed full 5-tab `Discreet Viewer Mode` copy/placeholder parity (`state.rs`, `hide`, `extract`, `analyze`, `about`, `onboarding`), added UTF-8 BOM tolerance in `load_portable_settings()` (`portable.rs`), unified an `O(1)` 64 KiB midpoint Zstd probe across both single-vault and Dual-Ribbon budgets, added streaming PNG `IEND`/JPEG `EOI` prefix reading (`read_image_prefix_for_preview`) so 100+ MiB overflow containers open instantaneously in UI, dropped overflow intermediate buffers immediately in `pipeline.rs`, added `--allow-overflow` CLI capacity hints, upgraded `docs/{architecture,threat-model,limitations}.md` to `v1.0` status, and added [`CHANGELOG.md`](./CHANGELOG.md).
 - **Unlimited-Size Encrypted Overflow Mode (`AppendedTail = 0x20`):** Single-vault Hide (the desktop app switches to overflow automatically when exceeding cover stego space, `ribbon-cli hide --allow-overflow`) and Vault Repack can now attach payloads larger than cover pixel/DCT capacity (e.g., hiding a 25–100+ MiB video inside a 5 MiB PNG/JPEG) whenever the cover fits the 312 B header. Region 1+2 remain steganographically embedded while Region 3 ciphertext is strictly bounded after PNG `IEND` / Baseline JPEG `EOI`, with **zero plaintext headers** and explicit UI (`tier == 5` amber callout) + CLI `stderr` warnings that file size is noticeably enlarged while remaining undecryptable without Flower Ribbon + the exact passphrase. `Dual-Ribbon` remains pixel-capacity-bounded.
 - **Performance & Security Polish (`A3.2-01`–`A3.2-03`):** Added a 64 KiB Zstd entropy probe for >2 MiB files, `O(1)` >2 MiB Hide budget estimation, tail-safe thumbnail decoding, raised Decompression Cap SpinBox/portable clamp (`16..=4096` MiB), inner `ScrollView` `content-width: self.visible-width` in `HideView`/`ExtractView`, neutral pre-interaction Discreet Mode copy, and repaired `LOG.md` links.
@@ -29,7 +29,7 @@ cargo test --workspace
 cargo run -p ribbon-app
 cargo run -p ribbon-app -- stego.jpg
 
-# Build portable ZIP release (`dist/flower-ribbon-v1.0.0-win64-portable.zip` + SHA256SUMS.txt)
+# Build portable ZIP release (`dist/flower-ribbon-v1.2.0-win64-portable.zip` + SHA256SUMS.txt)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\package-portable.ps1
 
 # Inspect cover capacity & stealth budget preview (PNG or Baseline JPEG)

@@ -842,3 +842,9 @@
 
 ### Audit of Help/Looks/Home (2026-12-22)
 Found and fixed: (1) dropping a photo on Home was ignored, now starts Hide; (2) Home leaked "hide / private / ordinary photo" wording in Discreet mode, now neutral and the Moeko Works line is hidden; (3) the new themes overrode the Discreet palette, now Discreet wins. Added `scripts/contrast-looks.py` (every theme x accent combination passes AA). Checked and fine: help text under Discreet, CSP (no inline script, no new network), no horizontal scroll at 125%, reset, system theme.
+
+## 2026-12-22 - Version 1.2.0, website links, Technical details
+- Version bumped to 1.2.0 (workspace `Cargo.toml`, `tauri.conf.json`, `scripts/package-portable.ps1`; `FORMAT_VERSION` stays 1). The portable package is now `flower-ribbon-v1.2.0-win64-portable`.
+- About: links to https://flower-ribbon.vercel.app/ and https://moekoworks.vercel.app/ (logo and buttons; the Home footer logo too; all hidden in Discreet mode). Links open in the default browser through `open_url`, which accepts only those two exact addresses (unit test added); other anchors never navigate the window. The sites were not contacted.
+- About: new Technical details section (`ui/js/about-tech.js`), written from `PROJECT-SPECS.md` and the core crates (Argon2id 128 MiB/3/4, BLAKE3 contexts, XChaCha20-Poly1305, 40-byte bootstrap, 272-byte manifest, ChaCha20 Fisher-Yates scatter, PNG v1-v4 / HILL / STC, JPEG UERD, Zstd rules, RVLT, fit meter thresholds, Overflow, runtime protections). Passes the Discreet wording filter.
+- Checked: clippy clean, 26 tests pass, contrast scripts pass, About renders 14 sections, no horizontal scroll, no Discreet leaks. Release not rebuilt yet.

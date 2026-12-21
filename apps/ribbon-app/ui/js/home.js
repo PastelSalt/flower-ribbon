@@ -49,7 +49,7 @@ export function renderHome() {
 
     <div class="home-foot">
       <label class="inline-check"><input type="checkbox" id="home-startup" ${app.settings.show_onboarding_on_startup ? "checked" : ""}> Show this page when the app starts</label>
-      <span>A free app by <img src="brand/moekoworks-logo.svg" alt="Moeko Works"></span>
+      <span>A free app by <a class="logo-link" href="https://moekoworks.vercel.app/" data-ext title="Visit the Moeko Works website"><img src="brand/moekoworks-logo.svg" alt="Moeko Works"></a></span>
     </div>`;
   mountLook($("home-look"), { all: false });
   root.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => actions.go(b.dataset.go)));

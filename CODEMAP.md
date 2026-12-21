@@ -10,7 +10,7 @@ flower-ribbon/
 │   └── config.toml            # Release --remap-path-prefix & +crt-static for x86_64-pc-windows-msvc
 ├── .gitignore                 # Ignores /target, /samples, /dist, editor/OS temp files
 ├── Cargo.lock                 # Pinned Rust 1.88+ compatible workspace lockfile
-├── Cargo.toml                 # 4-member Workspace (v1.0.0, Edition 2024, MSRV 1.88, release hardening)
+├── Cargo.toml                 # 4-member Workspace (v1.2.0, Edition 2024, MSRV 1.88, release hardening)
 ├── CHANGELOG.md               # Consolidated release changelog from Alpha 1 through v1.0.0
 ├── LICENSE-APACHE             # Apache License 2.0 (`PastelSalt`)
 ├── LICENSE-MIT                # MIT License (`PastelSalt`)

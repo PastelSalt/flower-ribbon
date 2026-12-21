@@ -4,7 +4,10 @@ All notable milestones of **Flower Ribbon** (`PastelSalt`) are documented below.
 
 ---
 
-## Unreleased (v1.2)
+## `v1.2.0`
+- **Version 1.2.0.** The crate, app and package version are now 1.2.0. Website links: <https://flower-ribbon.vercel.app/> (the app) and <https://moekoworks.vercel.app/> (Moeko Works), shown on the About page and opened in the normal browser through an allowlisted `open_url` command.
+- **About > Technical details:** 14 collapsible sections that explain the whole pipeline (keys, encryption, the three regions, scattering, the four PNG quality levels, JPEG, compression, multi-file container, capacity and Overflow, runtime protections, Photo lab metrics, compatibility, limits, libraries).
+- **Help, Looks and Home:** Help button on every page; six themes (including follow-system), seven accents, seven patterns, text size, spacing, corners, font, high contrast; experimental Home page with the look chooser.
 - **New desktop app:** the Slint `ribbon-ui` is replaced by `ribbon-app`, a Tauri 2 app with a web-style interface (Hide and Open wizards, Photo lab, Settings, About, Tea Party / Midnight Tea / Discreet themes, drag and drop, bundled Fraunces and Plus Jakarta Sans fonts). The engine, CLI and file format (`FORMAT_VERSION = 1`) are unchanged; v1.0.0 files still open. The executable is now `Flower Ribbon.exe` and needs the WebView2 runtime. Settings stay in the optional `ribbon-settings.json` next to the exe, and the app still writes no Registry or AppData entries.
 - New app icon (flower with a keyhole and ribbon streamers).
 

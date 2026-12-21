@@ -3100,7 +3100,7 @@ dependencies = [
 
 [[package]]
 name = "ribbon-app"
-version = "1.0.0"
+version = "1.2.0"
 dependencies = [
  "base64 0.22.1",
  "rfd",
@@ -3117,7 +3117,7 @@ dependencies = [
 
 [[package]]
 name = "ribbon-cli"
-version = "1.0.0"
+version = "1.2.0"
 dependencies = [
  "blake3",
  "clap",
@@ -3136,7 +3136,7 @@ dependencies = [
 
 [[package]]
 name = "ribbon-core"
-version = "1.0.0"
+version = "1.2.0"
 dependencies = [
  "aegis",
  "argon2",
@@ -3158,7 +3158,7 @@ dependencies = [
 
 [[package]]
 name = "ribbon-eval"
-version = "1.0.0"
+version = "1.2.0"
 dependencies = [
  "blake3",
  "png 0.18.1",
@@ -3168,7 +3168,7 @@ dependencies = [
 
 [[package]]
 name = "ribbon-gui-core"
-version = "1.0.0"
+version = "1.2.0"
 dependencies = [
  "png 0.18.1",
  "ribbon-core",

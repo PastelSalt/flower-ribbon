@@ -20,7 +20,7 @@ const PAGES = {
   about: { title: "About", intro: "What the app does, what it does not do, and who made it.", sections: [["Good to know", ["Chat apps re-compress photos and destroy what is inside. Send the photo as a file.", "Anyone who holds your original photo can compare the two. Never reuse a public photo."]]] },
 };
 
-const words = (s) => (app.settings && app.settings.discreet_mode
+export const words = (s) => (app.settings && app.settings.discreet_mode
   ? s.replace(/\bHide my files\b/g, "Export").replace(/\bhidden\b/gi, "attached").replace(/\bhiding\b/gi, "attaching").replace(/\bhide\b/gi, "attach").replace(/\bsecret\b/gi, "private")
   : s);
 
