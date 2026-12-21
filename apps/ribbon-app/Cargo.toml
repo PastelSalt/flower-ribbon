@@ -1,0 +1,29 @@
+[package]
+name = "ribbon-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Flower Ribbon desktop app (Tauri front end)"
+
+[dependencies]
+ribbon-core = { path = "../../crates/ribbon-core" }
+ribbon-eval = { path = "../../crates/ribbon-eval" }
+ribbon-gui-core = { path = "../../crates/ribbon-gui-core" }
+tauri = { version = "2", features = ["custom-protocol"] }
+rfd.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zeroize.workspace = true
+base64 = "0.22"
+
+[features]
+default = []
+experimental-cascade = ["ribbon-core/experimental-cascade", "ribbon-eval/experimental-cascade"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dev-dependencies]
+tempfile.workspace = true

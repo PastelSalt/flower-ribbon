@@ -229,7 +229,9 @@ Continues immediately after the Manifest along the `K_scatter`-shuffled coordina
 
 ---
 
-## 11. Native Windows GUI (`apps/ribbon-ui`)
+## 11. Native Windows GUI (`apps/ribbon-app`)
+
+> **v1.2:** this section describes the original Slint `1.19` app (`apps/ribbon-ui`), which has been replaced by the Tauri 2 app in `apps/ribbon-app`. The screens, safety rules and wording below still apply; only the toolkit changed. See `CODEMAP.md` for the current layout.
 
 Built with Slint `1.19` (selecting the **Skia** or **FemtoVG** renderer so `backdrop-blur` functions on Windows), the interface uses a deliberately soft, friendly aesthetic contrasting with the cryptographic engine underneath, with all heavy crypto/stego/`oxipng` work offloaded to background worker threads (`slint::invoke_from_event_loop`):
 

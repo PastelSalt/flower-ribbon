@@ -1,26 +1,22 @@
 #!/usr/bin/env python3
-"""WCAG contrast gate for the Mami themes (v1.1, V11-5C).
+"""WCAG contrast gate for the app themes (Tea Party, Midnight Tea, Discreet light and dark).
 
-Pairs mirror `apps/ribbon-ui/ui/theme.slint`. Every hex used here must still appear in that file,
-so a retuned token cannot silently drift away from this check. Exit code 1 on any failure.
-Text pairs need 4.5:1; UI outlines and large/bold labels need 3:1.
+Reads the colour tokens straight from `apps/ribbon-app/ui/style.css` and `pages.css`, so the check
+can never drift from what the app really uses. Text pairs need 4.5:1; UI outlines need 3:1.
+Exit code 1 on any failure.
 """
 import pathlib
 import re
 import sys
 
-THEME = pathlib.Path(__file__).resolve().parent.parent / "apps/ribbon-ui/ui/theme.slint"
+UI = pathlib.Path(__file__).resolve().parent.parent / "apps/ribbon-app/ui"
+HEX = re.compile(r"--([a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\b")
 
-LIGHT = dict(canvas="fdf9f0", sidebar="f5ecd9", card="fffdf8", soft="f5ecd9", input="ffffff",
-             text="2a1d15", muted="6b5848", accent="e8b84b", accent_soft="fce8a6",
-             accent_text="7a5410", on_accent="2a1d15", border_strong="917647",
-             green="44723f", green_bg="e9f1df", yellow="85520a", yellow_bg="fbefd0",
-             red="9f3a2a", red_bg="f8e3dc", focus="2a1d15")
-DARK = dict(canvas="1c1511", sidebar="241a14", card="291f19", soft="33261e", input="1c1511",
-            text="f5ecd9", muted="b5a392", accent="e8b84b", accent_soft="4a3a1c",
-            accent_text="e8b84b", on_accent="1c1511", border_strong="8a7360",
-            green="9cc99a", green_bg="243222", yellow="e8b84b", yellow_bg="3a2c14",
-            red="ea9a88", red_bg="3d211b", focus="fce8a6")
+
+def block_vars(css, selector):
+    """Colour variables declared in the first rule whose selector is exactly `selector`."""
+    m = re.search(re.escape(selector) + r"\s*\{(.*?)\}", css, re.S)
+    return {k: v[1:].lower() for k, v in HEX.findall(m.group(1))} if m else {}
 
 
 def lum(h):
@@ -35,37 +31,49 @@ def ratio(a, b):
 
 
 def pairs(t):
-    text = 4.5
-    ui = 3.0
-    surfaces = ["canvas", "sidebar", "card", "soft"]
+    text, ui = 4.5, 3.0
     out = []
-    for s in surfaces:
-        out.append((f"text on {s}", t["text"], t[s], text))
+    for s in ("canvas", "surface", "surface-2"):
+        out.append((f"ink on {s}", t["ink"], t[s], text))
         out.append((f"muted on {s}", t["muted"], t[s], text))
-        out.append((f"accent-text on {s}", t["accent_text"], t[s], text))
-        out.append((f"border-strong on {s}", t["border_strong"], t[s], ui))
-        out.append((f"focus ring on {s}", t["focus"], t[s], ui))
-        for n in ("green", "yellow", "red"):
-            out.append((f"status {n} on {s}", t[n], t[s], text))
-    out.append(("on-accent on accent", t["on_accent"], t["accent"], text))
-    out.append(("text on accent-soft", t["text"], t["accent_soft"], text))
-    out.append(("accent-text on accent-soft", t["accent_text"], t["accent_soft"], text))
-    out.append(("text on input", t["text"], t["input"], text))
-    out.append(("border-strong on input", t["border_strong"], t["input"], ui))
-    for n in ("green", "yellow", "red"):
-        out.append((f"status {n} on its bg", t[n], t[f"{n}_bg"], text))
+        out.append((f"gold-text on {s}", t["gold-text"], t[s], text))
+        for n in ("green", "amber", "red"):
+            out.append((f"{n} on {s}", t[n], t[s], text))
+    out.append(("line-strong on surface (outlines)", t["line-strong"], t["surface"], ui))
+    out.append(("on-gold on gold", t["on-gold"], t["gold"], text))
+    out.append(("on-gold on gold-hover", t["on-gold"], t["gold-hover"], text))
+    out.append(("ink on gold-soft", t["ink"], t["gold-soft"], text))
+    out.append(("gold-text on gold-soft", t["gold-text"], t["gold-soft"], text))
+    out.append(("ink on input", t["ink"], t["input-bg"], text))
+    for n in ("green", "amber", "red"):
+        out.append((f"{n} on {n}-soft", t[n], t[f"{n}-soft"], text))
     return out
 
 
 def main():
-    source = THEME.read_text(encoding="utf-8").lower()
+    css = (UI / "style.css").read_text(encoding="utf-8") + "\n" + (UI / "pages.css").read_text(encoding="utf-8")
+    base = {}
+    for m in re.finditer(r":root\s*\{(.*?)\}", css, re.S):
+        base.update({k: v[1:].lower() for k, v in HEX.findall(m.group(1))})
+    dark = block_vars(css, '[data-theme="dark"]')
+    discreet = block_vars(css, '[data-discreet="1"]')
+    discreet_dark = block_vars(css, '[data-discreet="1"][data-theme="dark"]')
+    themes = {
+        "Tea Party": base,
+        "Midnight Tea": {**base, **dark},
+        "Discreet": {**base, **discreet},
+        "Discreet dark": {**base, **dark, **discreet, **discreet_dark},
+    }
     failures = 0
-    for name, theme in (("Mami light", LIGHT), ("Mami dark", DARK)):
-        for hex_ in sorted(set(theme.values())):
-            if re.search(r"#" + hex_ + r"\b", source) is None:
-                print(f"STALE  {name}: #{hex_} is not in theme.slint")
-                failures += 1
-        for label, fg, bg, need in pairs(theme):
+    for name, t in themes.items():
+        missing = [k for k in ("ink", "muted", "canvas", "surface", "surface-2", "gold", "gold-hover", "gold-soft",
+                               "gold-text", "on-gold", "line-strong", "input-bg", "green", "green-soft", "amber",
+                               "amber-soft", "red", "red-soft") if k not in t]
+        if missing:
+            print(f"STALE  {name}: tokens not found in the CSS: {', '.join(missing)}")
+            failures += 1
+            continue
+        for label, fg, bg, need in pairs(t):
             r = ratio(fg, bg)
             if r < need:
                 print(f"FAIL   {name}: {label} {r:.2f}:1 < {need}:1  (#{fg} on #{bg})")

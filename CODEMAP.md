@@ -27,33 +27,17 @@ flower-ribbon/
 │   │       ├── exit.rs        # `CliError`, stable exit codes 1-7, JSON `schema_version`, stable mode names
 │   │       ├── main.rs        # CLI entrypoint (`clap` Parser)
 │   │       └── password.rs    # One shared passphrase reader: non-echo prompt, `--password-env`, `--password-file` (one trailing newline stripped)
-│   └── ribbon-ui/             # Native Windows Slint 1.19 portable GUI application
+│   └── ribbon-app/            # Tauri 2 desktop app (Windows, WebView2). Replaced the Slint `ribbon-ui` in v1.2.
 │       ├── Cargo.toml
-│       ├── build.rs           # Slint UI compiler + `winresource` embedded `.ico`/version info
-│       ├── assets/
-│       │   ├── flower_ribbon.ico    # Multi-size RGBA icon (`32x32`, `64x64`, `256x256`)
-│       │   └── flower_ribbon_64.png # Runtime Win32 titlebar/taskbar PNG emblem (`VIS-5`)
-│       ├── src/
-│       │   ├── main.rs        # Win32 GUI entrypoint, `Opt-1` routing, async budget, Explorer reveal, Surprise Me, callbacks
-│       │   ├── portable.rs    # Adjacent `ribbon-settings.json` I/O (field-by-field parse, atomic write; no Registry/`%AppData%` writes of its own), Cozy/Playful/Discreet prefs
-│       │   ├── state.rs       # Bit-based strength meter + 61-bit passphrase generator, `PackSource`, cached Bloom budget, `Send` preview pixels (header-capped), Discreet-safe copy helpers, Demo Keepsake
-│       │   ├── wordlist.rs    # 256-word Word-Ribbon dictionary (8 bits per word)
-│       │   └── worker.rs      # Non-blocking budget/hide/unlock/demo/repack/eval workers (`invoke_from_event_loop`)
-│       └── ui/
-│           ├── app.slint      # Root `AppWindow`, `Ctrl+L` lock, Cozy/Discreet/Pro nav, onboarding overlay, portable pill
-│           ├── theme.slint    # Reactive 4 themes, `simple-mode`, accent swatches & motion tokens
-│           ├── components/
-│           │   ├── background_pattern.slint # Optional canvas patterns (`Polka`, `Stripes`, `Petal`, `Glow`)
-│           │   ├── flower_mark.slint # Vector 4-petal flower emblem
-│           │   ├── icons.slint       # Custom pure-Slint vector `RibbonIcon` glyph set
-│           │   └── widgets.slint     # `RibbonCard`, `"Ribbon-Wrap"` card (`UX-1`), Signature Bloom gauge (`UX-3`)
-│           └── views/
-│               ├── about.slint       # Overview, Try Demo Keepsake, Replay Tutorial, honest limitations & `AboutSlint`
-│               ├── analyze.slint     # Side-by-side previews, bounded pixel-diff heatmap (`UX-7`), eval grid
-│               ├── extract.slint     # Uniform unlock prompt, Demo Keepsake, Vault Manager, Quick Note & Keepsake Drawer
-│               ├── hide.slint        # Cover + queue/`Write Note...`, 3 quality pills, Safe Sharing & Bloom budget
-│               ├── onboarding.slint  # Always-on skippable 4-step walkthrough (`Show on startup` clickable fix, `Try Demo`)
-│               └── settings.slint    # Theme Studio w/ `"Surprise Me!"`, Cozy/Pro & Playful switches, crypto/carrier prefs
+│       ├── build.rs           # `tauri_build` (embeds `icons/icon.ico` and version info)
+│       ├── tauri.conf.json    # Product name, empty window list (the window is built in `main.rs`), embedded UI folder
+│       ├── capabilities/default.json # Lets the window use Tauri core events (drag and drop)
+│       ├── icons/             # `icon.ico`, `icon.png`, `icon-source.svg` (regenerate with `scripts/make-icon.py`)
+│       ├── src/main.rs        # Tauri commands (settings, pick/describe files, `check_fit`, `hide`, `unlock`, `preview_entry`, `save_entries`, `analyze`), launch-argument photo, temp WebView2 profile, unlocked vault held in RAM only
+│       └── ui/                # Plain HTML, CSS and ES modules (no build step)
+│           ├── index.html, style.css (design system), pages.css (pages, dark and Discreet themes)
+│           ├── fonts/         # Fraunces and Plus Jakarta Sans (SIL OFL, licences included)
+│           └── js/            # core.js (`Flow` engine, modal), hide.js, open.js, tools.js (Photo lab, Settings, About), main.js (router, welcome card, idle lock)
 ├── crates/
 │   ├── ribbon-core/           # Core engine crate (zero UI dependencies)
 │   │   ├── Cargo.toml
@@ -149,7 +133,7 @@ flower-ribbon/
 | `crates/ribbon-eval/` | Quantitative evaluation library implementing RGB PSNR, 11×11 Gaussian SSIM, Chi-Square PoV, RS Steganalysis, JPEG `bpnzAC` + APP segment preservation checks, peak RSS tracking, file-size deltas, single-pass `evaluate_*_with_stego`, and BLAKE3 round-trip reporting. |
 | `apps/ribbon-cli/` | Headless CLI (`inspect`, `hide`, `hide-dual`, `ls`, `extract`, `eval`) with multi-file `--payload` / `--payload-dir`, `--allow-overflow`, `--only`, `--keep-timestamps`, `--mode png-v1\|png-v2\|png-v3\|png-v4`, `--experimental-cascade`, and JSON reporting. |
 | `tests/` | Cross-crate integration tests (`roundtrip_png`, `roundtrip_jpeg`, `vault_roundtrip`, `dual_vault`, `overflow_tail`, `experimental_cascade`), benchmarks (`bench_v1_vs_v2`), and 6-category security fault matrix (`fault_matrix`). |
-| `apps/ribbon-ui/` | Portable native Windows `x86_64` Slint `1.19` (`renderer-femtovg`) desktop app with `Palette.color-scheme` sync, `flower_ribbon_64.png` titlebar icon, 5-tab `Discreet Viewer Mode`, BOM-safe adjacent `ribbon-settings.json`, streaming `IEND`/`EOI` preview prefix loading, `O(1)` 64 KiB Zstd oversized budget checks (`tier == 5` Overflow banner & Dual-Ribbon guards), Cozy vs. Pro Lab modes, RAM Quick Notes, 4 PNG pills + `UX-8` Word-Ribbon generator, `"Surprise Me!"` theme dice, `"Try Demo Picture"`, Demo Keepsake, Vault File Manager, `640px` Keepsake Drawer, auto-lock, single-pass `Analyze`, and `Opt-1` launch routing. |
+| `apps/ribbon-app/` | Tauri 2 desktop app: Hide and Open wizards, Photo lab, Settings (portable `ribbon-settings.json`), About, Tea Party / Midnight Tea / Discreet themes, in-memory unlock and preview, drag and drop, launch-argument photo, idle lock. |
 | `scripts/` | `package-portable.ps1` release packager generating the zero-install portable Windows `.zip` (with `LICENSE-MIT` & `LICENSE-APACHE`) and `SHA256SUMS.txt`. |
 | `docs/architecture.md` | Crate dependency boundaries, 6-stage pipeline diagram, and 3-region bitstream contract. |
 | `docs/threat-model.md` | Protected assets, adversary mitigations, and non-goals. |
@@ -158,3 +142,14 @@ flower-ribbon/
 | `docs/plans/` | Modularized per-phase execution checklists (`v1` baseline: `README.md` + `phase-0` through `phase-6`). |
 | `README.md` / `INSTRUCTIONS.md` / `CODEMAP.md` / `LOG.md` / `PROJECT-SPECS.md` | Project overview, maintenance rules, codebase index, activity log, and authoritative specification. |
 | `samples/` | User-supplied local cover images (Baseline `SOF0` JPEGs + 8-bit RGB PNG conversions) and UTF-8 test payload `艦上LOYALTY.txt` (gitignored). |
+
+## v1.2 Tauri front end (`apps/ribbon-app`, `crates/ribbon-gui-core`)
+
+| Path | Purpose |
+|---|---|
+| `crates/ribbon-gui-core/src/lib.rs` | Front-end-neutral helpers (moved out of the retired Slint app): queue sources, "will it fit" budget, password strength and generator, streaming image reader, demo keepsake. `portable.rs` is the settings file; `wordlist.rs` the generator words. |
+| `apps/ribbon-app/src/main.rs` | Tauri commands (settings, pick/describe photos and files, `check_fit`, `hide`, `open_sample`, `unlock`, `preview_entry`, `save_entries`, `lock`, `analyze`). Holds the unlocked vault in process memory only. Creates the window with a WebView2 profile folder in the temp directory (no `%LOCALAPPDATA%` writes). |
+| `apps/ribbon-app/capabilities/default.json` | Lets the window use Tauri core events (drag and drop). |
+| `apps/ribbon-app/ui/index.html`, `style.css`, `pages.css` | Shell, design system (Tea Party), pages, dark and Discreet themes. |
+| `apps/ribbon-app/ui/js/core.js` | Shared helpers, modal, petals, and the `Flow` engine (stepper, stage, side panel, footer). |
+| `apps/ribbon-app/ui/js/hide.js`, `open.js`, `tools.js`, `main.js` | Hide wizard, Open wizard, Photo lab / Settings / About, router, welcome card and idle lock. |

@@ -8,3 +8,6 @@ Thumbs.db
 .idea/
 *.tmp
 /dist
+
+# Tauri generated schemas
+/apps/ribbon-app/gen/

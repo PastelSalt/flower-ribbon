@@ -35,7 +35,7 @@ Invoke-Step 'cargo clippy' { cargo clippy --workspace --all-targets -j 2 -- -D w
 Invoke-Step 'theme contrast' { python scripts\contrast-check.py }
 
 Write-Host "`n=== release-graph guard (test-fast-kdf must not ship) ===" -ForegroundColor Cyan
-foreach ($pkg in 'ribbon-cli', 'ribbon-ui') {
+foreach ($pkg in 'ribbon-cli', 'ribbon-app') {
     $tree = cargo tree -p $pkg -e normal,build,features 2>&1 | Out-String
     if ($tree -match 'test-fast-kdf') {
         throw "$pkg's non-dev dependency graph enables the weak test-fast-kdf feature. Remove it before building a release."

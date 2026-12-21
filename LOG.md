@@ -702,3 +702,133 @@
 * **Not done / known gaps:** the Open tab still shows the classic vault screen (Phase 3); no drag and drop from Explorer; onboarding card still shows the old flower mark and old wording ("Overflow Mode"); the JPEG path, "Write a note" and dark/Discreet themes were not clicked through in the new flow; fonts are still Georgia; keyboard-only and Narrator walkthrough not done.
 * **Files Changed:** `CREATED`: `ui/views/hide_flow.slint`, `scripts/make-icon.py`, `assets/{flower_ribbon_512.png,icon-source.svg}`. `MODIFIED`: `ui/app.slint`, `ui/components/ds.slint`, `src/main.rs`, `assets/{flower_ribbon.ico,flower_ribbon_64.png}`, `docs/plans/v1.2-ui-redesign.md`, `LOG.md`.
 * **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+
+### `[2026-12-21]` — v1.2 Phase 3: guided Open screen, welcome card
+* **Author / Contributor:** Claude Code (requested by PastelSalt)
+* **Category:** `Feature`
+* **Summary:** Phase 2 and the icon were committed as `97cf439`.
+  * **Guided Open screen** (`ui/views/open_flow.slint`, `OpenFlowView`): Photo, Password, Files. "Try the sample photo", Enter in the password box opens, a wait notice during the cooldown after a wrong password, tick-box file list with Select all / none, and "Save selected" / "Save all" in the footer. Uses the same properties and callbacks as the classic vault screen; "More tools (preview, add files, re-pack)..." opens the classic screen, which has a "Back to guided view" button.
+  * **Welcome card**: new logo and plain wording for the default (simple) mode. Discreet and pro wording are unchanged.
+  * **Checked by hand:** welcome card Try Demo, Next, Open with the demo password, file list with two files shown, buttons enabled. "Save selected" / "Save all" and a wrong password were NOT clicked.
+* **Checks & Results:** clippy `-D warnings` clean; `ribbon-ui` tests 23 passed (engine crates untouched since the last full run).
+* **Not done:** Narrator and keyboard-only pass; screenshots for the docs; README/CODEMAP update for the new screens; Discreet and dark themes in the new screens; bundled fonts (needs download approval).
+* **Files Changed:** `CREATED`: `ui/views/open_flow.slint`. `MODIFIED`: `ui/app.slint`, `ui/views/onboarding.slint`, `docs/plans/v1.2-ui-redesign.md`, `LOG.md`.
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+
+### `[2026-12-21]` — v1.2 consistency pass
+* **Author / Contributor:** Claude Code (requested by PastelSalt: "ui looks terrible and inconsistent")
+* **Category:** `Fix`
+* **Summary:** Photo lab, Settings and About still had the old look next to the new guided screens. Page titles now use the same serif 28 px style, section headings use the serif 20 px style with plain names (Appearance, Privacy and safety, Hiding engine, Saving your settings, Report), page padding is 24 px everywhere, the Tools menu closes after a choice and the Tools button is highlighted while a Tools page is open. The summary rail lines up with the first card, and the photo drop zone is taller so step 1 is not mostly empty.
+* **Checks & Results:** clippy `-D warnings`, `ribbon-ui` tests and contrast script passed. Looked at Hide step 1, Photo lab and Settings (Settings only before the final padding change). About, the dark theme and the inside cards of Settings (switch rows, theme studio) were not restyled or checked.
+* **Files Changed:** `MODIFIED`: `ui/app.slint`, `ui/views/{settings,about,analyze,hide_flow,open_flow}.slint`, `LOG.md`.
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+
+### `[2026-12-21]` — v1.2 restyle: custom controls, soft surfaces
+* **Author / Contributor:** Claude Code (requested by PastelSalt: "all of it ... looks like a java ui")
+* **Category:** `Feature`
+* **Summary:** The "Java" look came from the stock Slint form widgets, thin boxed outlines, 4-6 px corners, tiny text and beige-on-beige surfaces. Changes:
+  * New `components/controls.slint` with our own `LineEdit`, `TextEdit`, `Switch`, `CheckBox`, `ComboBox` (popup list) and `SpinBox` (minus / plus). Same names and properties as the std ones, so views only changed their import.
+  * Radii now 20 px (cards) and 12 px (controls) instead of 6 / 4 px. This deliberately departs from the squarer v1.1 Mami spec.
+  * Cards have no outline and use a soft shadow; buttons are pills, secondary buttons are tonal (no outline); the top bar and the bottom action bar are white surfaces with a shadow; the canvas is a deeper cream (`#f7efdf`, contrast script updated).
+  * Drop zone is a white card with a gold arrow badge; summary rail aligned; text floor is 12 px; Settings rows use the 15 px / 13 px scale; empty accent-swatch row hidden.
+* **Checked by hand:** Hide step 1, Settings (top part), welcome card, Open files step. Fixed misaligned checkbox rows found on the way.
+* **Checks & Results:** clippy `-D warnings`, `ribbon-ui` tests, contrast script passed.
+* **Not done / known gaps:** lower half of Settings, About, Photo lab, Hide steps 2-4, the classic (advanced) screens and the dark and Discreet themes were not looked at after this change; some may still show spacing or colour slips. Switches have the generic spoken name "Switch". Fonts are still Georgia and the system font.
+* **Files Changed:** `CREATED`: `ui/components/controls.slint`. `MODIFIED`: `ui/theme.slint`, `ui/components/{widgets,ds}.slint`, `ui/views/*.slint`, `scripts/contrast-check.py`, `LOG.md`.
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+
+### `[2026-12-21]` — v1.2 fonts, wizard card, new icon
+* **Author / Contributor:** Claude Code (requested by PastelSalt: "still looks terrible", downloads approved)
+* **Category:** `Feature`
+* **Summary:**
+  * **Fonts bundled** (owner approved the download): Plus Jakarta Sans (body) and Fraunces (headings), both SIL OFL, in `apps/ribbon-ui/assets/fonts/` with licence texts and a README. Loaded with `import` in `app.slint`; `default-font-family` set on the window. Variable weights render (bold titles and labels look right).
+  * **Layout:** Hide and Open steps now sit in one large white wizard card (`WizardCard` in `ds.slint`) with the step content on the left and a tinted "Your choices" panel on the right, instead of loose boxes floating on the beige page.
+  * **New icon:** a cream five-petal flower with a keyhole centre and two dark ribbon streamers on a warm gold tile (the earlier bow with glow is gone). `scripts/make-icon.py` regenerates the .ico (16-256), 64 and 512 px PNGs and the SVG.
+* **Checked by hand:** Hide step 1 in the running app. The Open screen, Settings, About, Photo lab and Hide steps 2-4 were not looked at after the layout change.
+* **Checks & Results:** clippy `-D warnings`, `ribbon-ui` tests, contrast script passed.
+* **Files Changed:** `CREATED`: `assets/fonts/*`. `MODIFIED`: `ui/app.slint`, `ui/gallery.slint`, `ui/theme.slint`, `ui/components/ds.slint`, `ui/views/{hide_flow,open_flow}.slint`, `scripts/make-icon.py`, `assets/flower_ribbon*`, `assets/icon-source.svg`, `LOG.md`.
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+
+### `[2026-12-21]` — v1.2 pivot: Tauri front end prototype (Hide wizard)
+* **Author / Contributor:** Claude Code (requested by PastelSalt: "research how to do a UI in Rust... replace Slint if necessary" -> "go with tauri")
+* **Category:** `Feature`
+* **Summary:**
+  * **Why:** the Slint redesigns still read as a toolkit look. Research (ruststudio comparison, 2025 Rust GUI survey) pointed to a web front end in Tauri 2 for a designed look; WebView2 ships with Windows 11.
+  * **New crate `crates/ribbon-gui-core`:** the Slint-free helpers copied from `apps/ribbon-ui/src/state.rs` (queue sources, fit/budget calculation, password strength and generator, streaming image reader, wordlist). The original stays until the Slint app is retired.
+  * **New app `apps/ribbon-app` (Tauri 2):** Rust commands `pick_cover`, `cover_from_path`, `pick_files`, `files_from_paths`, `check_fit`, `password_strength`, `generate_password`, `pick_output`, `hide`, `reveal`. The page never gets file contents, only paths and small summaries; the hide job runs on a blocking worker thread; the password is wiped after use. `ribbon-core` and the file format are untouched.
+  * **UI (`apps/ribbon-app/ui`, plain HTML/CSS/JS, no build step):** Tea Party design system (Fraunces + Plus Jakarta Sans, bundled), top bar, stepper, one wizard card with a "Your choices" side panel that also holds the live "Will it fit?" meter, eyebrow + heading + lede hierarchy, drop zones with drag and drop, password strength bars, optional hiding quality, success screen with falling petals. Motion: direction-aware staggered step transitions, tick pop, shimmering meter, hover lift, button nudge when a step becomes ready, Enter = next, Esc = back, reduced-motion respected.
+  * **Not done yet:** Open flow, Tools (Settings, About, Photo lab), Discreet/Midnight themes, Quick Notes via a proper dialog (uses a basic prompt), accessibility walkthrough.
+* **Checked by hand:** photo pick -> Files -> add file -> Password screens in the running app (real engine capacity and fit values came back). The password strength typing, Save step, final hide and success screen were NOT clicked through (app window focus blocked background control).
+* **Checks & Results:** `cargo clippy -p ribbon-app -p ribbon-gui-core -D warnings` clean. No Rust tests added yet for the new crates.
+* **Files Changed:** `CREATED`: `crates/ribbon-gui-core/*`, `apps/ribbon-app/*`. `MODIFIED`: `Cargo.toml`, `Cargo.lock`, `LOG.md`.
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+
+### `[2026-12-21]` — v1.2 Tauri app: the rest (Open, Tools, themes)
+* **Author / Contributor:** Claude Code (requested by PastelSalt: "passable. now do the rest")
+* **Category:** `Feature`
+* **Summary:**
+  * **Open wizard** (Photo, Password, Files): drop or pick a photo, "Try the sample photo" (built in memory, password `ribbon`), wrong-password message with the growing cooldown, tick list with an in-memory preview (text, images, binary info), Save selected (never overwrites: `name (1).ext`), Lock it again. Idle lock and lock-when-hidden follow the settings.
+  * **Tools:** Photo lab (drop a photo and a file, full hide and open round trip in memory, plain-English verdict, before/after slider, metric cards), Settings (theme, reduced motion, Discreet mode, remove dates, idle lock, quality, compression, size limit, welcome card, save or remove the portable `ribbon-settings.json`), About (what it does and does not do).
+  * **Themes:** Tea Party (light), Midnight Tea (dark), Discreet (neutral blue-grey with neutral wording), reduced motion.
+  * **Welcome card** with "Try the sample photo"; notes use a proper dialog instead of the browser prompt.
+  * **Privacy fix:** WebView2 would have kept its profile in `%LOCALAPPDATA%`, which breaks the "no AppData writes" promise. The window is now created with a profile folder in the temp directory, wiped at start and exit.
+  * **Bug found by testing:** with no capability file Tauri blocked event use, so drag and drop would have silently failed. Added `capabilities/default.json`.
+  * **Code:** `ui/js` split into ES modules (`core.js` Flow engine, `hide.js`, `open.js`, `tools.js`, `main.js`); `ribbon-gui-core` gained `portable.rs` and the demo keepsake; the backend gained settings, open, save and analyze commands.
+* **Checked by hand:** drove the real app through WebView2's local debug port (script outside the repo): welcome card, Hide steps 1-4, a real hide through the backend, Open with a wrong then right password, file list, text preview, lock, sample photo, Photo lab result, Settings, About, dark theme, Discreet mode in light and dark. Screens looked right in all of them.
+* **Not checked:** native file dialogs for Save selected, Save as and the Photo lab pickers (backend code only, `free_destination` unit tested); JPEG photos through Open and the lab; a high-DPI or small window; keyboard-only and Narrator walkthrough; the Discreet coaching copy from the Rust budget still uses the standard wording.
+* **Checks & Results:** `cargo clippy -p ribbon-app -p ribbon-gui-core --all-targets -D warnings` clean; `ribbon-gui-core` 6 tests and `ribbon-app` 5 tests pass. Full workspace test run not repeated.
+* **Files Changed:** `CREATED`: `apps/ribbon-app/ui/js/*`, `ui/pages.css`, `capabilities/default.json`. `MODIFIED`: `apps/ribbon-app/src/main.rs`, `ui/index.html`, `Cargo.toml` files, `crates/ribbon-gui-core/*`, `README.md`, `CODEMAP.md`, `.gitignore`, `LOG.md`. `DELETED`: `ui/app.js` (replaced by modules).
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+
+### `[2026-12-21]` — v1.2: Slint app replaced by the Tauri app
+* **Author / Contributor:** Claude Code (requested by PastelSalt: "Replace Slint")
+* **Category:** `Refactor`
+* **Summary:**
+  * **Removed** `apps/ribbon-ui` (26 tracked files plus the uncommitted v1.2 Slint work: Open flow, custom controls, fonts) and the `slint`, `slint-build`, `arboard`, `winresource` and `zune-jpeg` workspace dependencies. The committed Slint history stays in git.
+  * `ribbon-gui-core` now owns the shared logic, including the tests moved from `state.rs` (20 pass; the three that only exercised Slint image types were dropped).
+  * **Launch argument kept:** `Flower Ribbon.exe photo.png` (or dropping a photo on the exe) opens at the password step, like the old `Opt-1`. Verified.
+  * **Release build:** the `tauri` dependency now has `custom-protocol`, so release builds embed the UI instead of looking for a dev server. `package-portable.ps1` now builds `ribbon-app` and ships `Flower Ribbon.exe`; `check.ps1` guards `ribbon-app`; `make-icon.py` writes into `apps/ribbon-app`; an `experimental-cascade` feature was added to `ribbon-app` so the script's flag still resolves.
+  * **Contrast gate rewritten** to read the real CSS tokens for all four themes. It found two failures in the new UI, both fixed: light `--line-strong` (outlines, 2.04:1, now `#9c8250`) and Discreet gold behind white text (4.28:1, now `#4f6fa5`).
+  * Docs: README, CODEMAP, CHANGELOG (Unreleased v1.2), PROJECT-SPECS (note that section 11 is the old toolkit).
+  * Deleted the leftover `%LOCALAPPDATA%\dev.pastelsalt.flowerribbon` folder from my first prototype runs; later runs write nothing there.
+* **Checks & Results:** `cargo clippy --workspace --all-targets -D warnings` clean, `cargo test --workspace` all pass, contrast check passes, launch argument verified through the debug port.
+* **Not done:** a release build (`package-portable.ps1`) was not run, so `Flower Ribbon.exe`, its size and the WebView2 behaviour in release are unverified; Windows 10 without WebView2 is untested; keyboard and Narrator walkthrough; native file dialogs.
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+
+### `[2026-12-21]` — v1.2: Moeko Works credit and logo, UI polish
+* **Category:** `Feature`
+* **Summary:**
+  * Added the Moeko Works logo (`ui/brand/moekoworks-logo.svg`, copied from the portfolio repo's `public/brand`) in the top bar ("Flower Ribbon by Moeko Works"), the About page, and the welcome card. It is hidden in Discreet mode (top bar). Dark themes put it on a light pill so it stays readable. The `tauri.conf.json` bundle now names Moeko Works as publisher and copyright holder.
+  * The wizard card now stretches down to the footer so nothing floats in empty space.
+  * Keyboard: Tools menu opens with focus on its first item, arrow keys move, Esc closes and returns focus; dialogs keep Tab focus inside; settings switches expose `role="switch"`.
+  * While locking or opening, the footer explains the pause ("slow on purpose") instead of going blank.
+  * Fit meter and Discreet wording are re-checked on startup so a saved Discreet or compression setting is reflected immediately.
+* **Checks & Results:** clippy `-D warnings` clean for `ribbon-app`, contrast check passes, scripted end-to-end run (hide, wrong and right password, preview, lock, sample, Photo lab) passes, screenshots of top bar, About, welcome and dark theme reviewed.
+* **Not done:** keyboard and Narrator walkthrough with a real screen reader; release build.
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+* **Header reorganised (same day):** the name now carries a "Free steganography tool" tagline underneath, and the Moeko Works credit moved to the right ("Made by [logo]", divider, links to About) next to Tools. Tagline and credit hide in Discreet mode; below 1000 px the "Made by" text drops, below 820 px both hide. Checked in light and dark.
+
+
+### `[2026-12-21]` — Tauri app audit and fixes (`docs/audit-v1.2-tauri-app.md`)
+* **Category:** `Audit` + `Fix`
+* **Summary:** Audited layout (5 window sizes), accessibility (all pages), every Rust command and the front end, then fixed all findings in one pass: strict CSP (was `null`); `open_folder` and `reveal` no longer launch files; the vault is locked on every page start; no whole-file read before the size check on covers; right-click menu, F5, Ctrl+R/P/U/S and Ctrl+wheel zoom blocked; Discreet mode now also changes the native window title, header name and hides every Moeko Works credit; compact spacing so the "Will it fit?" panel is fully visible at 1100x740; Esc in a field no longer goes back a step; the stage is no longer `aria-live` (focus moves to the step heading instead); high-contrast (`forced-colors`) styles; a message when folders are dropped.
+* **Checks & Results:** clippy `-D warnings` clean; scripted end-to-end run passes; verified in the running app: no CSP violations, native title switches to "Notes" and back, meter above the footer, Esc stays in a password field, context menu blocked, folder toast shown.
+* **Not done:** release build (CSP and `custom-protocol` are only exercised in debug so far), screen-reader pass, taskbar icon in Discreet mode.
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+* **Back/Next bar moved into the card (same day):** the full-width footer is now a slim row inside the wizard card, under the step, so it no longer dominates the window. The router moves it into the active page's card. Scripted run still passes.
+
+* **Back/Next moved again (same day):** now at the top of the "Your choices" side panel (buttons side by side, hint line under them), above the choices. The footer bar is gone from the window. Scripted run passes.
+
+* **Clipped UI fixed (same day):** buttons in the side panel now wrap onto separate full-width rows when their labels are long ("Lock it again" / "Save selected (2)" were cut off), and file names in the opened-files list wrap instead of ending in an ellipsis. A scan of every step of both wizards plus Photo lab, Settings and About at 1100 and 880 px found no other clipped or overflowing text.
+
+* **Note dialog redesigned (same day):** wider dialog with full-width fields, an optional name (cleaned to a plain .txt file name), a taller note box with a live character count, Add disabled until there is text, Ctrl+Enter to add, focus lands in the note box, Discreet-safe wording.
+
+* **Notes are editable (same day):** each note row has a pencil button that reopens the note dialog with its name and text filled in ("Save changes"); Cancel keeps the original. The row now shows the character count instead of a second "Note" label. Tested in a separate build so a running window was not disturbed.
+
+
+### `[2026-12-21]` — Quality-of-life batch
+* **Category:** `Feature`
+* **Summary:** Test-open on the done screen (type the password again; nothing saved) via new `verify_output`; undo toast after removing a file; Caps Lock warning on both password fields; Copy button for passwords that clears the clipboard after 30 s; save dialog suggests `photo (copy).png` (neutral name in Discreet) and every dialog opens in the folder used last; window size remembered (`window_width`/`window_height`, written at exit only when `ribbon-settings.json` already exists); shortcuts Ctrl+O/N/S/L, `?` help list, Ctrl+V pastes text as a note; a drop from Settings or About starts a hide; files can be renamed inside the photo and reordered before saving; done screen gets Copy path and a sharing warning; locking shows elapsed seconds and a Cancel button (`cancel_hide`: a cancelled run is numbered and can never write its file later).
+* **Checks & Results:** clippy `-D warnings` clean, tests pass, scripted run of every new control passes; rename, password check and cancel verified through the real commands.
+* **Not done:** native save dialog default name and last-folder memory, and window-size memory, were not exercised (they need a real dialog / settings file); compare-with-original on the done screen and opening a file in its default app were left out on purpose (disk write).
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)

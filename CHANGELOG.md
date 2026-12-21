@@ -4,6 +4,10 @@ All notable milestones of **Flower Ribbon** (`PastelSalt`) are documented below.
 
 ---
 
+## Unreleased (v1.2)
+- **New desktop app:** the Slint `ribbon-ui` is replaced by `ribbon-app`, a Tauri 2 app with a web-style interface (Hide and Open wizards, Photo lab, Settings, About, Tea Party / Midnight Tea / Discreet themes, drag and drop, bundled Fraunces and Plus Jakarta Sans fonts). The engine, CLI and file format (`FORMAT_VERSION = 1`) are unchanged; v1.0.0 files still open. The executable is now `Flower Ribbon.exe` and needs the WebView2 runtime. Settings stay in the optional `ribbon-settings.json` next to the exe, and the app still writes no Registry or AppData entries.
+- New app icon (flower with a keyhole and ribbon streamers).
+
 ## `v1.0.0` — Stable Release
 - First stable release (`FORMAT_VERSION = 1`, `RibbonVault` v1), promoting the audited `v1.0.0-rc.1` baseline to GA with zero-install portable Windows `x86_64` binaries (`+crt-static`, `ribbon-ui.exe` + `ribbon-cli.exe`), `PNG v1–v4`, Baseline JPEG (`UERD + Wet-Paper STC`), opt-in `Dual-Ribbon`, unlimited `AppendedTail = 0x20` overflow mode, and 5-tab `Discreet Viewer Mode`.
 

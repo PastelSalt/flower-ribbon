@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flower Ribbon</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="pages.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <img class="mark" src="logo.png" alt="" width="36" height="36">
+      <div class="brand-text"><span class="brand-name" id="brand-name">Flower Ribbon</span><span class="tagline">Free steganography tool</span></div>
+    </div>
+    <nav class="tabs" aria-label="Main">
+      <button class="tab" data-page="hide" aria-current="page">Hide a file</button>
+      <button class="tab" data-page="open" aria-current="false">Open a photo</button>
+    </nav>
+    <a class="credit" href="#about" id="credit" title="About Flower Ribbon"><span>Made by</span><img src="brand/moekoworks-logo.svg" alt="Moeko Works" height="30"></a>
+    <div class="tools-wrap">
+      <button class="btn btn-quiet" id="tools" aria-haspopup="menu" aria-expanded="false">Tools <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div class="menu" id="tools-menu" role="menu">
+        <button role="menuitem" data-page="lab"><b>Photo lab</b><span>See how visible the change is</span></button>
+        <button role="menuitem" data-page="settings"><b>Settings</b><span>Theme, privacy and quality</span></button>
+        <button role="menuitem" data-page="about"><b>About</b><span>What it does, and what it does not</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="page" id="page-hide">
+      <div class="page-head"><h1 class="f-title"></h1><ol class="stepper f-stepper" aria-label="Progress"></ol></div>
+      <div class="wizard f-wizard"><div class="f-main"><div class="stage f-stage"></div></div><aside class="summary f-summary" aria-label="Your choices"><div class="f-actions"></div><div class="f-sumbody"></div></aside></div>
+    </section>
+    <section class="page" id="page-open" hidden>
+      <div class="page-head"><h1 class="f-title"></h1><ol class="stepper f-stepper" aria-label="Progress"></ol></div>
+      <div class="wizard f-wizard"><div class="f-main"><div class="stage f-stage"></div></div><aside class="summary f-summary" aria-label="Your choices"><div class="f-actions"></div><div class="f-sumbody"></div></aside></div>
+    </section>
+    <section class="page" id="page-lab" hidden></section>
+    <section class="page" id="page-settings" hidden></section>
+    <section class="page" id="page-about" hidden></section>
+  </main>
+
+  <footer class="actionbar" id="actionbar">
+    <p class="hint" id="hint" aria-live="polite"></p>
+    <div class="actions">
+      <button class="btn btn-soft btn-lg" id="back">Back</button>
+      <button class="btn btn-primary btn-lg" id="next">Next</button>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
