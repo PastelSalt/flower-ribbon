@@ -1,0 +1,461 @@
+// v1.2 guided "Hide" screen: four steps (Photo, Files, Password, Save), one primary button,
+// a summary rail, and expert controls tucked into "More options". It keeps the same data and
+// callbacks as the classic HideView, so the Rust side did not have to change.
+import { LineEdit, ScrollView, TextEdit } from "std-widgets.slint";
+// ScrollView content-width replaces the deprecated viewport-width.
+import { PackFileItem, RibbonTheme, SummaryItem } from "../theme.slint";
+import { RibbonButton, RibbonIconButton } from "../components/widgets.slint";
+import { DropZone, FitMeter, HelperText, MoreOptions, Notice, PageTitle, PrimaryButton, StepIndicator, SuccessCard, SummaryRail } from "../components/ds.slint";
+
+export component HideFlowView inherits Rectangle {
+    in property <bool> busy: false;
+    in property <string> cover-path;
+    in property <bool> cover-is-jpeg: false;
+    in property <string> cover-info;
+    in property <image> cover-preview;
+    in property <bool> has-cover-preview: false;
+    in property <[PackFileItem]> pack-files: [];
+    in-out property <bool> note-composer-open: false;
+    in-out property <string> note-title: "note.txt";
+    in-out property <string> note-body: "";
+    in property <string> output-path;
+    in property <string> last-output-path;
+    in-out property <string> password;
+    in-out property <bool> password-visible: false;
+    in property <int> password-strength: 0;
+    in property <string> password-label: "";
+    in-out property <int> png-mode: 0;
+    in property <int> budget-tier: 0;
+    in property <float> budget-ratio: 0.0;
+    in property <string> budget-label;
+    in property <string> budget-coaching-tip;
+    in property <int> status-kind: 0;
+    in property <string> status-message;
+
+    callback pick-cover();
+    callback add-pack-files();
+    callback add-hide-note(string, string);
+    callback remove-pack-file(int);
+    callback clear-pack-files();
+    callback pick-output();
+    callback password-edited(string);
+    callback generate-password();
+    callback quality-changed();
+    callback run-hide();
+    callback reveal-in-explorer(string);
+    callback open-classic();
+    // Implemented in Rust: the last part of a path (the file name).
+    pure callback file-label(string) -> string;
+
+    in-out property <int> step: 0;
+    in-out property <bool> done-dismissed: false;
+
+    property <bool> discreet: RibbonTheme.discreet-mode;
+    property <bool> has-cover: root.cover-path != "";
+    property <bool> has-files: root.pack-files.length > 0;
+    property <bool> has-password: root.password != "";
+    property <bool> has-output: root.output-path != "";
+    property <bool> overflow: root.budget-tier == 5;
+    property <bool> finished: root.last-output-path != "" && root.status-kind == 1 && !root.done-dismissed && !root.busy;
+    // Furthest step the user may jump to, given what has been chosen so far.
+    property <int> reachable: !root.has-cover ? 0 : !root.has-files ? 1 : !root.has-password ? 2 : 3;
+    property <bool> can-next: root.step == 0 ? root.has-cover
+        : root.step == 1 ? root.has-files
+        : root.step == 2 ? root.has-password : false;
+    property <bool> can-hide: !root.busy && root.has-cover && root.has-files && root.has-password && root.has-output;
+
+    // A new job always shows its own result, even when it saves to the same path as the last one.
+    changed busy => {
+        if (root.busy) { root.done-dismissed = false; }
+    }
+
+    VerticalLayout {
+        // ---- Header --------------------------------------------------------------------------
+        VerticalLayout {
+            padding-left: 24px;
+            padding-right: 24px;
+            padding-top: 18px;
+            padding-bottom: 8px;
+            spacing: 10px;
+            PageTitle {
+                text: root.finished ? (root.discreet ? "Export finished" : "Hidden safely")
+                    : root.discreet ? "Export an image" : "Hide files inside a photo";
+            }
+            if !root.finished : StepIndicator {
+                steps: root.discreet ? ["Image", "Files", "Passphrase", "Save"] : ["Photo", "Files", "Password", "Save"];
+                current: root.step;
+                reachable: root.reachable;
+                jump(i) => { root.step = i; }
+            }
+        }
+
+        // ---- Body ----------------------------------------------------------------------------
+        ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+
+            if root.finished : VerticalLayout {
+                padding: 24px;
+                padding-top: 8px;
+                SuccessCard {
+                    title: root.discreet ? "Export complete" : "All done";
+                    detail: root.discreet ? root.status-message
+                        : root.overflow ? "Your files were attached after the photo and locked with your password. The new file is larger than the original, so keep that in mind when sharing it."
+                        : "Your files are now inside the new photo and locked with your password. Keep the password safe: it cannot be recovered.";
+                    path: root.last-output-path;
+                    show-folder => { root.reveal-in-explorer(root.last-output-path); }
+                    again => {
+                        root.clear-pack-files();
+                        root.step = 0;
+                        root.done-dismissed = true;
+                    }
+                }
+            }
+
+            if !root.finished : HorizontalLayout {
+                padding: 24px;
+                padding-top: 8px;
+                spacing: 20px;
+
+                VerticalLayout {
+                    horizontal-stretch: 2;
+                    min-width: 0px;
+                    spacing: 14px;
+                    alignment: start;
+
+                    // Step 1: photo
+                    if root.step == 0 : VerticalLayout {
+                        spacing: 14px;
+                        HelperText {
+                            text: root.discreet ? "Choose the image that will carry the files."
+                                : "Pick the photo that will carry your files. Nobody looking at it will see any change.";
+                        }
+                        DropZone {
+                            title: root.discreet ? "Choose an image" : "Choose your photo";
+                            hint: "PNG or JPEG. Click to browse your files.";
+                            filled: root.has-cover;
+                            filled-title: root.file-label(root.cover-path);
+                            filled-detail: root.cover-info;
+                            preview: root.cover-preview;
+                            has-preview: root.has-cover-preview;
+                            enabled: !root.busy;
+                            browse => { root.pick-cover(); }
+                        }
+                    }
+
+                    // Step 2: files
+                    if root.step == 1 : VerticalLayout {
+                        spacing: 12px;
+                        HelperText {
+                            text: root.discreet ? "Add the files to include, or write a note."
+                                : "Add the files you want to hide. You can also write a short note instead.";
+                        }
+                        DropZone {
+                            compact: true;
+                            title: root.has-files ? "Add more files" : "Choose files to hide";
+                            hint: "Any type of file. Click to browse.";
+                            enabled: !root.busy;
+                            browse => { root.add-pack-files(); }
+                        }
+                        for item[idx] in root.pack-files : Rectangle {
+                            height: 40px;
+                            border-radius: RibbonTheme.radius-control;
+                            background: RibbonTheme.bg-card;
+                            border-width: 1px;
+                            border-color: RibbonTheme.border-soft;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 6px;
+                                spacing: 10px;
+                                Text {
+                                    text: item.name;
+                                    font-size: RibbonTheme.fs-body;
+                                    color: RibbonTheme.text-primary;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: item.size-text;
+                                    font-size: RibbonTheme.fs-small;
+                                    color: RibbonTheme.text-secondary;
+                                    vertical-alignment: center;
+                                }
+                                RibbonIconButton {
+                                    y: (parent.height - self.height) / 2;
+                                    enabled: !root.busy;
+                                    label: "Remove " + item.name;
+                                    clicked => { root.remove-pack-file(idx); }
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            RibbonButton {
+                                label: root.note-composer-open ? "Close note" : "Write a note instead";
+                                primary: false;
+                                enabled: !root.busy;
+                                clicked => { root.note-composer-open = !root.note-composer-open; }
+                            }
+                        }
+                        if root.note-composer-open : Rectangle {
+                            border-radius: RibbonTheme.radius-card;
+                            background: RibbonTheme.bg-card-soft;
+                            border-width: 1px;
+                            border-color: RibbonTheme.accent-pink;
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 8px;
+                                LineEdit {
+                                    placeholder-text: "Note name, for example note.txt";
+                                    enabled: !root.busy;
+                                    text <=> root.note-title;
+                                }
+                                TextEdit {
+                                    height: 90px;
+                                    enabled: !root.busy;
+                                    wrap: word-wrap;
+                                    text <=> root.note-body;
+                                }
+                                HorizontalLayout {
+                                    alignment: end;
+                                    RibbonButton {
+                                        label: "Add note";
+                                        enabled: !root.busy && root.note-body != "";
+                                        clicked => { root.add-hide-note(root.note-title, root.note-body); }
+                                    }
+                                }
+                            }
+                        }
+                        FitMeter {
+                            state: root.budget-tier == 1 ? 1
+                                : (root.budget-tier == 2 || root.budget-tier == 3) ? 2
+                                : root.budget-tier == 4 ? 3
+                                : root.budget-tier == 5 ? 4 : 0;
+                            ratio: root.budget-ratio;
+                            title: root.has-cover && root.has-files ? root.budget-label : "Add a file to see if it fits";
+                            detail: root.has-cover && root.has-files && !root.overflow ? root.budget-coaching-tip : "";
+                        }
+                        if root.overflow : Notice {
+                            kind: 1;
+                            title: root.discreet ? "The saved file will be larger than the original"
+                                : "These files are bigger than this photo can hide inside";
+                            text: root.discreet ? root.budget-coaching-tip
+                                : "Flower Ribbon will attach them after the photo instead. They stay locked with your password, but the saved file will be much bigger than the original, which anyone comparing sizes would notice. You can choose a bigger photo, or just continue.";
+                            RibbonButton {
+                                label: "Choose a different photo";
+                                primary: false;
+                                clicked => { root.step = 0; }
+                            }
+                        }
+                        if root.status-kind == 2 && root.status-message != "" : Notice {
+                            kind: 2;
+                            title: "Something needs attention";
+                            text: root.status-message;
+                        }
+                    }
+
+                    // Step 3: password
+                    if root.step == 2 : VerticalLayout {
+                        spacing: 12px;
+                        HelperText {
+                            text: root.discreet ? "Choose a passphrase. You will need it to open the file again."
+                                : "Choose a password. You will need exactly this password to get your files back.";
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            LineEdit {
+                                horizontal-stretch: 1;
+                                font-size: RibbonTheme.fs-body;
+                                placeholder-text: "Type a password you will remember";
+                                input-type: root.password-visible ? InputType.text : InputType.password;
+                                enabled: !root.busy;
+                                text <=> root.password;
+                                edited(val) => { root.password-edited(val); }
+                            }
+                            RibbonButton {
+                                label: root.password-visible ? "Hide" : "Show";
+                                primary: false;
+                                btn-height: 32px;
+                                min-width: 64px;
+                                clicked => { root.password-visible = !root.password-visible; }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            RibbonButton {
+                                min-width: 150px;
+                                label: "Make one for me";
+                                primary: false;
+                                enabled: !root.busy;
+                                clicked => { root.generate-password(); }
+                            }
+                            Text {
+                                text: root.password-label;
+                                font-size: RibbonTheme.fs-small;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                                color: root.password-strength >= 4 ? RibbonTheme.status-green
+                                    : root.password-strength >= 3 ? RibbonTheme.status-yellow
+                                    : RibbonTheme.text-secondary;
+                            }
+                        }
+                        Notice {
+                            kind: 1;
+                            title: "Write it down somewhere safe";
+                            text: "If you forget this password, nobody can get your files back. Not even us.";
+                        }
+                    }
+
+                    // Step 4: save
+                    if root.step == 3 : VerticalLayout {
+                        spacing: 12px;
+                        HelperText {
+                            text: root.discreet ? "Check the details, then export."
+                                : "Last step. Your original photo is never changed: a new copy is saved.";
+                        }
+                        Rectangle {
+                            height: 64px;
+                            border-radius: RibbonTheme.radius-card;
+                            background: RibbonTheme.bg-card;
+                            border-width: 1px;
+                            border-color: RibbonTheme.border-soft;
+                            HorizontalLayout {
+                                padding: 12px;
+                                spacing: 12px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 2px;
+                                    Text {
+                                        text: "Saved copy";
+                                        font-size: RibbonTheme.fs-small;
+                                        color: RibbonTheme.text-secondary;
+                                    }
+                                    Text {
+                                        text: root.has-output ? root.file-label(root.output-path) : "Choose where to save";
+                                        font-size: RibbonTheme.fs-body;
+                                        font-weight: 600;
+                                        color: RibbonTheme.text-primary;
+                                        overflow: elide;
+                                    }
+                                }
+                                RibbonButton {
+                                    y: (parent.height - self.height) / 2;
+                                    label: "Change";
+                                    primary: false;
+                                    enabled: !root.busy;
+                                    clicked => { root.pick-output(); }
+                                }
+                            }
+                        }
+                        if root.overflow : Notice {
+                            kind: 1;
+                            title: "The saved file will be much bigger";
+                            text: "Your files are larger than this photo can hide inside, so they are attached after it. They stay locked.";
+                        }
+                        if root.status-kind == 2 && root.status-message != "" : Notice {
+                            kind: 2;
+                            title: "Could not finish";
+                            text: root.status-message;
+                        }
+                        MoreOptions {
+                            title: "More options";
+                            HelperText { text: root.cover-is-jpeg ? "Quality mode only applies to PNG photos." : "Quality: how carefully your files are blended into the photo."; }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                for label[idx] in ["Fastest", "Balanced", "Stealthiest", "Alternate"] : RibbonButton {
+                                    label: label;
+                                    primary: root.png-mode == idx;
+                                    enabled: !root.busy && !root.cover-is-jpeg;
+                                    min-width: 90px;
+                                    clicked => { root.png-mode = idx; root.quality-changed(); }
+                                }
+                            }
+                            RibbonButton {
+                                label: "Decoy vault (advanced)...";
+                                primary: false;
+                                enabled: !root.busy;
+                                clicked => { root.open-classic(); }
+                            }
+                        }
+                    }
+                }
+
+                // ---- Right rail: what you have so far ------------------------------------------
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    min-width: 220px;
+                    max-width: 300px;
+                    alignment: start;
+                    SummaryRail {
+                        title: "Your choices";
+                        items: [
+                            { label: root.discreet ? "Image" : "Photo", value: root.has-cover ? root.file-label(root.cover-path) : "", done: root.has-cover },
+                            { label: "Files", value: root.has-files ? root.pack-files.length + (root.pack-files.length == 1 ? " item" : " items") : "", done: root.has-files },
+                            { label: root.discreet ? "Passphrase" : "Password", value: root.has-password ? "Set" : "", done: root.has-password },
+                            { label: "Saved copy", value: root.has-output ? root.file-label(root.output-path) : "", done: root.has-output },
+                        ];
+                    }
+                }
+            }
+        }
+
+        // ---- Footer: the one obvious action --------------------------------------------------
+        if !root.finished : Rectangle {
+            height: 72px;
+            background: RibbonTheme.bg-sidebar;
+            border-width: 1px;
+            border-color: RibbonTheme.border-soft;
+            HorizontalLayout {
+                padding-left: 24px;
+                padding-right: 24px;
+                spacing: 12px;
+                Text {
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    font-size: RibbonTheme.fs-small;
+                    color: RibbonTheme.text-secondary;
+                    overflow: elide;
+                    text: root.busy ? (root.discreet ? "Working..." : "Working on it. This can take a moment for large files...")
+                        : root.step == 0 && !root.has-cover ? "Choose a photo to continue"
+                        : root.step == 1 && !root.has-files ? "Add at least one file or note to continue"
+                        : root.step == 2 && !root.has-password ? "Type a password to continue"
+                        : root.step == 3 && !root.has-output ? "Choose where to save the new photo" : "";
+                }
+                VerticalLayout {
+                    alignment: center;
+                    RibbonButton {
+                        label: "Back";
+                        primary: false;
+                        btn-height: 48px;
+                        label-size: 15px;
+                        enabled: root.step > 0 && !root.busy;
+                        clicked => { root.step -= 1; }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    if root.step < 3 : PrimaryButton {
+                        label: "Next";
+                        enabled: root.can-next && !root.busy;
+                        clicked => { root.step += 1; }
+                    }
+                    if root.step == 3 : PrimaryButton {
+                        // Until a save place is chosen this button opens the Save dialog, so the
+                        // last step never shows a greyed-out main button.
+                        label: root.busy ? "Working..."
+                            : !root.has-output ? "Choose where to save"
+                            : root.discreet ? "Export image"
+                            : root.overflow ? "Hide now (bigger file)" : "Hide now";
+                        enabled: root.busy ? false : root.has-output ? root.can-hide : true;
+                        clicked => {
+                            if (root.has-output) { root.run-hide(); } else { root.pick-output(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -498,6 +498,13 @@ fn main() -> Result<(), slint::PlatformError> {
         return gallery.run();
     }
     let app = AppWindow::new()?;
+    app.on_file_label(|path| {
+        std::path::Path::new(path.as_str())
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| path.to_string())
+            .into()
+    });
     app.set_experimental_cascade_available(ribbon_core::crypto::aead::is_cascade_supported());
     app.set_app_version_text(
         format!(

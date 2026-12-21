@@ -2,7 +2,9 @@ import { Palette, ProgressIndicator } from "std-widgets.slint";
 import { PackFileItem, RibbonTheme, VaultFileItem } from "theme.slint";
 import { BackgroundPattern } from "components/background_pattern.slint";
 import { FlowerMark } from "components/flower_mark.slint";
-import { NavButton } from "components/widgets.slint";
+import { RibbonButton } from "components/widgets.slint";
+import { TopBar } from "components/ds.slint";
+import { HideFlowView } from "views/hide_flow.slint";
 import { OnboardingOverlay } from "views/onboarding.slint";
 import { HideView } from "views/hide.slint";
 import { ExtractView } from "views/extract.slint";
@@ -17,11 +19,13 @@ export component AppWindow inherits Window {
     title: RibbonTheme.discreet-mode ? "Image Viewer" : "Flower Ribbon";
     icon: @image-url("../assets/flower_ribbon_64.png");
     preferred-width: 1020px;
-    preferred-height: 710px;
+    preferred-height: 640px;
     min-width: 840px;
     min-height: 600px;
     background: RibbonTheme.bg-canvas;
 
+    // Guided Hide flow by default; true shows the classic screen (decoy vault editor).
+    in-out property <bool> classic-hide: false;
     in-out property <int> active-tab: 0; // 0=Hide, 1=Vault/Open, 2=Analyze, 3=Settings, 4=About
     in-out property <bool> busy: false;
     in-out property <bool> busy-pulse-phase: false;
@@ -193,6 +197,7 @@ export component AppWindow inherits Window {
     callback run-analyze();
 
     callback refresh-hide-budget();
+    pure callback file-label(string) -> string;
     callback idle-lock-changed();
     callback surprise-theme();
     callback save-portable-settings();
@@ -219,105 +224,55 @@ export component AppWindow inherits Window {
             reject
         }
 
-        HorizontalLayout {
-            // Sidebar Navigation
-            Rectangle {
-                width: 218px;
-                background: RibbonTheme.bg-sidebar;
-                border-width: 1px;
-                border-color: RibbonTheme.border-soft;
+        VerticalLayout {
+            TopBar {
+                items: RibbonTheme.discreet-mode ? ["Export", "Viewer"] : RibbonTheme.simple-mode ? ["Hide a file", "Open a photo"] : ["Hide", "Open"];
+                current: root.active-tab < 2 ? root.active-tab : -1;
+                selected(i) => { root.active-tab = i; root.focus-shortcuts(); }
+                HorizontalLayout {
+                    spacing: 10px;
+                    if root.busy : Text {
+                        text: RibbonTheme.discreet-mode ? "Working..." : "Working...";
+                        font-size: RibbonTheme.fs-small;
+                        color: RibbonTheme.text-secondary;
+                        vertical-alignment: center;
+                    }
+                    tools-button := RibbonButton {
+                        label: root.active-tab >= 2 ? (root.active-tab == 2 ? (RibbonTheme.discreet-mode ? "Inspect" : "Photo lab") : root.active-tab == 3 ? "Settings" : "About") : "Tools";
+                        primary: false;
+                        btn-height: 34px;
+                        min-width: 96px;
+                        clicked => { tools-menu.show(); }
+                    }
+                }
+            }
 
-                VerticalLayout {
-                    padding: 16px;
-                    spacing: 8px;
-
-                    HorizontalLayout {
-                        spacing: 10px;
-                        padding-bottom: 10px;
-                        FlowerMark {
-                            size: 36px;
-                            pulse: root.busy;
-                            pulse-phase: root.busy-pulse-phase;
+            tools-menu := PopupWindow {
+                x: root.width - 220px;
+                y: 52px;
+                width: 200px;
+                Rectangle {
+                    background: RibbonTheme.bg-card;
+                    border-width: 1px;
+                    border-color: RibbonTheme.border-strong;
+                    border-radius: RibbonTheme.radius-control;
+                    VerticalLayout {
+                        padding: 6px;
+                        spacing: 4px;
+                        RibbonButton {
+                            label: RibbonTheme.discreet-mode ? "Inspect" : "Photo lab";
+                            primary: root.active-tab == 2;
+                            clicked => { root.active-tab = 2; }
                         }
-                        VerticalLayout {
-                            alignment: center;
-                            Text {
-                                text: RibbonTheme.discreet-mode ? "Image Viewer" : "Flower Ribbon";
-                                font-size: 15px;
-                                font-weight: 700;
-                                color: RibbonTheme.text-primary;
-                            }
-                            Text {
-                                text: RibbonTheme.discreet-mode ? "v1.0.0 • Viewer" : "v1.0.0 • Portable";
-                                font-size: 11px;
-                                color: RibbonTheme.text-secondary;
-                            }
+                        RibbonButton {
+                            label: "Settings";
+                            primary: root.active-tab == 3;
+                            clicked => { root.active-tab = 3; }
                         }
-                    }
-
-                    NavButton {
-                        label: RibbonTheme.discreet-mode ? "Export" : RibbonTheme.simple-mode ? "Hide a Secret" : "Hide";
-                        icon-name: "hide";
-                        active: root.active-tab == 0;
-                        clicked => { root.active-tab = 0; root.focus-shortcuts(); }
-                    }
-                    NavButton {
-                        label: RibbonTheme.discreet-mode ? "Viewer" : RibbonTheme.simple-mode ? "Open & Vault" : "Vault / Open";
-                        icon-name: "vault";
-                        active: root.active-tab == 1;
-                        clicked => { root.active-tab = 1; root.focus-shortcuts(); }
-                    }
-                    NavButton {
-                        label: RibbonTheme.discreet-mode ? "Inspect" : RibbonTheme.simple-mode ? "Photo Lab" : "Analyze";
-                        icon-name: "analyze";
-                        active: root.active-tab == 2;
-                        clicked => { root.active-tab = 2; root.focus-shortcuts(); }
-                    }
-                    NavButton {
-                        label: RibbonTheme.discreet-mode ? "Preferences" : RibbonTheme.simple-mode ? "Look & Settings" : "Settings";
-                        icon-name: "settings";
-                        active: root.active-tab == 3;
-                        clicked => { root.active-tab = 3; root.focus-shortcuts(); }
-                    }
-                    NavButton {
-                        label: RibbonTheme.discreet-mode ? "Info" : RibbonTheme.simple-mode ? "About & Guide" : "About";
-                        icon-name: "about";
-                        active: root.active-tab == 4;
-                        clicked => { root.active-tab = 4; root.focus-shortcuts(); }
-                    }
-
-                    Rectangle { vertical-stretch: 1; background: transparent; }
-
-                    if root.busy : VerticalLayout {
-                        spacing: 6px;
-                        Text {
-                            text: RibbonTheme.discreet-mode ? "Working..." : "Processing (Argon2id / STC)...";
-                            font-size: 11px;
-                            color: RibbonTheme.text-secondary;
-                        }
-                        ProgressIndicator {
-                            indeterminate: true;
-                        }
-                    }
-
-                    // UX-6: Portable Mode Status Pill
-                    Rectangle {
-                        height: 26px;
-                        border-radius: RibbonTheme.radius-pill;
-                        background: RibbonTheme.bg-card-soft;
-                        border-width: 1px;
-                        border-color: RibbonTheme.border-soft;
-                        HorizontalLayout {
-                            padding-left: 10px;
-                            padding-right: 10px;
-                            Text {
-                                text: root.portable-saved-on-disk ? "Portable • Local JSON" : "Portable • RAM Only";
-                                font-size: 10px;
-                                font-weight: 600;
-                                color: RibbonTheme.text-secondary;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
+                        RibbonButton {
+                            label: RibbonTheme.discreet-mode ? "Info" : "About and help";
+                            primary: root.active-tab == 4;
+                            clicked => { root.active-tab = 4; }
                         }
                     }
                 }
@@ -325,7 +280,7 @@ export component AppWindow inherits Window {
 
             // Main Content Pane + Optional Backdrop Pattern
             Rectangle {
-                horizontal-stretch: 1;
+                vertical-stretch: 1;
                 background: RibbonTheme.bg-canvas;
                 clip: true;
 
@@ -334,7 +289,58 @@ export component AppWindow inherits Window {
                     height: parent.height;
                 }
 
-                if root.active-tab == 0 : HideView {
+                if root.active-tab == 0 && !root.classic-hide : HideFlowView {
+                    width: parent.width;
+                    height: parent.height;
+                    busy: root.busy;
+                    cover-path: root.hide-cover-path;
+                    cover-is-jpeg: root.hide-cover-is-jpeg;
+                    cover-info: root.hide-cover-info;
+                    cover-preview: root.hide-cover-preview;
+                    has-cover-preview: root.hide-has-cover-preview;
+                    pack-files: root.hide-pack-files;
+                    note-composer-open <=> root.hide-note-open;
+                    note-title <=> root.hide-note-title;
+                    note-body <=> root.hide-note-body;
+                    output-path: root.hide-output-path;
+                    last-output-path: root.hide-last-output-path;
+                    password <=> root.hide-password;
+                    password-visible <=> root.hide-password-visible;
+                    password-strength: root.hide-password-strength;
+                    password-label: root.hide-password-label;
+                    png-mode <=> root.png-mode;
+                    budget-tier: root.hide-budget-tier;
+                    budget-ratio: root.hide-budget-ratio;
+                    budget-label: root.hide-budget-label;
+                    budget-coaching-tip: root.hide-budget-coaching-tip;
+                    status-kind: root.hide-status-kind;
+                    status-message: root.hide-status-message;
+
+                    pick-cover => { root.pick-hide-cover(); }
+                    add-pack-files => { root.add-hide-pack-files(); }
+                    add-hide-note(title, body) => { root.add-hide-note(title, body); }
+                    remove-pack-file(idx) => { root.remove-hide-pack-file(idx); }
+                    clear-pack-files => { root.clear-hide-pack-files(); }
+                    pick-output => { root.pick-hide-output(); }
+                    password-edited(val) => { root.hide-password-edited(val); }
+                    generate-password => { root.generate-hide-password(); }
+                    quality-changed => { root.refresh-hide-budget(); }
+                    run-hide => { root.run-hide(); }
+                    reveal-in-explorer(p) => { root.reveal-in-explorer(p); }
+                    open-classic => { root.classic-hide = true; }
+                    file-label(p) => { return root.file-label(p); }
+                }
+
+                if root.active-tab == 0 && root.classic-hide : RibbonButton {
+                    x: parent.width - self.width - 28px;
+                    y: 14px;
+                    label: "Back to guided view";
+                    primary: false;
+                    btn-height: 32px;
+                    clicked => { root.classic-hide = false; }
+                }
+
+                if root.active-tab == 0 && root.classic-hide : HideView {
                     width: parent.width;
                     height: parent.height;
                     busy: root.busy;

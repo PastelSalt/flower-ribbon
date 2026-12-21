@@ -688,3 +688,17 @@
 * **Checks & Results:** clippy `-D warnings` and `ribbon-ui` tests passed; contrast script passed. **Not done:** real drag-and-drop from Explorer (the drop zone is a click target for now), `SuccessCard` and the bottom of the gallery were only partly viewed (the window could not be scrolled from the background).
 * **Files Changed:** `CREATED`: `apps/ribbon-ui/ui/{components/ds.slint,gallery.slint}`. `MODIFIED`: `ui/{theme.slint,app.slint,components/widgets.slint}`, `src/main.rs`, `LOG.md`.
 * **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+
+
+### `[2026-12-21]` — v1.2 Phase 2 and the new icon: guided Hide flow, top bar
+* **Author / Contributor:** Claude Code (requested by PastelSalt)
+* **Category:** `Feature`
+* **Summary:** Phase 1 was committed as `7d12e07`.
+  * **Guided Hide screen** (`ui/views/hide_flow.slint`, `HideFlowView`): four steps (Photo, Files, Password, Save) with a step bar, a "Your choices" summary on the right, one big footer button, plain-language fit meter, a "Write a note instead" option, and a result screen with "Show in folder" / "Hide another". It uses the same properties and callbacks as the classic screen, so the Rust code did not change except for one helper (`file-label`, shows file names instead of full paths). The overflow case shows a calm card ("These files are bigger than this photo can hide inside") and the main button stays enabled. On the Save step the main button reads "Choose where to save" until a place is chosen, then "Hide now". Quality modes and the decoy vault moved under "More options"; "Decoy vault (advanced)..." opens the classic screen, which has a "Back to guided view" button.
+  * **Top bar** replaces the sidebar: logo, Hide / Open tabs and a Tools menu (Photo lab, Settings, About). Ctrl+1..5 still switch pages. Default window height is now 640 px so the footer button is visible on a 1366x768 screen with the taskbar.
+  * **New icon**: a gold ribbon bow with a keyhole knot on a dark tea-brown tile, hand-drawn by `scripts/make-icon.py` (Pillow, no downloads). Writes `flower_ribbon.ico` (16 to 256 px), the 64 px window icon, a 512 px preview and `icon-source.svg`. It is also shown in the top bar. Checked at 16, 32, 48 and 64 px.
+  * **Checked by hand in the running app:** picked a PNG cover, added a 293 KiB file (overflow), generated a password, chose a save path in the dialog, pressed "Hide now (bigger file)". The job finished and the result screen showed; the output file was 423 KB. The success card text was reworded after that run and was not looked at again.
+* **Checks & Results:** `cargo clippy --workspace --all-targets -- -D warnings` clean; full `cargo test --workspace` passed; contrast script passed.
+* **Not done / known gaps:** the Open tab still shows the classic vault screen (Phase 3); no drag and drop from Explorer; onboarding card still shows the old flower mark and old wording ("Overflow Mode"); the JPEG path, "Write a note" and dark/Discreet themes were not clicked through in the new flow; fonts are still Georgia; keyboard-only and Narrator walkthrough not done.
+* **Files Changed:** `CREATED`: `ui/views/hide_flow.slint`, `scripts/make-icon.py`, `assets/{flower_ribbon_512.png,icon-source.svg}`. `MODIFIED`: `ui/app.slint`, `ui/components/ds.slint`, `src/main.rs`, `assets/{flower_ribbon.ico,flower_ribbon_64.png}`, `docs/plans/v1.2-ui-redesign.md`, `LOG.md`.
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)

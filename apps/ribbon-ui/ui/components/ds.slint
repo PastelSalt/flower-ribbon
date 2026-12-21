@@ -123,9 +123,11 @@ export component DropZone inherits Rectangle {
     in property <image> preview;
     in property <bool> has-preview: false;
     in property <bool> enabled: true;
+    // Compact: no arrow, for a second drop zone that sits under another one.
+    in property <bool> compact: false;
     callback browse();
 
-    min-height: 150px;
+    min-height: root.compact ? 84px : 150px;
     border-radius: RibbonTheme.radius-card;
     background: !root.enabled ? RibbonTheme.meter-track
         : touch.has-hover ? RibbonTheme.accent-pink-soft : RibbonTheme.bg-card-soft;
@@ -138,7 +140,7 @@ export component DropZone inherits Rectangle {
         spacing: 6px;
         padding: 16px;
         // Upload arrow drawn as a path so it needs no icon font.
-        Rectangle {
+        if !root.compact : Rectangle {
             height: 40px;
             Path {
                 x: (parent.width - 32px) / 2;
@@ -526,6 +528,15 @@ export component TopBar inherits Rectangle {
         padding-left: 20px;
         padding-right: 16px;
         spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../../assets/flower_ribbon_64.png");
+                width: 32px;
+                height: 32px;
+                accessible-role: none;
+            }
+        }
         Text {
             text: "Flower Ribbon";
             font-family: RibbonTheme.font-display;
