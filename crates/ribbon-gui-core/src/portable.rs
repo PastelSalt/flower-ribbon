@@ -52,6 +52,17 @@ pub struct PortableSettings {
     /// Last window size (logical pixels); only stored when the settings file already exists.
     pub window_width: i32,
     pub window_height: i32,
+    /// Interface size in percent (80 to 150).
+    pub ui_scale: i32,
+    /// 0 cozy, 1 compact.
+    pub density: i32,
+    /// 0 round, 1 soft, 2 square.
+    pub corners: i32,
+    /// 0 Fraunces and Plus Jakarta Sans, 1 Plus Jakarta Sans only, 2 system font.
+    pub font_id: i32,
+    pub high_contrast: bool,
+    /// Falling petals when a hide finishes.
+    pub celebrate: bool,
 }
 
 impl Default for PortableSettings {
@@ -79,6 +90,12 @@ impl Default for PortableSettings {
             playful_copy: true,
             window_width: 1100,
             window_height: 740,
+            ui_scale: 100,
+            density: 0,
+            corners: 0,
+            font_id: 0,
+            high_contrast: false,
+            celebrate: true,
         }
     }
 }
@@ -90,7 +107,7 @@ impl PortableSettings {
         self.theme_id = self.theme_id.clamp(0, 5);
         self.theme_version = CURRENT_THEME_VERSION;
         self.accent_id = self.accent_id.clamp(0, 6);
-        self.pattern_id = self.pattern_id.clamp(0, 4);
+        self.pattern_id = self.pattern_id.clamp(0, 7);
         self.idle_lock_minutes = self.idle_lock_minutes.clamp(0, 60);
         self.compression_level = self.compression_level.clamp(0, 19);
         self.max_decompressed_mb = self.max_decompressed_mb.clamp(16, 4096);
@@ -98,6 +115,10 @@ impl PortableSettings {
         self.png_mode = self.png_mode.clamp(0, 3);
         self.window_width = self.window_width.clamp(880, 3840);
         self.window_height = self.window_height.clamp(620, 2160);
+        self.ui_scale = self.ui_scale.clamp(80, 150);
+        self.density = self.density.clamp(0, 1);
+        self.corners = self.corners.clamp(0, 2);
+        self.font_id = self.font_id.clamp(0, 2);
         self
     }
 }
@@ -207,7 +228,7 @@ mod tests {
         let clean = dirty.clamped();
         assert_eq!(clean.theme_id, 5);
         assert_eq!(clean.accent_id, 0);
-        assert_eq!(clean.pattern_id, 4);
+        assert_eq!(clean.pattern_id, 7);
         assert_eq!(clean.idle_lock_minutes, 0);
         assert_eq!(clean.compression_level, 19);
         assert_eq!(clean.max_decompressed_mb, 16);

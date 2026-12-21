@@ -118,7 +118,11 @@ export function modal({ title, html, actions, onOpen, read, dismissible = true }
     };
     document.addEventListener("keydown", onKey, true);
     back.addEventListener("mousedown", (e) => { if (e.target === back && dismissible) close(null); });
+    const shownAt = Date.now();
     back.querySelectorAll("[data-i]").forEach((b) => b.addEventListener("click", () => {
+      // A dialog that pops up on its own can catch a stray click or key press meant for the window
+      // behind it. Ignore anything in the first moments after it appears.
+      if (Date.now() - shownAt < 400) return;
       const a = actions[+b.dataset.i];
       close({ value: a.value, data: read ? read(box) : null });
     }));
@@ -129,7 +133,7 @@ export function modal({ title, html, actions, onOpen, read, dismissible = true }
 }
 
 export function petals() {
-  if (app.settings && app.settings.reduced_motion) return;
+  if (app.settings && (app.settings.reduced_motion || app.settings.celebrate === false)) return;
   const colors = ["#e8b84b", "#fce8a6", "#f4c3a8", "#fffdf8", "#d49635"];
   for (let i = 0; i < 46; i++) {
     const p = document.createElement("i");

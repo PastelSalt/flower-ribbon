@@ -11,7 +11,7 @@
   --shadow-2: 0 2px 4px rgba(0, 0, 0, .3), 0 16px 40px rgba(0, 0, 0, .45);
   --input-bg: #1c1511; --drop-hover: #3a2c14; color-scheme: dark;
 }
-[data-theme="dark"] body { background: radial-gradient(900px 500px at 12% -10%, rgba(232, 184, 75, .10), transparent 60%), var(--canvas); }
+[data-theme="dark"] body { background: radial-gradient(900px 500px at 12% -10%, color-mix(in srgb, var(--gold) 10%, transparent), transparent 60%), var(--canvas); }
 [data-theme="dark"] .topbar, [data-theme="dark"] .actionbar { box-shadow: 0 1px 0 var(--line), 0 6px 24px rgba(0, 0, 0, .35); }
 [data-theme="dark"] .btn-primary:disabled { color: #7d6b5a; }
 

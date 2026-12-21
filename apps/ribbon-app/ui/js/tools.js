@@ -1,16 +1,11 @@
 // Tools pages: Photo lab, Settings, About.
 "use strict";
 import { app, invoke, toast, esc, icons, modal, $ } from "./core.js";
+import { updateSettings, mountLook, LOOK_DEFAULTS } from "./look.js";
+import { helpButton } from "./help.js";
 
 // ---- Settings ---------------------------------------------------------------------------------
-let onSettingsChanged = () => {};
-export function setSettingsListener(fn) { onSettingsChanged = fn; }
-
-async function update(patch) {
-  const next = { ...app.settings, ...patch };
-  app.settings = await invoke("set_settings", { settings: next });
-  onSettingsChanged();
-}
+const update = updateSettings;
 
 const sw = (key, label, desc) => `<div class="setting"><div class="s-text"><b>${esc(label)}</b><span>${esc(desc)}</span></div>
   <label class="switch"><input type="checkbox" role="switch" data-k="${key}" ${app.settings[key] ? "checked" : ""} aria-label="${esc(label)}"><span class="track"><span class="knob"></span></span></label></div>`;
@@ -22,11 +17,23 @@ const sel = (key, label, desc, options) => `<div class="setting"><div class="s-t
 export async function renderSettings() {
   const root = $("page-settings");
   const saved = await invoke("settings_saved");
-  root.innerHTML = `<div class="page-head"><h1>Settings</h1></div>
+  root.innerHTML = `<div class="page-head"><h1>Settings</h1>${helpButton("settings")}</div>
     <div class="cards">
-      <section class="card"><h2>Appearance</h2>
-        ${seg("theme_id", "Theme", "Tea Party is light and warm. Midnight Tea is dark.", [[0, "Tea Party"], [1, "Midnight Tea"]])}
+      <section class="card wide"><h2>Looks</h2><div id="settings-look"></div>
+        ${sw("pattern_subtle", "Soft pattern", "Keep the background pattern gentle. Turn off for a bolder pattern.")}
+        ${sw("card_glassy", "Frosted cards", "Let the pattern shine faintly through the cards.")}
+      </section>
+      <section class="card"><h2>Text and layout</h2>
+        ${seg("ui_scale", "Text size", "Makes everything bigger or smaller.", [[90, "Small"], [100, "Normal"], [115, "Large"], [125, "Extra large"]])}
+        ${seg("density", "Spacing", "Compact fits more on the screen.", [[0, "Cozy"], [1, "Compact"]])}
+        ${seg("corners", "Corners", "How round the buttons and cards are.", [[0, "Round"], [1, "Soft"], [2, "Square"]])}
+        ${seg("font_id", "Font", "Headings can use a plainer font.", [[0, "Classic"], [1, "Plain"], [2, "System"]])}
+        ${sw("high_contrast", "High contrast", "Darker text and stronger outlines.")}
+        <div class="row-actions reset-look"><button class="btn btn-soft btn-small" id="reset-look">Reset looks to the default</button></div>
+      </section>
+      <section class="card"><h2>Motion</h2>
         ${sw("reduced_motion", "Reduce motion", "Turns off sliding, fading and falling petals.")}
+        ${sw("celebrate", "Falling petals", "A little celebration when files are hidden.")}
       </section>
       <section class="card"><h2>Privacy and safety</h2>
         ${sw("discreet_mode", "Discreet mode", "Plain, neutral wording everywhere. Nothing mentions hiding or secrets.")}
@@ -42,8 +49,8 @@ export async function renderSettings() {
         ${seg("oxipng_preset", "Photo recompression", "How hard to squeeze the saved PNG.", [[0, "Fast"], [2, "Balanced"], [6, "Smallest"]])}
         ${sel("max_decompressed_mb", "Biggest file to unpack", "A safety limit when opening a photo.", [[64, "64 MB"], [256, "256 MB"], [1024, "1 GB"], [4096, "4 GB"]])}
       </section>
-      <section class="card"><h2>Welcome</h2>
-        ${sw("show_onboarding_on_startup", "Show the welcome card", "Show the short intro each time the app starts.")}
+      <section class="card"><h2>Start</h2>
+        ${sw("show_onboarding_on_startup", "Start on the Home page", "Open the Home page (with the quick look setup) when the app starts. Off opens Hide a file.")}
       </section>
       <section class="card"><h2>Saving your settings</h2>
         <p class="lede" style="margin:0 0 14px">Settings live in memory and are gone when you close the app. To keep them, save a small file next to the app. The app never writes to the Registry or your AppData folder.</p>
@@ -53,6 +60,8 @@ export async function renderSettings() {
       </section>
     </div>`;
 
+  mountLook($("settings-look"), { all: true });
+  $("reset-look").addEventListener("click", async () => { await update({ ...LOOK_DEFAULTS }); renderSettings(); toast("Looks reset"); });
   root.querySelectorAll("input[data-k]").forEach((i) => i.addEventListener("change", () => update({ [i.dataset.k]: i.checked })));
   root.querySelectorAll("[data-segk]").forEach((g) => g.querySelectorAll("button").forEach((b) => b.addEventListener("click", async () => {
     await update({ [g.dataset.segk]: +b.dataset.v });
@@ -74,7 +83,7 @@ export async function renderSettings() {
 // ---- About ------------------------------------------------------------------------------------
 export async function renderAbout() {
   const v = await invoke("app_version");
-  $("page-about").innerHTML = `<div class="page-head"><h1>About Flower Ribbon</h1></div>
+  $("page-about").innerHTML = `<div class="page-head"><h1>About Flower Ribbon</h1>${helpButton("about")}</div>
     <div class="about-hero"><img src="logo.png" alt="" width="84" height="84"><div><h2>Flower Ribbon <span class="pill">v${esc(v)}</span></h2>
       <p class="lede" style="margin:0">Hide private files inside an ordinary photo, locked with a password. Free, offline and portable. Nothing leaves your computer.</p></div></div>
     <div class="maker"><img src="brand/moekoworks-logo.svg" alt="Moeko Works"><p>Flower Ribbon is made by <b>Moeko Works</b>. Free to use, and nothing you do in it leaves your computer.</p></div>
@@ -103,7 +112,7 @@ function labHtml() {
   const c = L.cover, f = L.file;
   const picker = (id, title, got, sub, icon) => `<button class="pick ${got ? "got" : ""}" id="${id}"><span class="pi">${got ? icons.check : icon}</span><span><b>${esc(got ? got : title)}</b><small>${esc(got ? "Click to change" : sub)}</small></span></button>`;
   const r = L.result;
-  return `<div class="page-head"><h1>Photo lab</h1><p class="lede" style="margin:0">See how visible the change is. Pick a photo and a file, and we test a full hide and open without saving anything.</p></div>
+  return `<div class="page-head"><h1>Photo lab</h1>${helpButton("lab")}<p class="lede" style="margin:0">See how visible the change is. Pick a photo and a file, and we test a full hide and open without saving anything.</p></div>
     <section class="card lab-form">
       ${picker("lab-cover", "Choose a photo", c && c.name, "PNG or JPEG", icons.upload)}
       ${picker("lab-file", "Choose a file to test with", f && f.name, "Any file you like", icons.upload)}

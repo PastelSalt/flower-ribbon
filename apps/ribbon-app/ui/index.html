@@ -6,6 +6,7 @@
   <title>Flower Ribbon</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="looks.css">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -16,6 +17,7 @@
       <div class="brand-text"><span class="brand-name" id="brand-name">Flower Ribbon</span><span class="tagline">Free steganography tool</span></div>
     </div>
     <nav class="tabs" aria-label="Main">
+      <button class="tab" data-page="home" aria-current="false">Home</button>
       <button class="tab" data-page="hide" aria-current="page">Hide a file</button>
       <button class="tab" data-page="open" aria-current="false">Open a photo</button>
     </nav>
@@ -31,12 +33,13 @@
   </header>
 
   <main id="main" tabindex="-1">
+    <section class="page" id="page-home" hidden></section>
     <section class="page" id="page-hide">
-      <div class="page-head"><h1 class="f-title"></h1><ol class="stepper f-stepper" aria-label="Progress"></ol></div>
+      <div class="page-head"><h1 class="f-title"></h1><ol class="stepper f-stepper" aria-label="Progress"></ol><button class="help-btn" data-help="hide" aria-label="Help for this page" title="Help for this page"><span class="q">?</span>Help</button></div>
       <div class="wizard f-wizard"><div class="f-main"><div class="stage f-stage"></div></div><aside class="summary f-summary" aria-label="Your choices"><div class="f-actions"></div><div class="f-sumbody"></div></aside></div>
     </section>
     <section class="page" id="page-open" hidden>
-      <div class="page-head"><h1 class="f-title"></h1><ol class="stepper f-stepper" aria-label="Progress"></ol></div>
+      <div class="page-head"><h1 class="f-title"></h1><ol class="stepper f-stepper" aria-label="Progress"></ol><button class="help-btn" data-help="open" aria-label="Help for this page" title="Help for this page"><span class="q">?</span>Help</button></div>
       <div class="wizard f-wizard"><div class="f-main"><div class="stage f-stage"></div></div><aside class="summary f-summary" aria-label="Your choices"><div class="f-actions"></div><div class="f-sumbody"></div></aside></div>
     </section>
     <section class="page" id="page-lab" hidden></section>

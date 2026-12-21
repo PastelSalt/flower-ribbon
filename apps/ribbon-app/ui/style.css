@@ -40,8 +40,8 @@ body {
   line-height: 1.5;
   color: var(--ink);
   background:
-    radial-gradient(900px 500px at 12% -10%, rgba(232, 184, 75, .22), transparent 60%),
-    radial-gradient(700px 500px at 100% 0%, rgba(232, 150, 75, .12), transparent 60%),
+    radial-gradient(900px 500px at 12% -10%, color-mix(in srgb, var(--gold) 22%, transparent), transparent 60%),
+    radial-gradient(700px 500px at 100% 0%, color-mix(in srgb, var(--gold-hover) 14%, transparent), transparent 60%),
     var(--canvas);
   display: flex;
   flex-direction: column;
@@ -113,7 +113,7 @@ h2 { margin: 0 0 6px; font-family: var(--font-display); font-weight: 650; font-s
 .stepper li.done + li::before, .stepper li.current::before { background: var(--gold); }
 .stepper .dot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 800; background: var(--surface); box-shadow: inset 0 0 0 2px var(--line-strong); color: var(--muted); transition: all .25s var(--ease); }
 .stepper li.current { color: var(--ink); }
-.stepper li.current .dot { background: var(--gold); box-shadow: 0 0 0 5px rgba(232, 184, 75, .28); color: var(--ink); }
+.stepper li.current .dot { background: var(--gold); box-shadow: 0 0 0 5px color-mix(in srgb, var(--gold) 28%, transparent); color: var(--ink); }
 .stepper li.done .dot { background: var(--gold-text); color: #fff; box-shadow: none; }
 .stepper button { all: unset; display: flex; align-items: center; gap: 10px; cursor: pointer; border-radius: 999px; }
 .stepper button:focus-visible { outline: 3px solid var(--gold-text); outline-offset: 4px; }
@@ -183,7 +183,7 @@ h2 { margin: 0 0 6px; font-family: var(--font-display); font-weight: 650; font-s
   flex: 1; height: 54px; padding: 0 18px; font: inherit; font-size: 17px; color: var(--ink);
   background: #fff; border: 2px solid var(--line); border-radius: 16px; outline: none; transition: border-color .15s, box-shadow .15s;
 }
-.input:focus { border-color: var(--gold); box-shadow: 0 0 0 5px rgba(232, 184, 75, .25); }
+.input:focus { border-color: var(--gold); box-shadow: 0 0 0 5px color-mix(in srgb, var(--gold) 25%, transparent); }
 textarea.input { height: 120px; padding: 14px 18px; resize: none; line-height: 1.5; }
 .strength { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 16px 0 6px; }
 .strength i { height: 8px; border-radius: 6px; background: var(--line); transition: background .25s; }
@@ -264,7 +264,7 @@ h2 { font-size: 30px; }
 .stepper li + li::before { position: relative; background: linear-gradient(90deg, var(--gold) 0 var(--fill, 0%), var(--line) var(--fill, 0%) 100%); transition: --fill .4s; }
 .stepper li.done + li::before { background: var(--gold); }
 .stepper li.current .dot { animation: breathe 2.4s ease-in-out infinite; }
-@keyframes breathe { 0%, 100% { box-shadow: 0 0 0 4px rgba(232, 184, 75, .28); } 50% { box-shadow: 0 0 0 9px rgba(232, 184, 75, .12); } }
+@keyframes breathe { 0%, 100% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--gold) 28%, transparent); } 50% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--gold) 12%, transparent); } }
 .stepper .dot { transition: background .3s, color .3s, transform .3s var(--ease); }
 .stepper li.done button:hover .dot { transform: scale(1.12); }
 .stepper li.done button:hover span:last-child { text-decoration: underline; text-underline-offset: 4px; }
@@ -281,7 +281,7 @@ h2 { font-size: 30px; }
 .drop .badge { animation: float 3.6s ease-in-out infinite; }
 @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
 .drop:hover { box-shadow: 0 10px 30px rgba(212, 150, 53, .18); transform: translateY(-2px); }
-.drop.over { border-style: solid; box-shadow: 0 0 0 6px rgba(232, 184, 75, .25); }
+.drop.over { border-style: solid; box-shadow: 0 0 0 6px color-mix(in srgb, var(--gold) 25%, transparent); }
 .drop:active { transform: scale(.995); }
 
 /* Chosen photo scales in. */
@@ -303,7 +303,7 @@ h2 { font-size: 30px; }
 .btn .arrow { transition: transform .2s var(--ease); }
 .btn:hover:not(:disabled) .arrow { transform: translateX(4px); }
 .btn-primary.ready { animation: nudge .9s var(--ease); }
-@keyframes nudge { 0% { box-shadow: 0 0 0 0 rgba(232, 184, 75, .7); } 100% { box-shadow: 0 0 0 18px rgba(232, 184, 75, 0); } }
+@keyframes nudge { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--gold) 70%, transparent); } 100% { box-shadow: 0 0 0 18px color-mix(in srgb, var(--gold) 0%, transparent); } }
 
 /* Fit meter: bar fills with a shimmer. */
 .meter .bar i { position: relative; overflow: hidden; }

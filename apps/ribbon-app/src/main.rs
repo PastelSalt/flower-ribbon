@@ -772,13 +772,61 @@ fn app_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
 }
 
+const PROFILE_PREFIX: &str = "flower-ribbon-webview";
+
+/// Each running copy gets its own web-view profile folder, so a second copy can never wipe the
+/// profile of the first one.
 fn webview_profile_dir() -> PathBuf {
-    std::env::temp_dir().join("flower-ribbon-webview")
+    std::env::temp_dir().join(format!("{PROFILE_PREFIX}-{}", std::process::id()))
+}
+
+fn lock_options() -> fs::OpenOptions {
+    let mut o = fs::OpenOptions::new();
+    o.write(true).create(true).truncate(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        o.share_mode(0); // nobody else may open this file while we hold it
+    }
+    o
+}
+
+/// Creates the profile folder and keeps an exclusive lock file open in it while the app runs.
+fn claim_profile(dir: &Path) -> Option<fs::File> {
+    fs::create_dir_all(dir).ok()?;
+    lock_options().open(dir.join("in-use.lock")).ok()
+}
+
+/// Removes profile folders left behind by copies that were closed or killed. A folder whose lock
+/// file cannot be opened belongs to a copy that is still running and is left alone.
+fn sweep_stale_profiles() {
+    let Ok(entries) = fs::read_dir(std::env::temp_dir()) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() || !entry.file_name().to_string_lossy().starts_with(PROFILE_PREFIX) {
+            continue;
+        }
+        let lock = path.join("in-use.lock");
+        // No lock file means a folder from an older version (or a crash before the lock was made):
+        // only sweep it once it is a day old, in case that copy is still running.
+        let free = if lock.exists() {
+            lock_options().open(&lock).is_ok()
+        } else {
+            entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .is_ok_and(|t| t.elapsed().is_ok_and(|age| age > std::time::Duration::from_secs(86_400)))
+        };
+        if free {
+            let _ = fs::remove_dir_all(&path);
+        }
+    }
 }
 
 fn main() {
+    sweep_stale_profiles();
     let profile = webview_profile_dir();
-    let _ = fs::remove_dir_all(&profile);
+    let mut profile_lock = claim_profile(&profile);
     let settings = load_portable_settings().unwrap_or_default();
     let (win_w, win_h) = (f64::from(settings.window_width), f64::from(settings.window_height));
     let cleanup = profile.clone();
@@ -865,6 +913,7 @@ fn main() {
                     saved.window_height = h;
                     let _ = save_portable_settings(&saved);
                 }
+                drop(profile_lock.take()); // release the lock file so the folder can go
                 let _ = fs::remove_dir_all(&cleanup);
             }
         });

@@ -5,18 +5,22 @@ import { shortcut as hideShortcut, pasteText } from "./hide.js";
 import { shortcut as openShortcut } from "./open.js";
 import * as hide from "./hide.js";
 import * as open from "./open.js";
-import { renderSettings, renderAbout, renderLab, handleLabDrop, setSettingsListener } from "./tools.js";
+import { renderSettings, renderAbout, renderLab, handleLabDrop } from "./tools.js";
+import { applyLook, setSettingsListener } from "./look.js";
+import { renderHome, initHome } from "./home.js";
+import { showHelp as showPageHelp } from "./help.js";
 
-const pages = ["hide", "open", "lab", "settings", "about"];
+const pages = ["home", "hide", "open", "lab", "settings", "about"];
 const flows = { hide: hide.flow, open: open.flow };
 let current = "hide";
 
 function applySettings() {
   const s = app.settings;
   const html = document.documentElement;
-  html.dataset.theme = s.theme_id === 1 ? "dark" : "light";
+  applyLook(s);
   html.dataset.discreet = s.discreet_mode ? "1" : "0";
   html.dataset.reduced = s.reduced_motion ? "1" : "0";
+  document.querySelector('[data-page="home"]').textContent = "Home";
   document.querySelector('[data-page="hide"]').textContent = t("tab.hide");
   document.querySelector('[data-page="open"]').textContent = t("tab.open");
   const title = s.discreet_mode ? "Notes" : "Flower Ribbon";
@@ -41,6 +45,7 @@ function show(name) {
   bar.style.display = app.flow ? "" : "none";
   if (app.flow) app.flow.q(".f-actions").appendChild(bar);
   if (app.flow) app.flow.render();
+  if (name === "home") renderHome();
   if (name === "settings") renderSettings();
   if (name === "about") renderAbout();
   if (name === "lab") renderLab();
@@ -74,7 +79,7 @@ document.querySelectorAll("[data-page]").forEach((b) => b.addEventListener("clic
 // ---- Footer buttons and keys --------------------------------------------------------------------
 $("next").addEventListener("click", () => app.flow && app.flow.next());
 $("back").addEventListener("click", () => app.flow && app.flow.back());
-function showHelp() {
+function showShortcuts() {
   const rows = [["Ctrl + O", "Choose a photo (or add files on the Files step)"], ["Ctrl + N", "Write a note"], ["Ctrl + V", "Paste text as a note"], ["Ctrl + S", "Save the selected files, or finish saving"], ["Ctrl + L", "Lock an opened photo right away"], ["Enter", "Next step"], ["Esc", "Back one step"], ["?", "Show this list"]];
   modal({
     title: "Keyboard shortcuts",
@@ -105,7 +110,7 @@ document.addEventListener("keydown", (e) => {
       return;
     }
     if (mod && k === "l" && open.isOpen()) { e.preventDefault(); openShortcut("lock"); return; }
-    if ((e.key === "?" || e.key === "F1") && !typingNow) { e.preventDefault(); showHelp(); return; }
+    if ((e.key === "?" || e.key === "F1") && !typingNow) { e.preventDefault(); showShortcuts(); return; }
   }
   if (e.key === "Escape" && $("tools-menu").classList.contains("open")) { closeMenu(); return; }
   if (!app.flow || document.querySelector(".modal-back")) return;
@@ -157,34 +162,24 @@ document.addEventListener("visibilitychange", () => {
 const origRender = open.flow.render.bind(open.flow);
 open.flow.render = () => { origRender(); armIdle(); };
 
-// ---- Welcome card -------------------------------------------------------------------------------
-async function welcome() {
-  const r = await modal({
-    title: "Welcome to Flower Ribbon",
-    html: `<div class="welcome"><img src="logo.png" alt="" width="72" height="72"><p class="lede" style="margin:0">Hide private files inside an ordinary photo, locked with a password. It takes four short steps, and your original photo is never changed.</p></div>
-      <ul class="ticks"><li><b>Hide a file</b> picks a photo, your files and a password.</li><li><b>Open a photo</b> shows what is inside, in memory first.</li><li><b>Tools</b> has the Photo lab, Settings and About.</li></ul>
-      <label class="inline-check"><input type="checkbox" id="welcome-show" ${app.settings.show_onboarding_on_startup ? "checked" : ""}> Show this on startup</label>
-      <div class="welcome-by">A free app by <img src="brand/moekoworks-logo.svg" alt="Moeko Works"></div>`,
-    actions: [{ label: "Skip", value: "skip" }, { label: "Try the sample photo", value: "sample", kind: "btn-primary" }],
-    read: (box) => box.querySelector("#welcome-show").checked,
-  });
-  const show = r ? r.data : app.settings.show_onboarding_on_startup;
-  if (show !== app.settings.show_onboarding_on_startup) {
-    app.settings = await invoke("set_settings", { settings: { ...app.settings, show_onboarding_on_startup: show } });
-  }
-  if (r && r.value === "sample") { show_("open"); await open.startSample(); }
-}
-const show_ = show;
-
 // ---- Start --------------------------------------------------------------------------------------
 (async function start() {
   await invoke("lock").catch(() => {}); // a reload must never leave an unlocked vault behind
   app.settings = await invoke("get_settings");
   hide.resetDefaults();
+  initHome({
+    go: (page) => show(page),
+    sample: async () => { show("open"); await open.startSample(); },
+  });
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyLook(app.settings));
+  document.addEventListener("click", (e) => {
+    const b = e.target instanceof Element ? e.target.closest("[data-help]") : null;
+    if (b) showPageHelp(b.dataset.help, (p) => (p === "hide" ? hide.flow.step : open.flow.step));
+  });
   setSettingsListener(() => { applySettings(); });
   applySettings();
   show("hide");
   const launched = await invoke("launch_path").catch(() => null);
   if (launched) { show("open"); await open.useLaunchContainer(launched); }
-  else if (app.settings.show_onboarding_on_startup) setTimeout(welcome, 350);
+  else if (app.settings.show_onboarding_on_startup) show("home");
 })();
