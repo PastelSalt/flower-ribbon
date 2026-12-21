@@ -18,7 +18,8 @@ use ribbon_eval::report::{evaluate_jpeg_roundtrip, evaluate_png_roundtrip};
 use serde::Serialize;
 use zeroize::Zeroizing;
 
-use crate::password::PasswordArgs;
+use crate::exit::{CliError, Exit, JSON_SCHEMA_VERSION, mode_name};
+use crate::password::{PasswordArgs, read_passphrase};
 
 /// Selectable PNG embedding algorithm mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -194,7 +195,7 @@ pub struct HideDualArgs {
     #[arg(long, value_name = "ENV_VAR", conflicts_with = "decoy_password_file")]
     pub decoy_password_env: Option<String>,
 
-    /// UTF-8 file containing Decoy Vault Password A (first line).
+    /// UTF-8 file containing Decoy Vault Password A (one trailing newline is stripped).
     #[arg(long, value_name = "FILE", conflicts_with = "decoy_password_env")]
     pub decoy_password_file: Option<PathBuf>,
 
@@ -202,7 +203,7 @@ pub struct HideDualArgs {
     #[arg(long, value_name = "ENV_VAR", conflicts_with = "hidden_password_file")]
     pub hidden_password_env: Option<String>,
 
-    /// UTF-8 file containing Hidden Vault Password B (first line).
+    /// UTF-8 file containing Hidden Vault Password B (one trailing newline is stripped).
     #[arg(long, value_name = "FILE", conflicts_with = "hidden_password_env")]
     pub hidden_password_file: Option<PathBuf>,
 
@@ -296,6 +297,7 @@ pub struct EvalArgs {
 
 #[derive(Debug, Serialize)]
 struct InspectJson {
+    schema_version: u32,
     carrier_type: &'static str,
     width: u32,
     height: u32,
@@ -309,6 +311,7 @@ struct InspectJson {
 
 #[derive(Debug, Serialize)]
 struct EvalJson {
+    schema_version: u32,
     carrier_type: &'static str,
     width: u32,
     height: u32,
@@ -340,6 +343,7 @@ struct EvalJson {
 
 #[derive(Debug, Serialize)]
 struct JpegEvalJson {
+    schema_version: u32,
     carrier_type: &'static str,
     width: u32,
     height: u32,
@@ -374,6 +378,7 @@ struct LsEntryJson {
 
 #[derive(Debug, Serialize)]
 struct LsJson {
+    schema_version: u32,
     payload_kind: &'static str,
     embedding_mode: String,
     compression: &'static str,
@@ -382,7 +387,7 @@ struct LsJson {
 }
 
 /// Executes a parsed CLI command, returning a descriptive error message on failure.
-pub fn execute(cmd: Command) -> Result<(), String> {
+pub fn execute(cmd: Command) -> Result<(), CliError> {
     match cmd {
         Command::Inspect(args) => run_inspect(args),
         Command::Hide(args) => run_hide(args),
@@ -416,10 +421,10 @@ fn carrier_label(c: CarrierTypeId) -> &'static str {
     }
 }
 
-fn run_inspect(args: InspectArgs) -> Result<(), String> {
+fn run_inspect(args: InspectArgs) -> Result<(), CliError> {
     let cover_bytes = fs::read(&args.cover)
         .map_err(|err| format!("failed to read cover '{}': {err}", args.cover.display()))?;
-    let cap = inspect_carrier_capacity(&cover_bytes).map_err(|err| err.to_string())?;
+    let cap = inspect_carrier_capacity(&cover_bytes).map_err(CliError::from)?;
 
     let tag_overhead = if args.experimental_cascade {
         CASCADE_TAG_OVERHEAD
@@ -435,7 +440,7 @@ fn run_inspect(args: InspectArgs) -> Result<(), String> {
                 )
             })?);
             let (_, compressed) =
-                compress_adaptive(&payload, DEFAULT_ZSTD_LEVEL).map_err(|err| err.to_string())?;
+                compress_adaptive(&payload, DEFAULT_ZSTD_LEVEL).map_err(CliError::from)?;
             compressed.len()
         } else {
             let mut entries = Vec::with_capacity(args.payload.len());
@@ -448,14 +453,14 @@ fn run_inspect(args: InspectArgs) -> Result<(), String> {
                     format!("failed to read payload '{}': {err}", path.display())
                 })?;
                 entries.push(
-                    VaultEntry::from_bytes(name, bytes, 0).map_err(|err| err.to_string())?,
+                    VaultEntry::from_bytes(name, bytes, 0).map_err(CliError::from)?,
                 );
             }
             let vault_bytes = (RibbonVault { entries })
                 .to_bytes()
-                .map_err(|err| err.to_string())?;
+                .map_err(CliError::from)?;
             let (_, compressed) = compress_adaptive(&vault_bytes, DEFAULT_ZSTD_LEVEL)
-                .map_err(|err| err.to_string())?;
+                .map_err(CliError::from)?;
             compressed.len()
         };
         Some((compressed_len + tag_overhead) as u64)
@@ -474,6 +479,7 @@ fn run_inspect(args: InspectArgs) -> Result<(), String> {
 
     if args.json {
         let dto = InspectJson {
+        schema_version: JSON_SCHEMA_VERSION,
             carrier_type: carrier_label(cap.carrier_type),
             width: cap.width,
             height: cap.height,
@@ -484,7 +490,7 @@ fn run_inspect(args: InspectArgs) -> Result<(), String> {
             preview_density,
             preview_budget_tier: preview_tier.map(tier_label),
         };
-        let json = serde_json::to_string_pretty(&dto).map_err(|err| err.to_string())?;
+        let json = serde_json::to_string_pretty(&dto).map_err(CliError::from)?;
         println!("{json}");
     } else {
         let unit = match cap.carrier_type {
@@ -520,14 +526,14 @@ fn collect_payload_paths(
     files: &[PathBuf],
     dir: Option<&PathBuf>,
     flag_desc: &str,
-) -> Result<Vec<PathBuf>, String> {
+) -> Result<Vec<PathBuf>, CliError> {
     let mut paths = files.to_vec();
     if let Some(dir) = dir {
         let mut dir_files = Vec::new();
         let rd = fs::read_dir(dir)
             .map_err(|err| format!("failed to read payload dir '{}': {err}", dir.display()))?;
         for entry in rd {
-            let entry = entry.map_err(|err| err.to_string())?;
+            let entry = entry.map_err(CliError::from)?;
             let p = entry.path();
             if p.is_file() {
                 dir_files.push(p);
@@ -537,12 +543,12 @@ fn collect_payload_paths(
         paths.extend(dir_files);
     }
     if paths.is_empty() {
-        return Err(format!("provide at least one file or non-empty directory for {flag_desc}"));
+        return Err(format!("provide at least one file or non-empty directory for {flag_desc}").into());
     }
     Ok(paths)
 }
 
-fn run_hide(args: HideArgs) -> Result<(), String> {
+fn run_hide(args: HideArgs) -> Result<(), CliError> {
     let payload_paths = collect_payload_paths(
         &args.payload,
         args.payload_dir.as_ref(),
@@ -570,11 +576,14 @@ fn run_hide(args: HideArgs) -> Result<(), String> {
         RibbonError::InsufficientCapacity { available_bits, .. }
             if !args.allow_overflow && available_bits >= HEADER_OVERHEAD_BITS =>
         {
-            format!(
-                "{err} (hint: re-run with --allow-overflow to append encrypted ciphertext after IEND/EOI; visibly increases file size)"
+            CliError::new(
+                Exit::Capacity,
+                format!(
+                    "{err} (hint: re-run with --allow-overflow to append encrypted ciphertext after IEND/EOI; visibly increases file size)"
+                ),
             )
         }
-        other => other.to_string(),
+        other => CliError::from(other),
     })?;
 
     let rate_unit = match out.carrier_type {
@@ -621,6 +630,7 @@ fn run_hide(args: HideArgs) -> Result<(), String> {
 
 #[derive(Debug, Serialize)]
 struct HideDualJson {
+    schema_version: u32,
     out_path: String,
     width: u32,
     height: u32,
@@ -634,56 +644,13 @@ struct HideDualJson {
     stego_file_bytes: usize,
 }
 
-fn resolve_named_password(
-    label: &str,
-    env_var: Option<&str>,
-    file_path: Option<&PathBuf>,
-) -> Result<Zeroizing<String>, String> {
-    if let Some(var) = env_var {
-        let val = std::env::var(var)
-            .map_err(|_| format!("environment variable '{var}' for {label} passphrase is not set"))?;
-        let trimmed = val.trim_end_matches(['\r', '\n']).to_owned();
-        if trimmed.is_empty() {
-            return Err(format!("{label} passphrase cannot be empty"));
-        }
-        return Ok(Zeroizing::new(trimmed));
+fn run_hide_dual(args: HideDualArgs) -> Result<(), CliError> {
+    if args.allow_overflow {
+        return Err(CliError::new(
+            Exit::Usage,
+            "--allow-overflow is not supported by hide-dual: Dual-Ribbon vaults must fit inside the cover pixels (use `hide` for overflow)",
+        ));
     }
-    if let Some(path) = file_path {
-        let raw = fs::read_to_string(path).map_err(|e| {
-            format!(
-                "failed to read {label} passphrase file '{}': {e}",
-                path.display()
-            )
-        })?;
-        let trimmed = raw
-            .lines()
-            .next()
-            .unwrap_or("")
-            .trim_end_matches('\r')
-            .to_owned();
-        if trimmed.is_empty() {
-            return Err(format!("{label} passphrase file cannot be empty"));
-        }
-        return Ok(Zeroizing::new(trimmed));
-    }
-    let first = Zeroizing::new(
-        rpassword::prompt_password(format!("Enter {label} passphrase: "))
-            .map_err(|e| format!("failed to read {label} passphrase: {e}"))?,
-    );
-    if first.is_empty() {
-        return Err(format!("{label} passphrase cannot be empty"));
-    }
-    let confirm = Zeroizing::new(
-        rpassword::prompt_password(format!("Confirm {label} passphrase: "))
-            .map_err(|e| format!("failed to confirm {label} passphrase: {e}"))?,
-    );
-    if *first != *confirm {
-        return Err(format!("{label} passphrases did not match"));
-    }
-    Ok(first)
-}
-
-fn run_hide_dual(args: HideDualArgs) -> Result<(), String> {
     let hidden_mode: EmbeddingMode = args.mode.into();
     if matches!(hidden_mode, EmbeddingMode::PngV1Lsb) {
         return Err(
@@ -703,16 +670,8 @@ fn run_hide_dual(args: HideDualArgs) -> Result<(), String> {
         "`--hidden-payload <FILE>` / `--hidden-payload-dir <DIR>`",
     )?;
 
-    let decoy_pw = resolve_named_password(
-        "decoy (Password A)",
-        args.decoy_password_env.as_deref(),
-        args.decoy_password_file.as_ref(),
-    )?;
-    let hidden_pw = resolve_named_password(
-        "hidden (Password B)",
-        args.hidden_password_env.as_deref(),
-        args.hidden_password_file.as_ref(),
-    )?;
+    let decoy_pw = read_passphrase("decoy (Password A)", args.decoy_password_env.as_deref(), args.decoy_password_file.as_deref(), true)?;
+    let hidden_pw = read_passphrase("hidden (Password B)", args.hidden_password_env.as_deref(), args.hidden_password_file.as_deref(), true)?;
     if *decoy_pw == *hidden_pw {
         return Err(
             "Dual-Ribbon decoy and hidden passphrases must be distinct".into(),
@@ -736,7 +695,7 @@ fn run_hide_dual(args: HideDualArgs) -> Result<(), String> {
         !args.keep_timestamps,
         &opts,
     )
-    .map_err(|e| e.to_string())?;
+    .map_err(CliError::from)?;
 
     if matches!(
         out.combined_tier,
@@ -751,10 +710,11 @@ fn run_hide_dual(args: HideDualArgs) -> Result<(), String> {
 
     if args.json {
         let dto = HideDualJson {
+        schema_version: JSON_SCHEMA_VERSION,
             out_path: args.out.display().to_string(),
             width: out.decoy_stats.width,
             height: out.decoy_stats.height,
-            hidden_mode: format!("{:?}", out.hidden_mode),
+            hidden_mode: mode_name(out.hidden_mode).to_owned(),
             decoy_files: decoy_paths.len(),
             hidden_files: hidden_paths.len(),
             decoy_cipher_bytes: out.decoy_cipher_len,
@@ -765,7 +725,7 @@ fn run_hide_dual(args: HideDualArgs) -> Result<(), String> {
         };
         println!(
             "{}",
-            serde_json::to_string_pretty(&dto).map_err(|e| e.to_string())?
+            serde_json::to_string_pretty(&dto).map_err(CliError::from)?
         );
     } else {
         println!(
@@ -786,7 +746,7 @@ fn run_hide_dual(args: HideDualArgs) -> Result<(), String> {
     Ok(())
 }
 
-fn run_ls(args: LsArgs) -> Result<(), String> {
+fn run_ls(args: LsArgs) -> Result<(), CliError> {
     let pw = args.password.resolve(false)?;
     let stego_bytes = fs::read(&args.stego)
         .map_err(|err| format!("failed to read stego '{}': {err}", args.stego.display()))?;
@@ -794,7 +754,7 @@ fn run_ls(args: LsArgs) -> Result<(), String> {
     opts.max_decompressed_bytes = args.max_decompressed_mb.saturating_mul(1024 * 1024);
 
     let extracted =
-        extract_vault_from_memory(&stego_bytes, pw.as_bytes(), &opts).map_err(|e| e.to_string())?;
+        extract_vault_from_memory(&stego_bytes, pw.as_bytes(), &opts).map_err(CliError::from)?;
     let kind_label = match extracted.payload_kind {
         ribbon_core::format::PayloadKind::SingleFile => "SingleFile",
         ribbon_core::format::PayloadKind::VaultBundle => "VaultBundle",
@@ -802,8 +762,9 @@ fn run_ls(args: LsArgs) -> Result<(), String> {
 
     if args.json {
         let dto = LsJson {
+        schema_version: JSON_SCHEMA_VERSION,
             payload_kind: kind_label,
-            embedding_mode: format!("{:?}", extracted.embedding_mode),
+            embedding_mode: mode_name(extracted.embedding_mode).to_owned(),
             compression: compression_label(extracted.compression),
             entry_count: extracted.vault.entries.len(),
             entries: extracted
@@ -819,7 +780,7 @@ fn run_ls(args: LsArgs) -> Result<(), String> {
                 })
                 .collect(),
         };
-        let json = serde_json::to_string_pretty(&dto).map_err(|e| e.to_string())?;
+        let json = serde_json::to_string_pretty(&dto).map_err(CliError::from)?;
         println!("{json}");
     } else {
         println!(
@@ -847,7 +808,7 @@ fn overwrite_policy(force: bool) -> Overwrite {
     if force { Overwrite::Replace } else { Overwrite::Refuse }
 }
 
-fn run_extract(args: ExtractArgs) -> Result<(), String> {
+fn run_extract(args: ExtractArgs) -> Result<(), CliError> {
     let pw = args.password.resolve(false)?;
     let mut opts = ExtractOptions::default();
     opts.overwrite = overwrite_policy(args.force);
@@ -860,7 +821,7 @@ fn run_extract(args: ExtractArgs) -> Result<(), String> {
     };
     let (written_paths, extracted) =
         extract_vault_to_dir(&args.stego, &args.out_dir, pw.as_bytes(), filter, &opts)
-            .map_err(|err| err.to_string())?;
+            .map_err(CliError::from)?;
 
     if written_paths.len() == 1 {
         let matched = extracted
@@ -891,7 +852,13 @@ fn run_extract(args: ExtractArgs) -> Result<(), String> {
     Ok(())
 }
 
-fn run_eval(args: EvalArgs) -> Result<(), String> {
+fn run_eval(args: EvalArgs) -> Result<(), CliError> {
+    if args.allow_overflow {
+        return Err(CliError::new(
+            Exit::Usage,
+            "--allow-overflow is not supported by eval: it benchmarks in-cover embedding only (use `hide` for overflow)",
+        ));
+    }
     let pw = args.password.resolve(false)?;
     let cover_bytes = fs::read(&args.cover)
         .map_err(|err| format!("failed to read cover '{}': {err}", args.cover.display()))?;
@@ -910,7 +877,7 @@ fn run_eval(args: EvalArgs) -> Result<(), String> {
     hide_opts.embedding_mode = args.mode.into();
     hide_opts.experimental_cascade = args.experimental_cascade;
 
-    match detect_carrier_type(&cover_bytes).map_err(|err| err.to_string())? {
+    match detect_carrier_type(&cover_bytes).map_err(CliError::from)? {
         CarrierTypeId::Png => {
             let r = evaluate_png_roundtrip(
                 &cover_bytes,
@@ -920,10 +887,11 @@ fn run_eval(args: EvalArgs) -> Result<(), String> {
                 &hide_opts,
                 &ExtractOptions::default(),
             )
-            .map_err(|err| err.to_string())?;
+            .map_err(CliError::from)?;
 
             if args.json {
                 let dto = EvalJson {
+        schema_version: JSON_SCHEMA_VERSION,
                     carrier_type: "PNG",
                     width: r.width,
                     height: r.height,
@@ -958,7 +926,7 @@ fn run_eval(args: EvalArgs) -> Result<(), String> {
                 };
                 println!(
                     "{}",
-                    serde_json::to_string_pretty(&dto).map_err(|err| err.to_string())?
+                    serde_json::to_string_pretty(&dto).map_err(CliError::from)?
                 );
             } else {
                 println!(
@@ -1005,10 +973,11 @@ fn run_eval(args: EvalArgs) -> Result<(), String> {
                 &hide_opts,
                 &ExtractOptions::default(),
             )
-            .map_err(|err| err.to_string())?;
+            .map_err(CliError::from)?;
 
             if args.json {
                 let dto = JpegEvalJson {
+        schema_version: JSON_SCHEMA_VERSION,
                     carrier_type: "Baseline JPEG",
                     width: r.width,
                     height: r.height,
@@ -1033,7 +1002,7 @@ fn run_eval(args: EvalArgs) -> Result<(), String> {
                 };
                 println!(
                     "{}",
-                    serde_json::to_string_pretty(&dto).map_err(|err| err.to_string())?
+                    serde_json::to_string_pretty(&dto).map_err(CliError::from)?
                 );
             } else {
                 println!(

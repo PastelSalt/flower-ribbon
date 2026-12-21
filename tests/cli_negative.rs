@@ -1,7 +1,6 @@
-//! CLI black-box tests for `hide-dual` and for failure behaviour. Tests marked
-//! `#[ignore = "V11-xx"]` encode audit findings that are not fixed yet: they are expected to FAIL
-//! today (`cargo test -p ribbon-cli --test cli_negative -- --ignored`) and the `ignore` attribute is
-//! removed in the wave that fixes them.
+//! CLI black-box tests for `hide-dual`, failure behaviour and the documented exit codes. A test
+//! marked `#[ignore = "V11-xx"]` would encode an audit finding that is not fixed yet; the attribute
+//! is removed in the wave that fixes it.
 
 mod common;
 
@@ -86,7 +85,6 @@ fn extract_from_clean_image_and_wrong_password_fail_with_the_same_message() {
 }
 
 #[test]
-#[ignore = "V11-10 (CE-01): hide-dual reads only the first line of a password file, extract keeps the rest"]
 fn hide_dual_and_extract_read_the_same_password_file_identically() {
     let f = Fixture::new();
     // A password file that ends with a blank line: hide-dual uses "dual-pass", extract uses
@@ -137,7 +135,6 @@ fn hide_refuses_existing_output_without_force() {
 }
 
 #[test]
-#[ignore = "V11-12 (CE-03): hide-dual accepts --allow-overflow but ignores it"]
 fn hide_dual_rejects_allow_overflow() {
     let f = Fixture::new();
     let out = cli()
@@ -202,4 +199,113 @@ fn extract_refuses_existing_file_without_force_and_replaces_with_it() {
     assert_eq!(std::fs::read(f.p("out").join("decoy.txt")).unwrap(), b"keep me");
     assert!(extract(true).status.success());
     assert_ne!(std::fs::read(f.p("out").join("decoy.txt")).unwrap(), b"keep me");
+}
+
+fn code(out: &Output) -> i32 {
+    out.status.code().unwrap()
+}
+
+fn hide_ok(f: &Fixture, out_name: &str) {
+    let r = cli()
+        .args(["hide", "--cover", s(&f.p("cover.png")), "--payload", s(&f.p("decoy.txt")), "--out", s(&f.p(out_name)), "--password-env", "RB_PW"])
+        .env("RB_PW", "pw-123456")
+        .output()
+        .unwrap();
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+}
+
+#[test]
+fn exit_code_3_for_wrong_password_and_for_a_clean_image() {
+    let f = Fixture::new();
+    hide_ok(&f, "stego.png");
+    for stego in ["stego.png", "cover.png"] {
+        let r = cli()
+            .args(["extract", "--stego", s(&f.p(stego)), "--out-dir", s(&f.p("o")), "--password-env", "RB_PW"])
+            .env("RB_PW", "wrong-password")
+            .output()
+            .unwrap();
+        assert_eq!(code(&r), 3, "{stego}: {}", String::from_utf8_lossy(&r.stderr));
+    }
+}
+
+#[test]
+fn exit_code_4_for_an_unsupported_carrier() {
+    let f = Fixture::new();
+    std::fs::write(f.p("notes.png"), b"this is not an image").unwrap();
+    let r = cli()
+        .args(["hide", "--cover", s(&f.p("notes.png")), "--payload", s(&f.p("decoy.txt")), "--out", s(&f.p("o.png")), "--password-env", "RB_PW"])
+        .env("RB_PW", "pw-123456")
+        .output()
+        .unwrap();
+    assert_eq!(code(&r), 4, "{}", String::from_utf8_lossy(&r.stderr));
+}
+
+#[test]
+fn exit_code_5_when_the_payload_does_not_fit() {
+    let f = Fixture::new();
+    std::fs::write(f.p("cover.png"), common::cover("cover-tiny-48.png")).unwrap();
+    std::fs::write(f.p("big.bin"), common::lcg_bytes(200_000, 7)).unwrap();
+    let r = cli()
+        .args(["hide", "--cover", s(&f.p("cover.png")), "--payload", s(&f.p("big.bin")), "--out", s(&f.p("o.png")), "--password-env", "RB_PW"])
+        .env("RB_PW", "pw-123456")
+        .output()
+        .unwrap();
+    assert_eq!(code(&r), 5, "{}", String::from_utf8_lossy(&r.stderr));
+}
+
+#[test]
+fn exit_code_6_for_a_missing_input_file() {
+    let f = Fixture::new();
+    let r = cli()
+        .args(["hide", "--cover", s(&f.p("missing.png")), "--payload", s(&f.p("decoy.txt")), "--out", s(&f.p("o.png")), "--password-env", "RB_PW"])
+        .env("RB_PW", "pw-123456")
+        .output()
+        .unwrap();
+    assert_eq!(code(&r), 6, "{}", String::from_utf8_lossy(&r.stderr));
+}
+
+#[test]
+fn exit_code_7_when_refusing_to_overwrite() {
+    let f = Fixture::new();
+    hide_ok(&f, "stego.png");
+    let r = cli()
+        .args(["hide", "--cover", s(&f.p("cover.png")), "--payload", s(&f.p("decoy.txt")), "--out", s(&f.p("stego.png")), "--password-env", "RB_PW"])
+        .env("RB_PW", "pw-123456")
+        .output()
+        .unwrap();
+    assert_eq!(code(&r), 7, "{}", String::from_utf8_lossy(&r.stderr));
+}
+
+#[test]
+fn exit_code_2_for_a_missing_password_variable() {
+    let f = Fixture::new();
+    let r = cli()
+        .args(["hide", "--cover", s(&f.p("cover.png")), "--payload", s(&f.p("decoy.txt")), "--out", s(&f.p("o.png")), "--password-env", "RB_NOT_SET_ANYWHERE"])
+        .env_remove("RB_NOT_SET_ANYWHERE")
+        .output()
+        .unwrap();
+    assert_eq!(code(&r), 2, "{}", String::from_utf8_lossy(&r.stderr));
+}
+
+#[test]
+fn json_output_has_a_schema_version_and_stable_mode_names() {
+    let f = Fixture::new();
+    let hide = cli()
+        .args(["hide", "--cover", s(&f.p("cover.png")), "--payload", s(&f.p("decoy.txt")), "--out", s(&f.p("s.png")), "--mode", "png-v2", "--password-env", "RB_PW"])
+        .env("RB_PW", "pw-123456")
+        .output()
+        .unwrap();
+    assert!(hide.status.success());
+    let ls = cli()
+        .args(["ls", "--stego", s(&f.p("s.png")), "--password-env", "RB_PW", "--json"])
+        .env("RB_PW", "pw-123456")
+        .output()
+        .unwrap();
+    assert!(ls.status.success(), "{}", String::from_utf8_lossy(&ls.stderr));
+    let v: serde_json::Value = serde_json::from_slice(&ls.stdout).unwrap();
+    assert_eq!(v["schema_version"], 1);
+    assert_eq!(v["embedding_mode"], "png-v2");
+    let inspect = cli().args(["inspect", "--cover", s(&f.p("cover.png")), "--json"]).output().unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&inspect.stdout).unwrap();
+    assert_eq!(v["schema_version"], 1);
 }

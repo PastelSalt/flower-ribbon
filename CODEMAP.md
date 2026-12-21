@@ -24,8 +24,9 @@ flower-ribbon/
 │   │   ├── Cargo.toml
 │   │   └── src/
 │   │       ├── commands.rs    # Subcommands, multi-file `--payload`/`--payload-dir`, `ls`, `--only`, JSON/text
+│   │       ├── exit.rs        # `CliError`, stable exit codes 1-7, JSON `schema_version`, stable mode names
 │   │       ├── main.rs        # CLI entrypoint (`clap` Parser)
-│   │       └── password.rs    # Non-echo TTY prompt, `--password-env`, `--password-file`
+│   │       └── password.rs    # One shared passphrase reader: non-echo prompt, `--password-env`, `--password-file` (one trailing newline stripped)
 │   └── ribbon-ui/             # Native Windows Slint 1.19 portable GUI application
 │       ├── Cargo.toml
 │       ├── build.rs           # Slint UI compiler + `winresource` embedded `.ico`/version info

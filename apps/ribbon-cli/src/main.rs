@@ -1,6 +1,7 @@
 //! Headless CLI binary for Flower Ribbon (`hide`, `extract`, `eval`, `inspect`).
 
 mod commands;
+mod exit;
 mod password;
 
 use std::process::ExitCode;
@@ -24,9 +25,9 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     match commands::execute(cli.command) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(msg) => {
-            eprintln!("error: {msg}");
-            ExitCode::FAILURE
+        Err(err) => {
+            eprintln!("error: {err}");
+            err.code()
         }
     }
 }

@@ -572,3 +572,21 @@
   * `CREATED`: `tests/input_caps.rs`.
   * `MODIFIED`: `Cargo.toml`, `Cargo.lock`, `apps/ribbon-cli/{Cargo.toml,src/commands.rs}`, `apps/ribbon-ui/src/{main.rs,worker.rs}`, `crates/ribbon-core/src/{error.rs,pipeline.rs,carrier/{mod,png,jpeg}.rs,crypto/{aead,kdf}.rs,format/{dual,sanitize,vault}.rs}`, `tests/{cli_negative,experimental_cascade,vault_roundtrip}.rs`, `README.md`, `LOG.md`, `CODEMAP.md`, `docs/plans/v1.1-audit-fixes-and-mami-theme.md`.
 * **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+
+
+### `[2026-12-21]` — v1.1 Wave 2: CLI correctness
+* **Author / Contributor:** Claude Code (requested by PastelSalt)
+* **Category:** `Fix`
+* **Summary:** Wave 1 was committed as `6b1846c`. Wave 2 of [`docs/plans/v1.1-audit-fixes-and-mami-theme.md`](./docs/plans/v1.1-audit-fixes-and-mami-theme.md):
+  * `CE-01` (`V11-10`): one shared `password::read_passphrase` for `hide`, `hide-dual`, `extract`, `ls` (whole value minus one trailing newline). `hide-dual` previously used only the first line of a password file, so a vault could not be reopened with the same file. Behaviour change: a multi-line `hide-dual` password file now means the whole file.
+  * `CE-02` (`V11-11`): finished in Wave 1 (`--force`, cover protection); new exit code `7`.
+  * `CE-03` (`V11-12`): `--allow-overflow` is now a clear error on `hide-dual` and `eval`.
+  * `V11-13`: `schema_version: 1` in all `--json` output; mode names are stable strings (`png-v2`, `appended-tail`, ...) instead of `Debug` text.
+  * `V11-14`: typed `CliError` (`apps/ribbon-cli/src/exit.rs`) with exit codes 1 to 7, documented in `README.md`.
+  * `V11-15` deferred (Ctrl-C temp-file cleanup), see plan.
+* **Checks & Results:**
+  * `cargo test -p ribbon-cli --test cli_negative`: `16 passed, 0 ignored` (adds one black-box test per exit code and a JSON schema test; the CE-01 and CE-03 red tests are now green).
+* **Files Changed:**
+  * `CREATED`: `apps/ribbon-cli/src/exit.rs`.
+  * `MODIFIED`: `apps/ribbon-cli/src/{commands,main,password}.rs`, `tests/cli_negative.rs`, `README.md`, `CODEMAP.md`, `LOG.md`, `docs/plans/v1.1-audit-fixes-and-mami-theme.md`.
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)

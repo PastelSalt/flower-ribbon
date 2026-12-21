@@ -57,6 +57,12 @@ cargo test -p ribbon-core --all-features
 
 Tests use the weak `test-fast-kdf` Argon2id feature (a dev-dependency only; `scripts/check.ps1` verifies it never reaches a shipped binary). Compatibility with real `v1.0.0` files is checked by `tests/golden_v1_0_0.rs` against committed fixtures with production parameters.
 
+**CLI exit codes:** `0` success, `2` usage error or bad/missing passphrase, `3` wrong passphrase or corrupted data (one code on purpose, so it is not an oracle), `4` unsupported carrier, `5` payload does not fit, `6` file read/write failure, `7` refused to overwrite (use `--force`), `1` anything else.
+
+**Passphrases:** every command reads `--password-env` or `--password-file` the same way: the whole value minus one trailing newline, no other trimming. `hide-dual` no longer stops at the first line of a file. `--allow-overflow` is rejected by `hide-dual` and `eval`.
+
+**JSON output (`--json`):** every object has `schema_version` (currently `1`) and uses stable names such as `png-v2`, `png-v4`, `jpeg-uerd`, `appended-tail` for modes. A breaking change bumps `schema_version`.
+
 **Supported Image Formats:** 8-bit/channel non-interlaced RGB and RGBA PNGs (indexed, grayscale, 16-bit, interlaced, and APNG files are explicitly rejected) and Baseline (`SOF0`) JPEGs (progressive `SOF2` / arithmetic JPEGs are explicitly rejected). See [`docs/limitations.md`](./docs/limitations.md) for the full variant matrix.
 
 ## Repository Documentation
