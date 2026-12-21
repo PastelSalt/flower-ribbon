@@ -75,7 +75,7 @@ export component RibbonIconButton inherits Rectangle {
 export component RibbonCard inherits Rectangle {
     border-radius: RibbonTheme.radius-card;
     background: RibbonTheme.bg-card;
-    backdrop-blur: RibbonTheme.card-glassy && !RibbonTheme.discreet-mode ? 12px : 0px;
+    backdrop-blur: RibbonTheme.card-glassy && !RibbonTheme.discreet-mode && !RibbonTheme.mami ? 12px : 0px;
     border-width: 1px;
     border-color: RibbonTheme.border-soft;
     animate background { duration: RibbonTheme.reduced-motion ? 0ms : 160ms; }
@@ -96,7 +96,7 @@ export component RibbonButton inherits Rectangle {
         : root.primary ? (touch.has-hover ? RibbonTheme.accent-pink-hover : RibbonTheme.accent-pink)
         : (touch.has-hover ? RibbonTheme.accent-pink-soft : RibbonTheme.bg-input);
     border-width: root.primary ? 0px : 1px;
-    border-color: touch.has-hover && root.enabled ? RibbonTheme.accent-pink : RibbonTheme.border-soft;
+    border-color: touch.has-hover && root.enabled ? RibbonTheme.accent-pink : RibbonTheme.border-strong;
     animate background { duration: RibbonTheme.reduced-motion ? 0ms : 140ms; }
     animate border-color { duration: RibbonTheme.reduced-motion ? 0ms : 140ms; }
 

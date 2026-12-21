@@ -647,3 +647,22 @@
 * **Files Changed:**
   * `MODIFIED`: `apps/ribbon-ui/ui/{app.slint,theme.slint,components/widgets.slint,views/{hide,settings,onboarding}.slint}`, `apps/ribbon-ui/src/state.rs`, `LOG.md`, `docs/plans/v1.1-audit-fixes-and-mami-theme.md`.
 * **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+
+
+### `[2026-12-21]` — v1.1 Wave 6: Mami theme (core)
+* **Author / Contributor:** Claude Code (requested by PastelSalt)
+* **Category:** `Feature`
+* **Summary:** Wave 5 was committed as `8551c78`. Wave 6 applied with the plan's recommended decisions (`D1` renumber, `D2` derived colours approved, `D3` palette-only name, `D4` fonts, `D7` plain copy), as the owner asked me to decide.
+  * `V11-51`/`V11-52`: `theme.slint` rewritten around theme families. Ids: 0 Tea Party (Mami light, new default), 1 Midnight Tea (Mami dark), 2 to 5 the four legacy themes. New tokens `accent-text`, `border-strong`, per-theme `text-on-accent` (dark ink on gold), `focus-ring`, `font-display`, `mami`/`legacy-id`/`dark-ui` flags; Mami cards are opaque with 6 px radius and no blur. Discreet mode still overrides everything with the neutral palette. Status colours were retuned so they work as text. Old token names stay, so views kept compiling.
+  * `V11-53`: settings carry `theme_version`; files without it are migrated (old 0 becomes Mami, 1 to 3 become 3 to 5); ids clamp to 0..=5; the random-theme presets and the theme list were updated. Accent swatches are hidden for the Mami themes (fixed gold).
+  * `V11-54` (part): secondary buttons and quality pills use `border-strong`; accent used as text now uses `accent-text` (`UV-03`).
+  * `V11-5B` (part): loud copy removed ("Surprise Me!", "Tuck ...", "Extra Sneaky", "Pro / Lab Tuning Is Tucked Away").
+  * `V11-5C`: `scripts/contrast-check.py` checks Mami light and dark token pairs (4.5:1 text, 3:1 outlines and focus ring) and that every hex still exists in `theme.slint`; it runs in `scripts/check.ps1`. It caught `border-strong` at 2.77:1 on the sidebar; changed to `#917647`.
+  * **Deliberately not done (needs your call or a viewer):** `V11-50` bundled fonts (downloading Playfair Display and Plus Jakarta Sans needs your OK; headings use Windows' Georgia in Mami for now); `V11-55` themed std-widgets (Switch, ComboBox, SpinBox keep the stock look); `V11-56` ornaments, `V11-57` brand mark, `V11-58` gauge redesign, `V11-59` numerals, `V11-5A` lace pattern; the 9 to 11 px text-size pass (`UV-05`). Legacy themes still use white text on their accents.
+* **Checks & Results:**
+  * `cargo clippy --workspace --all-targets -- -D warnings`: Passed. `cargo test --workspace -j 2 -- --test-threads=2`: Passed; `ribbon-ui` 22 tests (new: legacy theme migration). `python scripts/contrast-check.py`: passed.
+  * **Not verified:** nobody has looked at the new theme in the running window; contrast is checked on token pairs only, not on rendered screens.
+* **Files Changed:**
+  * `CREATED`: `scripts/contrast-check.py`.
+  * `MODIFIED`: `apps/ribbon-ui/ui/{theme.slint,components/widgets.slint,views/{hide,settings,onboarding}.slint}`, `apps/ribbon-ui/src/{main,portable}.rs`, `scripts/check.ps1`, `LOG.md`, `docs/plans/v1.1-audit-fixes-and-mami-theme.md`.
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)

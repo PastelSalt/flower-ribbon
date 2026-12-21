@@ -15,10 +15,11 @@ export struct VaultFileItem {
 }
 
 export global RibbonTheme {
-    // Active customization state (reactively updated from Settings & Rust)
-    // theme-id: 0 = Sakura Blossom, 1 = Lavender Mist, 2 = Matcha Cream, 3 = Midnight Petal (Dark)
+    // theme-id: 0 = Tea Party (Mami light, default), 1 = Midnight Tea (Mami dark),
+    //           2 = Sakura Blossom, 3 = Lavender Mist, 4 = Matcha Cream, 5 = Midnight Petal (legacy dark)
     in-out property <int> theme-id: 0;
-    // accent-id: 0=Sakura Rose, 1=Berry Plum, 2=Sage Mint, 3=Sky Periwinkle, 4=Warm Peach, 5=Coral Ruby, 6=Matcha Leaf
+    // accent-id applies to the legacy themes only (ids 2 to 5):
+    // 0=Sakura Rose, 1=Berry Plum, 2=Sage Mint, 3=Sky Periwinkle, 4=Warm Peach, 5=Coral Ruby, 6=Matcha Leaf
     in-out property <int> accent-id: 0;
     // pattern-id: 0=None, 1=Soft Polka Dots, 2=Diagonal Ribbon Stripes, 3=Petal Watermark, 4=Ambient Glow
     in-out property <int> pattern-id: 1;
@@ -28,39 +29,68 @@ export global RibbonTheme {
     in-out property <bool> reduced-motion: false;
     in-out property <bool> simple-mode: true;
 
-    out property <bool> is-dark: root.theme-id == 3;
+    // ---- Theme family flags ------------------------------------------------------------------
+    out property <bool> is-dark: root.theme-id == 1 || root.theme-id == 5;
+    // Mami themes (ids 0 and 1); Discreet mode always overrides them with the neutral palette.
+    out property <bool> mami: root.theme-id < 2 && !root.discreet-mode;
+    out property <bool> mami-dark: root.theme-id == 1 && !root.discreet-mode;
+    // Legacy themes are numbered 0..3 internally (theme-id 2..5).
+    out property <int> legacy-id: root.theme-id < 2 ? 0 : root.theme-id - 2;
+    // Dark surfaces actually in use (Discreet stays light).
+    out property <bool> dark-ui: root.is-dark && !root.discreet-mode;
 
-    // Keyboard focus ring colour (2 px, drawn 2 px outside the control). Follows body text so it
-    // contrasts with every surface; Wave 6 may retune it to the Mami palette.
-    out property <color> focus-ring: root.is-dark ? #ffffff : #1f1a24;
+    // Keyboard focus ring colour (2 px, drawn outside the control).
+    out property <color> focus-ring: root.discreet-mode ? #22262f
+        : root.mami-dark ? #fce8a6
+        : root.mami ? #2a1d15
+        : root.is-dark ? #ffffff : #1f1a24;
 
-    // Reactive Surfaces
+    // ---- Fonts -------------------------------------------------------------------------------
+    // Headings use a serif that ships with Windows; body text uses the platform UI font.
+    // (Playfair Display / Plus Jakarta Sans bundling is a later step, see the v1.1 plan.)
+    out property <string> font-display: root.mami ? "Georgia" : "";
+    out property <string> font-body: "";
+
+    // ---- Surfaces ----------------------------------------------------------------------------
     out property <color> bg-canvas: root.discreet-mode ? #f5f5f7
-        : root.theme-id == 1 ? #f6f4fc
-        : root.theme-id == 2 ? #f4f9f3
-        : root.theme-id == 3 ? #18131d
+        : root.mami-dark ? #1c1511
+        : root.mami ? #fdf9f0
+        : root.legacy-id == 1 ? #f6f4fc
+        : root.legacy-id == 2 ? #f4f9f3
+        : root.legacy-id == 3 ? #18131d
         : #fff8fa;
 
     out property <color> bg-sidebar: root.discreet-mode ? #ececf0
-        : root.theme-id == 1 ? #ece8f8
-        : root.theme-id == 2 ? #e7f2e5
-        : root.theme-id == 3 ? #211a28
+        : root.mami-dark ? #241a14
+        : root.mami ? #f5ecd9
+        : root.legacy-id == 1 ? #ece8f8
+        : root.legacy-id == 2 ? #e7f2e5
+        : root.legacy-id == 3 ? #211a28
         : #fdeef3;
 
+    // Raised surface (cards): opaque in Mami, glassy only in the legacy themes.
     out property <color> bg-card: root.discreet-mode ? #ffffff
-        : root.theme-id == 3 ? (root.card-glassy ? #2b2234e2 : #292031)
+        : root.mami-dark ? #291f19
+        : root.mami ? #fffdf8
+        : root.legacy-id == 3 ? (root.card-glassy ? #2b2234e2 : #292031)
         : (root.card-glassy ? #ffffffdc : #ffffff);
 
     out property <color> bg-card-soft: root.discreet-mode ? #f0f1f4
-        : root.theme-id == 1 ? #f0ecfbcc
-        : root.theme-id == 2 ? #ebf5e9cc
-        : root.theme-id == 3 ? #34293fcc
+        : root.mami-dark ? #33261e
+        : root.mami ? #f5ecd9
+        : root.legacy-id == 1 ? #f0ecfbcc
+        : root.legacy-id == 2 ? #ebf5e9cc
+        : root.legacy-id == 3 ? #34293fcc
         : #fff2f6cc;
 
-    out property <color> bg-input: root.theme-id == 3 && !root.discreet-mode ? #231b2b : #ffffff;
+    out property <color> bg-input: root.mami-dark ? #1c1511
+        : root.mami ? #ffffff
+        : root.dark-ui ? #231b2b : #ffffff;
 
-    // Reactive Accent Swatches
+    // ---- Accent ------------------------------------------------------------------------------
+    // Fill colour (buttons, bars, active marks). Never use it as text colour: see accent-text.
     out property <color> accent-pink: root.discreet-mode ? #5a6475
+        : root.mami ? #e8b84b
         : root.accent-id == 1 ? #9b6bc7
         : root.accent-id == 2 ? #4ea885
         : root.accent-id == 3 ? #5c8ce6
@@ -70,6 +100,7 @@ export global RibbonTheme {
         : #e4789d;
 
     out property <color> accent-pink-hover: root.discreet-mode ? #485160
+        : root.mami ? #d49635
         : root.accent-id == 1 ? #8657b3
         : root.accent-id == 2 ? #3f9372
         : root.accent-id == 3 ? #4978d1
@@ -79,7 +110,9 @@ export global RibbonTheme {
         : #d8658c;
 
     out property <color> accent-pink-soft: root.discreet-mode ? #e3e6ec
-        : root.theme-id == 3 ? (
+        : root.mami-dark ? #4a3a1c
+        : root.mami ? #fce8a6
+        : root.legacy-id == 3 ? (
             root.accent-id == 1 ? #3d2c52
             : root.accent-id == 2 ? #234237
             : root.accent-id == 3 ? #253657
@@ -98,41 +131,79 @@ export global RibbonTheme {
             : #f9dce6
         );
 
+    // Accent used as TEXT or a thin line on a surface: gold on cream is only 1.75:1, so Mami
+    // uses a deep amber (light) or the gold itself (dark).
+    out property <color> accent-text: root.mami-dark ? #e8b84b
+        : root.mami ? #7a5410
+        : root.accent-pink-hover;
+
+    // ---- Borders -----------------------------------------------------------------------------
     out property <color> border-soft: root.discreet-mode ? #d6d9e0
-        : root.theme-id == 1 ? #ddd3f2
-        : root.theme-id == 2 ? #cde2c9
-        : root.theme-id == 3 ? #4a3a57
+        : root.mami-dark ? #3e2f26
+        : root.mami ? #e2d4b7
+        : root.legacy-id == 1 ? #ddd3f2
+        : root.legacy-id == 2 ? #cde2c9
+        : root.legacy-id == 3 ? #4a3a57
         : #f1cad8;
 
-    out property <color> nav-hover: root.theme-id == 3 && !root.discreet-mode ? #ffffff18 : #ffffff88;
+    // Outlines of controls and fields (3:1 against the surface).
+    out property <color> border-strong: root.discreet-mode ? #8a93a3
+        : root.mami-dark ? #8a7360
+        : root.mami ? #917647
+        : root.accent-pink;
 
-    // Typography
+    out property <color> nav-hover: root.mami-dark ? #f5ecd91a
+        : root.mami ? #e2d4b777
+        : root.dark-ui ? #ffffff18 : #ffffff88;
+
+    // ---- Typography colours ------------------------------------------------------------------
     out property <color> text-primary: root.discreet-mode ? #22262f
-        : root.theme-id == 1 ? #2e2445
-        : root.theme-id == 2 ? #213627
-        : root.theme-id == 3 ? #f7ebf2
+        : root.mami-dark ? #f5ecd9
+        : root.mami ? #2a1d15
+        : root.legacy-id == 1 ? #2e2445
+        : root.legacy-id == 2 ? #213627
+        : root.legacy-id == 3 ? #f7ebf2
         : #452632;
 
     out property <color> text-secondary: root.discreet-mode ? #5a6270
-        : root.theme-id == 1 ? #625680
-        : root.theme-id == 2 ? #526e58
-        : root.theme-id == 3 ? #c4aec0
+        : root.mami-dark ? #b5a392
+        : root.mami ? #6b5848
+        : root.legacy-id == 1 ? #625680
+        : root.legacy-id == 2 ? #526e58
+        : root.legacy-id == 3 ? #c4aec0
         : #7a5a68;
 
-    out property <color> text-on-accent: #ffffff;
+    // Label colour on a filled accent button: dark ink on gold (white on gold is 1.8:1).
+    out property <color> text-on-accent: root.mami-dark ? #1c1511
+        : root.mami ? #2a1d15
+        : #ffffff;
 
-    // Semantic Status & Stealth Budget Meter
+    // ---- Status & budget meter (usable as text on the matching -bg and on the canvas) ---------
     out property <color> meter-track: root.discreet-mode ? #e4e7ee
-        : root.theme-id == 3 ? #382c42 : #f5e6ec;
-    out property <color> status-green: root.theme-id == 3 && !root.discreet-mode ? #5fd694 : #2f9e62;
-    out property <color> status-green-bg: root.theme-id == 3 && !root.discreet-mode ? #1e3a2b : #e7f7ee;
-    out property <color> status-yellow: root.theme-id == 3 && !root.discreet-mode ? #f0b949 : #c88616;
-    out property <color> status-yellow-bg: root.theme-id == 3 && !root.discreet-mode ? #3f311b : #fdf4e1;
-    out property <color> status-red: root.theme-id == 3 && !root.discreet-mode ? #f47c8e : #d44960;
-    out property <color> status-red-bg: root.theme-id == 3 && !root.discreet-mode ? #46212c : #fde9ed;
+        : root.mami-dark ? #3e2f26
+        : root.mami ? #ece0c6
+        : root.dark-ui ? #382c42 : #f5e6ec;
+    out property <color> status-green: root.mami-dark ? #9cc99a
+        : root.mami ? #44723f
+        : root.dark-ui ? #5fd694 : #2f9e62;
+    out property <color> status-green-bg: root.mami-dark ? #243222
+        : root.mami ? #e9f1df
+        : root.dark-ui ? #1e3a2b : #e7f7ee;
+    out property <color> status-yellow: root.mami-dark ? #e8b84b
+        : root.mami ? #85520a
+        : root.dark-ui ? #f0b949 : #c88616;
+    out property <color> status-yellow-bg: root.mami-dark ? #3a2c14
+        : root.mami ? #fbefd0
+        : root.dark-ui ? #3f311b : #fdf4e1;
+    out property <color> status-red: root.mami-dark ? #ea9a88
+        : root.mami ? #9f3a2a
+        : root.dark-ui ? #f47c8e : #d44960;
+    out property <color> status-red-bg: root.mami-dark ? #3d211b
+        : root.mami ? #f8e3dc
+        : root.dark-ui ? #46212c : #fde9ed;
 
-    // Radii
-    out property <length> radius-card: 16px;
-    out property <length> radius-control: 10px;
+    // ---- Radii (Mami is squarer: 6 px cards, 4 px controls) ------------------------------------
+    out property <length> radius-card: root.mami ? 6px : 16px;
+    out property <length> radius-control: root.mami ? 4px : 10px;
     out property <length> radius-pill: 999px;
 }

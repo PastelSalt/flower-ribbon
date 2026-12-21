@@ -32,6 +32,7 @@ function Invoke-Step([string]$Name, [scriptblock]$Body) {
 
 Invoke-Step 'cargo check' { cargo check --workspace --all-targets -j 2 }
 Invoke-Step 'cargo clippy' { cargo clippy --workspace --all-targets -j 2 -- -D warnings }
+Invoke-Step 'theme contrast' { python scripts\contrast-check.py }
 
 Write-Host "`n=== release-graph guard (test-fast-kdf must not ship) ===" -ForegroundColor Cyan
 foreach ($pkg in 'ribbon-cli', 'ribbon-ui') {

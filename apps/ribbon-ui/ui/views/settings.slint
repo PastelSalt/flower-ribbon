@@ -74,7 +74,7 @@ export component SettingsView inherits ScrollView {
                         }
                     }
                     RibbonButton {
-                        label: "Surprise Me!";
+                        label: "Random theme";
                         primary: false;
                         icon-name: "sparkle";
                         min-width: 116px;
@@ -166,7 +166,7 @@ export component SettingsView inherits ScrollView {
                             color: RibbonTheme.text-primary;
                         }
                         Text {
-                            text: "Includes Midnight Petal high-contrast dark theme.";
+                            text: "Tea Party is the default; Midnight Tea is its dark pair. The accent colours below apply to the Sakura, Lavender, Matcha and Midnight Petal themes.";
                             font-size: 11px;
                             color: RibbonTheme.text-secondary;
                             wrap: word-wrap;
@@ -174,7 +174,7 @@ export component SettingsView inherits ScrollView {
                     }
                     ComboBox {
                         width: 210px;
-                        model: ["Sakura Blossom", "Lavender Mist", "Matcha Cream", "Midnight Petal (Dark)"];
+                        model: ["Tea Party", "Midnight Tea (Dark)", "Sakura Blossom", "Lavender Mist", "Matcha Cream", "Midnight Petal (Dark)"];
                         current-index <=> RibbonTheme.theme-id;
                         selected(_) => { root.settings-changed(); }
                     }
@@ -192,6 +192,7 @@ export component SettingsView inherits ScrollView {
                     }
                     HorizontalLayout {
                         spacing: 10px;
+                        visible: RibbonTheme.theme-id >= 2;
                         for swatch[idx] in [#e4789d, #9b6bc7, #4ea885, #5c8ce6, #ea8a68, #d95679, #679c5f] : Rectangle {
                             width: 26px;
                             height: 26px;
@@ -392,7 +393,7 @@ export component SettingsView inherits ScrollView {
                 VerticalLayout {
                     spacing: 2px;
                     Text {
-                        text: "Pro / Lab Tuning Is Tucked Away";
+                        text: "Advanced options";
                         font-size: 13px;
                         font-weight: 700;
                         color: RibbonTheme.text-primary;

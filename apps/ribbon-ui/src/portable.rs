@@ -10,11 +10,27 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+/// Current numbering of `theme_id` (v1.1 Mami themes).
+pub const CURRENT_THEME_VERSION: u8 = 1;
+
+/// Maps a pre-Mami theme id (0 to 3) to the current numbering. An untouched default (0) lands on
+/// the new default theme; the other legacy themes shift up by two.
+#[must_use]
+pub fn migrate_legacy_theme_id(old: i64) -> i32 {
+    match old.clamp(0, 3) {
+        0 => 0,
+        n => (n + 2) as i32,
+    }
+}
+
 /// Portable UI, theme, and security preferences.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PortableSettings {
+    /// 0 Tea Party (Mami light), 1 Midnight Tea (Mami dark), 2 to 5 the four legacy themes.
     pub theme_id: i32,
+    /// Schema of `theme_id`: missing or 0 means the pre-Mami numbering (migrated on load).
+    pub theme_version: u8,
     pub accent_id: i32,
     pub pattern_id: i32,
     pub pattern_subtle: bool,
@@ -39,6 +55,7 @@ impl Default for PortableSettings {
     fn default() -> Self {
         Self {
             theme_id: 0,
+            theme_version: CURRENT_THEME_VERSION,
             accent_id: 0,
             pattern_id: 1,
             pattern_subtle: true,
@@ -65,7 +82,8 @@ impl PortableSettings {
     /// Clamps deserialized integer preferences to valid UI/engine bounds.
     #[must_use]
     pub fn clamped(mut self) -> Self {
-        self.theme_id = self.theme_id.clamp(0, 3);
+        self.theme_id = self.theme_id.clamp(0, 5);
+        self.theme_version = CURRENT_THEME_VERSION;
         self.accent_id = self.accent_id.clamp(0, 6);
         self.pattern_id = self.pattern_id.clamp(0, 4);
         self.idle_lock_minutes = self.idle_lock_minutes.clamp(0, 60);
@@ -106,6 +124,13 @@ pub fn parse_portable_settings(raw: &str) -> Option<PortableSettings> {
         return None;
     };
     let mut merged = serde_json::to_value(PortableSettings::default()).ok()?;
+    // Files written before the Mami themes have no `theme_version`; their ids meant the four
+    // legacy themes, which now sit at 2 to 5. An untouched default (id 0) becomes Mami.
+    let legacy_theme = if input.contains_key("theme_version") {
+        None
+    } else {
+        Some(input.get("theme_id").and_then(serde_json::Value::as_i64).unwrap_or(0))
+    };
     for (key, value) in input {
         let Some(slot) = merged.get_mut(&key) else {
             continue; // unknown field (for example from a newer version): ignore
@@ -115,9 +140,11 @@ pub fn parse_portable_settings(raw: &str) -> Option<PortableSettings> {
             merged[&key] = previous;
         }
     }
-    serde_json::from_value::<PortableSettings>(merged)
-        .ok()
-        .map(PortableSettings::clamped)
+    let mut settings = serde_json::from_value::<PortableSettings>(merged).ok()?;
+    if let Some(old) = legacy_theme {
+        settings.theme_id = migrate_legacy_theme_id(old);
+    }
+    Some(settings.clamped())
 }
 
 /// Loads portable settings from beside the executable if present.
@@ -171,7 +198,7 @@ mod tests {
             ..PortableSettings::default()
         };
         let clean = dirty.clamped();
-        assert_eq!(clean.theme_id, 3);
+        assert_eq!(clean.theme_id, 5);
         assert_eq!(clean.accent_id, 0);
         assert_eq!(clean.pattern_id, 4);
         assert_eq!(clean.idle_lock_minutes, 0);
@@ -183,7 +210,7 @@ mod tests {
 
     #[test]
     fn parses_utf8_bom_prefixed_settings_json() {
-        let bom_json = "\u{feff}{\"theme_id\":2,\"discreet_mode\":true,\"show_onboarding_on_startup\":false,\"max_decompressed_mb\":4096}";
+        let bom_json = "\u{feff}{\"theme_version\":1,\"theme_id\":2,\"discreet_mode\":true,\"show_onboarding_on_startup\":false,\"max_decompressed_mb\":4096}";
         let parsed = super::parse_portable_settings(bom_json).expect("BOM JSON should parse");
         assert_eq!(parsed.theme_id, 2);
         assert!(parsed.discreet_mode);
@@ -194,7 +221,7 @@ mod tests {
     #[test]
     fn one_bad_field_does_not_reset_the_others() {
         use super::parse_portable_settings;
-        let raw = r#"{ "theme_id": 2, "idle_lock_minutes": "soon", "discreet_mode": true,
+        let raw = r#"{ "theme_version": 1, "theme_id": 2, "idle_lock_minutes": "soon", "discreet_mode": true,
                       "compression_level": 5000, "future_option": [1,2,3] }"#;
         let s = parse_portable_settings(raw).unwrap();
         assert_eq!(s.theme_id, 2);
@@ -209,7 +236,23 @@ mod tests {
         use super::parse_portable_settings;
         assert!(parse_portable_settings("[1,2]").is_none());
         assert!(parse_portable_settings("not json").is_none());
-        assert_eq!(parse_portable_settings("\u{feff}{\"theme_id\":1}").unwrap().theme_id, 1);
+        assert_eq!(parse_portable_settings("\u{feff}{\"theme_version\":1,\"theme_id\":1}").unwrap().theme_id, 1);
         assert_eq!(parse_portable_settings("{}").unwrap(), PortableSettings::default());
+    }
+
+    #[test]
+    fn legacy_theme_ids_migrate_and_untouched_default_becomes_mami() {
+        use super::parse_portable_settings;
+        // No `theme_version`: old numbering. 0 (default Sakura) becomes Mami; 1..3 shift by two.
+        for (old, new) in [(0, 0), (1, 3), (2, 4), (3, 5)] {
+            let s = parse_portable_settings(&format!("{{\"theme_id\":{old}}}")).unwrap();
+            assert_eq!(s.theme_id, new, "old id {old}");
+            assert_eq!(s.theme_version, super::CURRENT_THEME_VERSION);
+        }
+        // An empty file is a fresh default: Mami light.
+        assert_eq!(parse_portable_settings("{}").unwrap().theme_id, 0);
+        // A versioned file is taken as is (and clamped).
+        assert_eq!(parse_portable_settings("{\"theme_version\":1,\"theme_id\":1}").unwrap().theme_id, 1);
+        assert_eq!(parse_portable_settings("{\"theme_version\":1,\"theme_id\":42}").unwrap().theme_id, 5);
     }
 }

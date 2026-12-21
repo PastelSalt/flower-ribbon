@@ -16,7 +16,7 @@ component QualityPill inherits Rectangle {
     background: !root.enabled ? RibbonTheme.meter-track
         : root.active ? RibbonTheme.accent-pink-soft : RibbonTheme.bg-card-soft;
     border-width: root.active && root.enabled ? 1.5px : 1px;
-    border-color: root.active && root.enabled ? RibbonTheme.accent-pink : RibbonTheme.border-soft;
+    border-color: root.active && root.enabled ? RibbonTheme.accent-pink : RibbonTheme.border-strong;
     opacity: root.enabled ? 1.0 : 0.55;
 
     VerticalLayout {
@@ -29,7 +29,7 @@ component QualityPill inherits Rectangle {
             font-size: 12px;
             font-weight: 700;
             color: !root.enabled ? RibbonTheme.text-secondary
-                : root.active ? RibbonTheme.accent-pink-hover : RibbonTheme.text-primary;
+                : root.active ? RibbonTheme.accent-text : RibbonTheme.text-primary;
             horizontal-alignment: center;
         }
         Text {
@@ -208,7 +208,7 @@ export component HideView inherits ScrollView {
                         Text {
                             text: RibbonTheme.discreet-mode ? "2. Attached Data Queue"
                                 : root.dual-enabled && !root.cover-is-jpeg ? "2A. Decoy Vault Queue (Password A)"
-                                : RibbonTheme.simple-mode ? "2. What to Tuck Inside" : "2. Secret Vault Queue";
+                                : RibbonTheme.simple-mode ? "2. What to Hide" : "2. Secret Vault Queue";
                             font-size: 13px;
                             font-weight: 700;
                             color: RibbonTheme.text-primary;
@@ -217,8 +217,8 @@ export component HideView inherits ScrollView {
                             horizontal-stretch: 1;
                             horizontal-alignment: right;
                             text: root.pack-summary;
-                            font-size: 11px;
-                            color: RibbonTheme.accent-pink;
+                            font-size: 12px;
+                            color: RibbonTheme.accent-text;
                             font-weight: 600;
                             vertical-alignment: center;
                             overflow: elide;
@@ -346,7 +346,7 @@ export component HideView inherits ScrollView {
                                     clicked => { root.note-composer-open = false; }
                                 }
                                 RibbonButton {
-                                    label: "Tuck Note in Queue";
+                                    label: "Add Note to Queue";
                                     primary: true;
                                     btn-height: 28px;
                                     min-width: 136px;
@@ -469,7 +469,7 @@ export component HideView inherits ScrollView {
                         clicked => { root.png-mode = 1; root.quality-changed(); }
                     }
                     QualityPill {
-                        label: RibbonTheme.discreet-mode ? "Preset 3" : "Extra Sneaky";
+                        label: RibbonTheme.discreet-mode ? "Preset 3" : "Maximum stealth";
                         sub: RibbonTheme.discreet-mode ? "Compact export" : "Deep edge blend (v3)";
                         active: root.png-mode == 2;
                         enabled: !root.busy;
@@ -561,8 +561,8 @@ export component HideView inherits ScrollView {
                                 horizontal-stretch: 1;
                                 horizontal-alignment: right;
                                 text: root.hidden-pack-summary;
-                                font-size: 11px;
-                                color: RibbonTheme.accent-pink;
+                                font-size: 12px;
+                                color: RibbonTheme.accent-text;
                                 font-weight: 600;
                                 overflow: elide;
                             }
@@ -688,7 +688,7 @@ export component HideView inherits ScrollView {
                                         clicked => { root.hidden-note-composer-open = false; }
                                     }
                                     RibbonButton {
-                                        label: "Tuck Hidden Note";
+                                        label: "Add Note to Hidden Vault";
                                         primary: true;
                                         btn-height: 26px;
                                         min-width: 124px;

@@ -97,6 +97,7 @@ fn collect_portable_settings(app: &AppWindow) -> PortableSettings {
     let theme = app.global::<RibbonTheme>();
     PortableSettings {
         theme_id: theme.get_theme_id(),
+        theme_version: crate::portable::CURRENT_THEME_VERSION,
         accent_id: theme.get_accent_id(),
         pattern_id: theme.get_pattern_id(),
         pattern_subtle: theme.get_pattern_subtle(),
@@ -1779,12 +1780,12 @@ fn main() -> Result<(), slint::PlatformError> {
         let surprise_idx = Rc::new(RefCell::new(0usize));
         app.on_surprise_theme(move || {
             const PRESETS: &[(i32, i32, i32, &str)] = &[
-                (0, 0, 1, "Sakura Blossom + Sakura Rose + Soft Polka Dots"),
-                (1, 3, 3, "Lavender Mist + Sky Periwinkle + Petal Watermark"),
-                (2, 6, 2, "Matcha Cream + Matcha Leaf + Diagonal Ribbon Stripes"),
-                (3, 1, 4, "Midnight Petal + Berry Plum + Ambient Glow"),
-                (0, 4, 3, "Sakura Blossom + Warm Peach + Petal Watermark"),
-                (2, 2, 1, "Matcha Cream + Sage Mint + Soft Polka Dots"),
+                (0, 0, 1, "Tea Party"),
+                (1, 0, 4, "Midnight Tea"),
+                (2, 0, 1, "Sakura Blossom + Sakura Rose + Soft Polka Dots"),
+                (3, 3, 3, "Lavender Mist + Sky Periwinkle + Petal Watermark"),
+                (4, 6, 2, "Matcha Cream + Matcha Leaf + Diagonal Ribbon Stripes"),
+                (5, 1, 4, "Midnight Petal + Berry Plum + Ambient Glow"),
             ];
             let Some(app) = weak.upgrade() else { return };
             let theme = app.global::<RibbonTheme>();
