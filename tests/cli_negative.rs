@@ -111,7 +111,6 @@ fn hide_dual_and_extract_read_the_same_password_file_identically() {
 }
 
 #[test]
-#[ignore = "V11-11 (CE-02): hide may overwrite its own cover"]
 fn hide_refuses_out_equal_to_cover() {
     let f = Fixture::new();
     let before = std::fs::read(f.p("cover.png")).unwrap();
@@ -125,7 +124,6 @@ fn hide_refuses_out_equal_to_cover() {
 }
 
 #[test]
-#[ignore = "V11-11 (CE-02): hide silently overwrites an existing output without --force"]
 fn hide_refuses_existing_output_without_force() {
     let f = Fixture::new();
     std::fs::write(f.p("existing.png"), b"precious").unwrap();
@@ -153,4 +151,55 @@ fn hide_dual_rejects_allow_overflow() {
         .output()
         .unwrap();
     assert!(!out.status.success(), "a flag that has no effect must be an error");
+}
+
+#[test]
+fn hide_with_force_replaces_an_existing_output() {
+    let f = Fixture::new();
+    std::fs::write(f.p("existing.png"), b"old").unwrap();
+    let out = cli()
+        .args(["hide", "--cover", s(&f.p("cover.png")), "--payload", s(&f.p("decoy.txt")), "--out", s(&f.p("existing.png")), "--password-env", "RB_PW", "--force"])
+        .env("RB_PW", "pw-123456")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_ne!(std::fs::read(f.p("existing.png")).unwrap(), b"old");
+}
+
+#[test]
+fn hide_refuses_out_equal_to_cover_even_with_force() {
+    let f = Fixture::new();
+    let before = std::fs::read(f.p("cover.png")).unwrap();
+    let out = cli()
+        .args(["hide", "--cover", s(&f.p("cover.png")), "--payload", s(&f.p("decoy.txt")), "--out", s(&f.p("cover.png")), "--password-env", "RB_PW", "--force"])
+        .env("RB_PW", "pw-123456")
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert_eq!(std::fs::read(f.p("cover.png")).unwrap(), before, "cover must be untouched");
+}
+
+#[test]
+fn extract_refuses_existing_file_without_force_and_replaces_with_it() {
+    let f = Fixture::new();
+    let hide = cli()
+        .args(["hide", "--cover", s(&f.p("cover.png")), "--payload", s(&f.p("decoy.txt")), "--out", s(&f.p("stego.png")), "--password-env", "RB_PW"])
+        .env("RB_PW", "pw-123456")
+        .output()
+        .unwrap();
+    assert!(hide.status.success(), "{}", String::from_utf8_lossy(&hide.stderr));
+    std::fs::create_dir_all(f.p("out")).unwrap();
+    std::fs::write(f.p("out").join("decoy.txt"), b"keep me").unwrap();
+    let extract = |force: bool| {
+        let mut c = cli();
+        c.args(["extract", "--stego", s(&f.p("stego.png")), "--out-dir", s(&f.p("out")), "--password-env", "RB_PW"]);
+        if force {
+            c.arg("--force");
+        }
+        c.env("RB_PW", "pw-123456").output().unwrap()
+    };
+    assert!(!extract(false).status.success());
+    assert_eq!(std::fs::read(f.p("out").join("decoy.txt")).unwrap(), b"keep me");
+    assert!(extract(true).status.success());
+    assert_ne!(std::fs::read(f.p("out").join("decoy.txt")).unwrap(), b"keep me");
 }

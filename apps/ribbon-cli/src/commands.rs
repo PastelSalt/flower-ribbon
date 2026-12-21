@@ -11,7 +11,7 @@ use ribbon_core::error::RibbonError;
 use ribbon_core::format::vault::{RibbonVault, VaultEntry};
 use ribbon_core::format::{CarrierTypeId, EmbeddingMode};
 use ribbon_core::pipeline::{
-    ExtractOptions, HideOptions, detect_carrier_type, extract_vault_from_memory,
+    ExtractOptions, HideOptions, Overwrite, detect_carrier_type, extract_vault_from_memory,
     extract_vault_to_dir, hide_dual_vault_to_file, hide_vault_to_file, inspect_carrier_capacity,
 };
 use ribbon_eval::report::{evaluate_jpeg_roundtrip, evaluate_png_roundtrip};
@@ -102,6 +102,10 @@ pub struct HideArgs {
     #[arg(long, value_name = "IMAGE")]
     pub out: PathBuf,
 
+    /// Replace the output file if it already exists (default: refuse). The cover is never replaced.
+    #[arg(long)]
+    pub force: bool,
+
     /// Preserve source file modification timestamps inside the vault (default strips timestamps).
     #[arg(long)]
     pub keep_timestamps: bool,
@@ -156,6 +160,10 @@ pub struct HideDualArgs {
     /// Destination dual-vault PNG path (written atomically).
     #[arg(long, value_name = "IMAGE")]
     pub out: PathBuf,
+
+    /// Replace the output file if it already exists (default: refuse). The cover is never replaced.
+    #[arg(long)]
+    pub force: bool,
 
     /// Preserve source file modification timestamps inside both vaults (default strips timestamps).
     #[arg(long)]
@@ -212,6 +220,10 @@ pub struct ExtractArgs {
     /// Output directory where sanitized file(s) will be written.
     #[arg(long, value_name = "DIR")]
     pub out_dir: PathBuf,
+
+    /// Replace files that already exist in the output directory (default: refuse).
+    #[arg(long)]
+    pub force: bool,
 
     /// Extract only matching sanitized or raw filename(s) (repeatable).
     #[arg(long, value_name = "NAME")]
@@ -544,6 +556,7 @@ fn run_hide(args: HideArgs) -> Result<(), String> {
     opts.embedding_mode = args.mode.into();
     opts.experimental_cascade = args.experimental_cascade;
     opts.allow_overflow = args.allow_overflow;
+    opts.overwrite = overwrite_policy(args.force);
 
     let out = hide_vault_to_file(
         &args.cover,
@@ -711,6 +724,7 @@ fn run_hide_dual(args: HideDualArgs) -> Result<(), String> {
     opts.oxipng_preset = args.oxipng_preset;
     opts.embedding_mode = hidden_mode;
     opts.experimental_cascade = args.experimental_cascade;
+    opts.overwrite = overwrite_policy(args.force);
 
     let out = hide_dual_vault_to_file(
         &args.cover,
@@ -829,9 +843,14 @@ fn run_ls(args: LsArgs) -> Result<(), String> {
     Ok(())
 }
 
+fn overwrite_policy(force: bool) -> Overwrite {
+    if force { Overwrite::Replace } else { Overwrite::Refuse }
+}
+
 fn run_extract(args: ExtractArgs) -> Result<(), String> {
     let pw = args.password.resolve(false)?;
     let mut opts = ExtractOptions::default();
+    opts.overwrite = overwrite_policy(args.force);
     opts.max_decompressed_bytes = args.max_decompressed_mb.saturating_mul(1024 * 1024);
 
     let filter = if args.only.is_empty() {

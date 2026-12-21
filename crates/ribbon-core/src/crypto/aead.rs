@@ -453,10 +453,15 @@ pub fn decrypt_manifest(
             },
         )
         .map_err(|_| RibbonError::AuthenticationFailed)?;
-    let arr: [u8; MANIFEST_PLAINTEXT_LEN] = pt
-        .try_into()
-        .map_err(|_| RibbonError::AuthenticationFailed)?;
-    Ok(Zeroizing::new(arr))
+    // `pt` holds the plaintext manifest including the payload master key: wipe it on every path
+    // (a plain `Vec` -> array conversion would free it unwiped).
+    let pt = Zeroizing::new(pt);
+    if pt.len() != MANIFEST_PLAINTEXT_LEN {
+        return Err(RibbonError::AuthenticationFailed);
+    }
+    let mut arr = Zeroizing::new([0u8; MANIFEST_PLAINTEXT_LEN]);
+    arr.copy_from_slice(&pt);
+    Ok(arr)
 }
 
 #[cfg(test)]

@@ -3,6 +3,8 @@
 //! - Opt-in `experimental-cascade` (`0x02` / `0x03`, `AEGIS-256` <-> `XChaCha20-Poly1305`)
 //! - Release benchmark suite comparing PNG v1 vs v2 vs v3 vs Ternary ±1 STC and Zstd structured payloads
 
+mod common;
+
 use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
@@ -456,5 +458,38 @@ fn bench_phase6_png_v1_v2_v3_ternary_and_zstd_structured() {
                 println!("AEAD_BENCH {size_label} {suite_id:?}: enc={enc_ms:.3}ms dec={dec_ms:.3}ms");
             }
         }
+    }
+}
+
+/// `CF-01`: Dual-Ribbon used to pick the random cascade suite twice (once when preparing each
+/// vault, once when sealing it), so the manifest/payload nonces no longer matched the suite and
+/// about three out of four hides failed.
+#[cfg(feature = "experimental-cascade")]
+#[test]
+fn dual_ribbon_with_experimental_cascade_succeeds_every_time() {
+    use ribbon_core::format::vault::{RibbonVault, VaultEntry};
+    use ribbon_core::pipeline::{extract_vault_from_memory, hide_dual_png_in_memory};
+
+    let cover = common::cover("cover-rgb-224.png");
+    let decoy = RibbonVault {
+        entries: vec![VaultEntry::from_bytes("decoy.txt", b"decoy".to_vec(), 0).unwrap()],
+    };
+    let hidden = RibbonVault {
+        entries: vec![VaultEntry::from_bytes("hidden.txt", b"hidden".to_vec(), 0).unwrap()],
+    };
+    let mut opts = HideOptions::default();
+    opts.embedding_mode = EmbeddingMode::PngV2HillStc7;
+    opts.experimental_cascade = true;
+    opts.oxipng_preset = 0;
+
+    for round in 0..16 {
+        let out = hide_dual_png_in_memory(&cover, &decoy, b"pw-decoy", &hidden, b"pw-hidden", &opts)
+            .unwrap_or_else(|e| panic!("round {round}: dual hide failed: {e}"));
+        let a = extract_vault_from_memory(&out.stego_png, b"pw-decoy", &ExtractOptions::default())
+            .unwrap();
+        assert_eq!(a.vault.entries[0].data.as_slice(), b"decoy");
+        let b = extract_vault_from_memory(&out.stego_png, b"pw-hidden", &ExtractOptions::default())
+            .unwrap();
+        assert_eq!(b.vault.entries[0].data.as_slice(), b"hidden");
     }
 }

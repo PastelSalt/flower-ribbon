@@ -13,7 +13,7 @@ use ribbon_core::format::PayloadKind;
 use ribbon_core::format::vault::{RibbonVault, VaultEntry};
 use ribbon_core::pipeline::{
     ExtractOptions, HideOptions, extract_vault_from_memory, extract_vault_to_dir,
-    hide_png_in_memory, hide_vault_in_memory, write_bytes_atomic,
+    Overwrite, hide_png_in_memory, hide_vault_in_memory, write_bytes_atomic,
 };
 use serde_json::Value;
 use tempfile::tempdir;
@@ -257,7 +257,7 @@ fn alpha21_long_single_filename_and_exact_only_collision_filter() {
     };
     let dup_stego = hide_vault_in_memory(&cover_png, &dup_vault, b"only-pw", &HideOptions::default()).unwrap();
     let stego_path = dir.path().join("dup_only.png");
-    write_bytes_atomic(&stego_path, &dup_stego.stego_bytes).unwrap();
+    write_bytes_atomic(&stego_path, &dup_stego.stego_bytes, Overwrite::Refuse).unwrap();
 
     let only_first_dir = dir.path().join("only_first");
     let (written_first, _) = extract_vault_to_dir(
@@ -287,7 +287,13 @@ fn alpha21_long_single_filename_and_exact_only_collision_filter() {
 
     // A2.1-03: Public atomic write overwrites cleanly without partial files left behind
     let target_file = dir.path().join("atomic.bin");
-    write_bytes_atomic(&target_file, b"first").unwrap();
-    write_bytes_atomic(&target_file, b"second").unwrap();
+    write_bytes_atomic(&target_file, b"first", Overwrite::Refuse).unwrap();
+    // Default policy refuses to clobber (audit CP-06) and leaves the original untouched.
+    assert!(matches!(
+        write_bytes_atomic(&target_file, b"second", Overwrite::Refuse),
+        Err(RibbonError::OutputExists(_))
+    ));
+    assert_eq!(std::fs::read(&target_file).unwrap(), b"first");
+    write_bytes_atomic(&target_file, b"second", Overwrite::Replace).unwrap();
     assert_eq!(std::fs::read(&target_file).unwrap(), b"second");
 }

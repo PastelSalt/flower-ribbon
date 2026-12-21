@@ -1,6 +1,6 @@
 //! OS CSPRNG entropy, Argon2id password hardening, and domain-separated BLAKE3 key tree.
 
-use argon2::{Algorithm, Argon2, Params, Version};
+use argon2::{Algorithm, Argon2, Block, Params, Version};
 
 use zeroize::Zeroize;
 
@@ -117,10 +117,25 @@ pub(crate) fn derive_root_key_with_params(
         .map_err(|err| RibbonError::Crypto(format!("invalid Argon2id params: {err}")))?;
     let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
 
+    // `Argon2::hash_password_into` allocates its 128 MiB working memory internally and frees it
+    // without wiping, leaving password-derived blocks in freed heap pages (audit CF-02). Supplying
+    // our own buffer lets us zeroize it, and `try_reserve_exact` keeps allocation failure an error.
+    let block_count = argon2.params().block_count();
+    let mut blocks: Vec<Block> = Vec::new();
+    blocks
+        .try_reserve_exact(block_count)
+        .map_err(|_| RibbonError::Crypto("Argon2id working memory allocation failed".into()))?;
+    blocks.resize_with(block_count, Block::default);
+
     let mut root_key = LockedKey::<32>::new_zeroed();
-    argon2
-        .hash_password_into(password, salt, root_key.as_mut_bytes())
-        .map_err(|err| RibbonError::Crypto(format!("Argon2id key derivation failed: {err}")))?;
+    let result = argon2.hash_password_into_with_memory(
+        password,
+        salt,
+        root_key.as_mut_bytes(),
+        blocks.as_mut_slice(),
+    );
+    blocks.zeroize();
+    result.map_err(|err| RibbonError::Crypto(format!("Argon2id key derivation failed: {err}")))?;
     Ok(root_key)
 }
 

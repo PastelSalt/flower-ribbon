@@ -18,7 +18,9 @@ use ribbon_core::carrier::CapacityInfo;
 use ribbon_core::format::CarrierTypeId;
 use ribbon_core::format::sanitize::sanitize_filename;
 use ribbon_core::format::vault::VaultEntry;
-use ribbon_core::pipeline::{detect_carrier_type, inspect_carrier_capacity, save_vault_entries_to_dir};
+use ribbon_core::pipeline::{
+    Overwrite, detect_carrier_type, inspect_carrier_capacity, save_vault_entries_to_dir,
+};
 use rfd::FileDialog;
 use slint::{Model, ModelRc, Timer, TimerMode, VecModel};
 use zeroize::Zeroizing;
@@ -1359,7 +1361,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     .iter()
                     .filter_map(|&idx| state.extracted.vault.entries.get(idx))
                     .collect();
-                Some(save_vault_entries_to_dir(&entries, &out_dir))
+                Some(save_vault_entries_to_dir(&entries, &out_dir, Overwrite::Replace))
             });
             match res {
                 Some(Ok(paths)) => {
@@ -1389,7 +1391,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let res = vault_arc.lock().ok().and_then(|guard| {
                 let state = guard.as_ref()?;
                 let entries: Vec<&VaultEntry> = state.extracted.vault.entries.iter().collect();
-                Some(save_vault_entries_to_dir(&entries, &out_dir))
+                Some(save_vault_entries_to_dir(&entries, &out_dir, Overwrite::Replace))
             });
             match res {
                 Some(Ok(paths)) => {

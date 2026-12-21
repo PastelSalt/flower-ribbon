@@ -550,3 +550,25 @@
   * `CREATED`: `tests/{common/mod.rs,golden_v1_0_0.rs,synthetic_covers.rs,cli_negative.rs}`, `tests/fixtures/{make_fixtures.py,covers/*,v1.0.0/*}`, `scripts/check.ps1`, `.github/workflows/ci.yml`.
   * `MODIFIED`: `Cargo.toml`, `crates/ribbon-core/{Cargo.toml,src/crypto/kdf.rs,src/pipeline.rs}`, `crates/ribbon-eval/{Cargo.toml,src/report.rs}`, `apps/ribbon-cli/Cargo.toml`, `apps/ribbon-ui/Cargo.toml`, `tests/{bench_v1_vs_v2,overflow_tail,roundtrip_jpeg,roundtrip_png}.rs`, `README.md`, `CODEMAP.md`, `AUDIT.md`, `LOG.md`, `docs/plans/v1.1-audit-fixes-and-mami-theme.md`.
 * **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+
+
+### `[2026-12-21]` — v1.1 Wave 1: core safety fixes
+* **Author / Contributor:** Claude Code (requested by PastelSalt)
+* **Category:** `Fix`
+* **Summary:** Implemented Wave 1 of [`docs/plans/v1.1-audit-fixes-and-mami-theme.md`](./docs/plans/v1.1-audit-fixes-and-mami-theme.md). `FORMAT_VERSION = 1` and the on-disk format are unchanged; every golden `v1.0.0` fixture still extracts.
+  * `CF-01` (`V11-01`): Dual-Ribbon re-rolled the random cascade suite when sealing, so most experimental dual hides failed; `seal_prepared_vault` now uses the suite chosen in `prepare_vault`. New test hides 16 times under `--features experimental-cascade` (failed on round 0 before the fix).
+  * `CF-02` (`V11-02`): enabled `zeroize` on `argon2`, `blake3`, `chacha20`, `chacha20poly1305`; the Argon2id 128 MiB working memory is now allocated by us and zeroized after use (the crate frees it unwiped).
+  * `CF-03` (`V11-03`): `decrypt_manifest` wipes the plaintext manifest `Vec`. The `CF-07` half (master key held in the plain `Manifest` array) is deferred: `Manifest` already zeroizes on drop, and a locked wrapper changes the manifest serialization surface.
+  * `CF-04`, `CF-05` (`V11-04`): the sanitizer now guards `COM¹²³`, `LPT¹²³`, `CONIN$`, `CONOUT$`, trailing spaces before the extension dot, and strips bidi/zero-width/C1 characters; vault name de-duplication uses Unicode `to_lowercase`.
+  * `CF-10` (`V11-05`): `overflow-checks = true` in `[profile.release]`.
+  * `CP-04` (`V11-06`): `carrier::{MAX_IMAGE_PIXELS = 100 MP, MAX_IMAGE_DIM = 32,768, check_image_dimensions}` run on PNG `IHDR` and JPEG `SOF` before any buffer is allocated; JPEG also requires 8-bit precision, 1 to 4 components and sampling factors 1 to 4. `tests/input_caps.rs` (6 tests).
+  * `CP-06` (`V11-07`, decision `D6` applied): new `pipeline::Overwrite {Refuse (default), Replace}` and `RibbonError::OutputExists`; `write_bytes_atomic` and `save_vault_entries_to_dir` take it, refusing atomically (`persist_noclobber`); `*_to_file` helpers always refuse when the output is the cover. CLI gained `--force` on `hide`, `hide-dual`, `extract`. The GUI keeps replace-on-save (native save dialogs already confirm) until Wave 4. This is a behaviour change for scripts. `CE-02` red tests are now active; `CE-01` and `CE-03` remain `#[ignore]` for Wave 2.
+  * `CF-09` (`V11-08`): not changed. A cascade-suite file on a non-cascade build returns the uniform `AuthenticationFailed` on purpose; a distinct error would let an observer tell a cascade file from a clean image without the passphrase.
+* **Checks & Results:**
+  * `cargo clippy --workspace --all-targets -- -D warnings` and with `--features experimental-cascade` (core, cli): Passed (`0` warnings).
+  * `cargo test --workspace -j 2 -- --test-threads=2`: Passed (`0` failures, `2` ignored red tests); `golden_v1_0_0` 4/4 and `synthetic_covers` 8/8 also pass after the Argon2 change.
+  * `cargo test -p ribbon-cli --features experimental-cascade --test experimental_cascade`: Passed (3 passed); the new dual test was red before `CF-01`.
+* **Files Changed:**
+  * `CREATED`: `tests/input_caps.rs`.
+  * `MODIFIED`: `Cargo.toml`, `Cargo.lock`, `apps/ribbon-cli/{Cargo.toml,src/commands.rs}`, `apps/ribbon-ui/src/{main.rs,worker.rs}`, `crates/ribbon-core/src/{error.rs,pipeline.rs,carrier/{mod,png,jpeg}.rs,crypto/{aead,kdf}.rs,format/{dual,sanitize,vault}.rs}`, `tests/{cli_negative,experimental_cascade,vault_roundtrip}.rs`, `README.md`, `LOG.md`, `CODEMAP.md`, `docs/plans/v1.1-audit-fixes-and-mami-theme.md`.
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)

@@ -69,6 +69,8 @@ pub struct HideOptions {
     /// Permits exceeding cover stego capacity by appending encrypted ciphertext after `IEND`/`EOI`
     /// (`EmbeddingMode::AppendedTail`, visibly enlarging output size).
     pub allow_overflow: bool,
+    /// Whether the `*_to_file` helpers may replace an existing output file (default: refuse).
+    pub overwrite: Overwrite,
     pub(crate) kdf_params: KdfParams,
 }
 
@@ -81,6 +83,7 @@ impl Default for HideOptions {
             experimental_cascade: false,
             cipher_suite_override: None,
             allow_overflow: false,
+            overwrite: Overwrite::Refuse,
             kdf_params: KdfParams::active(),
         }
     }
@@ -122,11 +125,36 @@ pub(crate) fn resolve_hide_suite(options: &HideOptions) -> Result<Box<dyn Cipher
     Ok(Box::new(XChaCha20Suite))
 }
 
+/// Whether file-writing helpers may replace an existing destination file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Overwrite {
+    /// Fail with [`RibbonError::OutputExists`] if the destination already exists (default).
+    #[default]
+    Refuse,
+    /// Atomically replace an existing destination. Use only after the user confirmed it.
+    Replace,
+}
+
+/// Fails if `output` is the same file as `cover`: hiding in place would destroy the original
+/// even when overwriting is otherwise allowed.
+pub(crate) fn ensure_output_is_not_cover(cover: &Path, output: &Path) -> Result<()> {
+    if let (Ok(a), Ok(b)) = (fs::canonicalize(cover), fs::canonicalize(output))
+        && a == b
+    {
+        return Err(RibbonError::OutputExists(
+            "the output path is the cover image itself".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Configuration options for extracting a payload from a stego carrier.
 #[derive(Debug, Clone, Copy)]
 pub struct ExtractOptions {
     /// Maximum allowed decompressed payload size in bytes (default `256 MiB`).
     pub max_decompressed_bytes: u64,
+    /// Whether the `*_to_dir` helpers may replace existing files (default: refuse).
+    pub overwrite: Overwrite,
     pub(crate) kdf_params: KdfParams,
 }
 
@@ -134,6 +162,7 @@ impl Default for ExtractOptions {
     fn default() -> Self {
         Self {
             max_decompressed_bytes: DEFAULT_MAX_DECOMPRESSED_BYTES,
+            overwrite: Overwrite::Refuse,
             kdf_params: KdfParams::active(),
         }
     }
@@ -989,6 +1018,7 @@ pub fn hide_vault_to_file(
             "at least one payload path is required".into(),
         ));
     }
+    ensure_output_is_not_cover(cover_path, output_path)?;
     let cover_bytes = fs::read(cover_path)?;
     let mut entries = Vec::with_capacity(payload_paths.len());
     for path in payload_paths {
@@ -1011,7 +1041,7 @@ pub fn hide_vault_to_file(
     }
     let vault = RibbonVault { entries };
     let out = hide_vault_in_memory(&cover_bytes, &vault, password, options)?;
-    write_atomic(output_path, &out.stego_bytes)?;
+    write_atomic(output_path, &out.stego_bytes, options.overwrite)?;
     Ok(out)
 }
 
@@ -1097,17 +1127,33 @@ pub fn extract_vault_to_dir(
         ));
     }
 
-    let written = save_vault_entries_to_dir(&selected, output_dir)?;
+    let written = save_vault_entries_to_dir(&selected, output_dir, options.overwrite)?;
     Ok((written, extracted))
 }
 
 /// Atomically writes already-authenticated [`VaultEntry`] items into `output_dir`.
-pub fn save_vault_entries_to_dir(entries: &[&VaultEntry], output_dir: &Path) -> Result<Vec<PathBuf>> {
+pub fn save_vault_entries_to_dir(
+    entries: &[&VaultEntry],
+    output_dir: &Path,
+    overwrite: Overwrite,
+) -> Result<Vec<PathBuf>> {
     fs::create_dir_all(output_dir)?;
+    let dests: Vec<PathBuf> = entries
+        .iter()
+        .map(|entry| output_dir.join(&entry.sanitized_name))
+        .collect();
+    // Check every destination first so a collision does not leave a half-written extraction.
+    if overwrite == Overwrite::Refuse
+        && let Some(existing) = dests.iter().find(|d| d.exists())
+    {
+        return Err(RibbonError::OutputExists(format!(
+            "'{}' already exists (pass --force or choose another folder)",
+            existing.display()
+        )));
+    }
     let mut written = Vec::with_capacity(entries.len());
-    for entry in entries {
-        let dest_path = output_dir.join(&entry.sanitized_name);
-        write_atomic(&dest_path, &entry.data)?;
+    for (entry, dest_path) in entries.iter().zip(dests) {
+        write_atomic(&dest_path, &entry.data, overwrite)?;
         written.push(dest_path);
     }
     Ok(written)
@@ -1133,6 +1179,7 @@ pub fn hide_png_to_file(
     password: &[u8],
     options: &HideOptions,
 ) -> Result<HideOutput> {
+    ensure_output_is_not_cover(cover_path, output_path)?;
     let cover_bytes = fs::read(cover_path)?;
     let payload_bytes = Zeroizing::new(fs::read(payload_path)?);
     let filename = payload_path
@@ -1141,7 +1188,7 @@ pub fn hide_png_to_file(
         .ok_or_else(|| RibbonError::InvalidInput("payload filename must be valid UTF-8".into()))?;
 
     let out = hide_png_in_memory(&cover_bytes, &payload_bytes, filename, password, options)?;
-    write_atomic(output_path, &out.stego_png)?;
+    write_atomic(output_path, &out.stego_png, options.overwrite)?;
     Ok(out)
 }
 
@@ -1153,6 +1200,7 @@ pub fn hide_auto_to_file(
     password: &[u8],
     options: &HideOptions,
 ) -> Result<HideAnyOutput> {
+    ensure_output_is_not_cover(cover_path, output_path)?;
     let cover_bytes = fs::read(cover_path)?;
     let payload_bytes = Zeroizing::new(fs::read(payload_path)?);
     let filename = payload_path
@@ -1161,7 +1209,7 @@ pub fn hide_auto_to_file(
         .ok_or_else(|| RibbonError::InvalidInput("payload filename must be valid UTF-8".into()))?;
 
     let out = hide_auto_in_memory(&cover_bytes, &payload_bytes, filename, password, options)?;
-    write_atomic(output_path, &out.stego_bytes)?;
+    write_atomic(output_path, &out.stego_bytes, options.overwrite)?;
     Ok(out)
 }
 
@@ -1188,16 +1236,16 @@ pub fn extract_auto_to_dir(
     let extracted = extract_auto_from_memory(&stego_bytes, password, options)?;
     fs::create_dir_all(output_dir)?;
     let dest_path = output_dir.join(&extracted.sanitized_filename);
-    write_atomic(&dest_path, &extracted.data)?;
+    write_atomic(&dest_path, &extracted.data, options.overwrite)?;
     Ok((dest_path, extracted))
 }
 
 /// Atomically persists `bytes` to `dest_path` using a same-volume temporary file.
-pub fn write_bytes_atomic(dest_path: &Path, bytes: &[u8]) -> Result<()> {
-    write_atomic(dest_path, bytes)
+pub fn write_bytes_atomic(dest_path: &Path, bytes: &[u8], overwrite: Overwrite) -> Result<()> {
+    write_atomic(dest_path, bytes, overwrite)
 }
 
-fn write_atomic(dest_path: &Path, bytes: &[u8]) -> Result<()> {
+fn write_atomic(dest_path: &Path, bytes: &[u8], overwrite: Overwrite) -> Result<()> {
     let parent = dest_path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -1209,8 +1257,25 @@ fn write_atomic(dest_path: &Path, bytes: &[u8]) -> Result<()> {
     let mut tmp = NamedTempFile::new_in(parent)?;
     tmp.write_all(bytes)?;
     tmp.flush()?;
-    tmp.persist(dest_path)
-        .map_err(|err| RibbonError::Io(err.error))?;
+    match overwrite {
+        Overwrite::Replace => {
+            tmp.persist(dest_path)
+                .map_err(|err| RibbonError::Io(err.error))?;
+        }
+        Overwrite::Refuse => {
+            // Atomic "create new": no race between an existence check and the rename.
+            tmp.persist_noclobber(dest_path).map_err(|err| {
+                if err.error.kind() == std::io::ErrorKind::AlreadyExists {
+                    RibbonError::OutputExists(format!(
+                        "'{}' already exists (pass --force or choose another path)",
+                        dest_path.display()
+                    ))
+                } else {
+                    RibbonError::Io(err.error)
+                }
+            })?;
+        }
+    }
     Ok(())
 }
 

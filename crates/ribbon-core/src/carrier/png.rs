@@ -99,6 +99,8 @@ pub fn decode_validated_png(bytes: &[u8]) -> Result<PngImage> {
         .map_err(|err| RibbonError::UnsupportedCarrier(format!("invalid PNG stream: {err}")))?;
 
     let info = reader.info();
+    // Header-only check, before any pixel buffer exists (audit CP-04).
+    super::check_image_dimensions(info.width, info.height)?;
     if info.animation_control.is_some() {
         return Err(RibbonError::UnsupportedCarrier(
             "animated PNG (APNG) files are not supported".into(),

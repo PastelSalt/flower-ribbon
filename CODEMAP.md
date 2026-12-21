@@ -125,6 +125,7 @@ flower-ribbon/
     ├── fixtures/              # `make_fixtures.py`, `covers/` (synthetic PNG/JPEG 4:2:0 + 4:4:4), `v1.0.0/` golden stego files from the real v1.0.0 CLI
     ├── cli_negative.rs        # `hide-dual` CLI round-trip, wrong-password parity; `#[ignore = "V11-xx"]` red tests for open audit findings
     ├── golden_v1_0_0.rs       # Compatibility guard: every v1.0.0 fixture must still extract (production Argon2id)
+    ├── input_caps.rs          # Header-only image size / JPEG precision and sampling caps (rejected before any allocation)
     ├── synthetic_covers.rs    # PNG v1-v4, JPEG 4:2:0/4:4:4, vault, overflow-tail tamper/truncation, CLI round-trips, SOF2 rejection: no `samples/` needed
     ├── bench_v1_vs_v2.rs      # Side-by-side PNG v1 vs. PNG v2 (HILL+STC) & JPEG benchmarks
     ├── dual_vault.rs          # PNG v4 ternary ±1 STC & Dual-Ribbon Decoy/Hidden cross-unlock isolation
@@ -142,7 +143,7 @@ flower-ribbon/
 | --- | --- |
 | `Cargo.toml` / `Cargo.lock` | Workspace manifest (`resolver = "3"`, `edition = "2024"`, MSRV `1.88`), pinned v1.0 dependencies, and hardened `[profile.release]`. |
 | `.cargo/config.toml` | Strips local workspace path prefixes and links static CRT (`+crt-static`) for portable Windows `x86_64` MSVC builds. |
-| `crates/ribbon-core/` | Core library implementing `error.rs`, `crypto/` (Argon2id, BLAKE3 key tree incl. `HiddenKeys`, `ChaCha20` scattering, XChaCha20-Poly1305 AEAD, opt-in `AEGIS-256` cascade, quarantined `research_ascon`, `VirtualLock` + `zeroize`), `codec/` (adaptive Zstd + bomb caps), `format/` (40B bootstrap, 256B LE manifest w/ `PayloadKind`, Windows filename sanitizer, `RibbonVault`, opt-in `Dual-Ribbon`), `carrier/{stc,hill,png,jpeg}.rs` (PNG v1–v4 incl. Ternary ±1 & wet-paper STC + Baseline JPEG), and `pipeline.rs` with zero UI dependencies. |
+| `crates/ribbon-core/` | Core library implementing `error.rs`, `crypto/` (Argon2id, BLAKE3 key tree incl. `HiddenKeys`, `ChaCha20` scattering, XChaCha20-Poly1305 AEAD, opt-in `AEGIS-256` cascade, quarantined `research_ascon`, `VirtualLock` + `zeroize`), `codec/` (adaptive Zstd + bomb caps), `format/` (40B bootstrap, 256B LE manifest w/ `PayloadKind`, Windows filename sanitizer, `RibbonVault`, opt-in `Dual-Ribbon`), `carrier/{mod,stc,hill,png,jpeg}.rs` (shared `MAX_IMAGE_PIXELS`/`MAX_IMAGE_DIM` header caps, PNG v1–v4 incl. Ternary ±1 & wet-paper STC + Baseline JPEG), and `pipeline.rs` (`Overwrite::{Refuse, Replace}` output policy; refuses to overwrite the cover) with zero UI dependencies. |
 | `crates/ribbon-eval/` | Quantitative evaluation library implementing RGB PSNR, 11×11 Gaussian SSIM, Chi-Square PoV, RS Steganalysis, JPEG `bpnzAC` + APP segment preservation checks, peak RSS tracking, file-size deltas, single-pass `evaluate_*_with_stego`, and BLAKE3 round-trip reporting. |
 | `apps/ribbon-cli/` | Headless CLI (`inspect`, `hide`, `hide-dual`, `ls`, `extract`, `eval`) with multi-file `--payload` / `--payload-dir`, `--allow-overflow`, `--only`, `--keep-timestamps`, `--mode png-v1\|png-v2\|png-v3\|png-v4`, `--experimental-cascade`, and JSON reporting. |
 | `tests/` | Cross-crate integration tests (`roundtrip_png`, `roundtrip_jpeg`, `vault_roundtrip`, `dual_vault`, `overflow_tail`, `experimental_cascade`), benchmarks (`bench_v1_vs_v2`), and 6-category security fault matrix (`fault_matrix`). |

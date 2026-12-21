@@ -13,6 +13,32 @@ pub const HEADER_OVERHEAD_BYTES: u64 = (BOOTSTRAP_LEN + MANIFEST_CIPHERTEXT_LEN)
 /// Fixed Region 1 + Region 2 framing overhead in bits (`2,496` bits).
 pub const HEADER_OVERHEAD_BITS: u64 = HEADER_OVERHEAD_BYTES * 8;
 
+/// Maximum accepted image area (`width * height`) for PNG and JPEG carriers (`100 MP`).
+///
+/// Checked from the header, before any pixel or coefficient buffer is allocated, so a crafted
+/// header cannot request multiple gigabytes (release builds abort on allocation failure).
+pub const MAX_IMAGE_PIXELS: u64 = 100_000_000;
+/// Maximum accepted width or height in pixels for PNG and JPEG carriers.
+pub const MAX_IMAGE_DIM: u32 = 32_768;
+
+/// Rejects images whose declared dimensions are zero or exceed [`MAX_IMAGE_DIM`] /
+/// [`MAX_IMAGE_PIXELS`]. Call it on header values before allocating any image buffer.
+pub fn check_image_dimensions(width: u32, height: u32) -> crate::error::Result<()> {
+    if width == 0
+        || height == 0
+        || width > MAX_IMAGE_DIM
+        || height > MAX_IMAGE_DIM
+        || u64::from(width) * u64::from(height) > MAX_IMAGE_PIXELS
+    {
+        return Err(crate::error::RibbonError::UnsupportedCarrier(format!(
+            "image dimensions {width}x{height} are outside the supported range \
+             (each side 1..={MAX_IMAGE_DIM} px, at most {} megapixels)",
+            MAX_IMAGE_PIXELS / 1_000_000
+        )));
+    }
+    Ok(())
+}
+
 /// PNG green-tier maximum density (`bits per eligible pixel`).
 pub const PNG_BPP_GREEN_MAX: f64 = 0.10;
 /// PNG yellow-tier maximum density (`bits per eligible pixel`).

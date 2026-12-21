@@ -252,7 +252,7 @@ impl RibbonVault {
 }
 
 fn deduplicate_sanitized_name(base: &str, used_lower: &mut HashSet<String>) -> String {
-    if used_lower.insert(base.to_ascii_lowercase()) {
+    if used_lower.insert(base.to_lowercase()) {
         return base.to_owned();
     }
     let (stem, ext) = match base.rsplit_once('.') {
@@ -265,7 +265,7 @@ fn deduplicate_sanitized_name(base: &str, used_lower: &mut HashSet<String>) -> S
             Some(e) => format!("{stem} ({counter}).{e}"),
             None => format!("{base} ({counter})"),
         };
-        if used_lower.insert(candidate.to_ascii_lowercase()) {
+        if used_lower.insert(candidate.to_lowercase()) {
             return candidate;
         }
         counter += 1;
@@ -276,6 +276,23 @@ fn deduplicate_sanitized_name(base: &str, used_lower: &mut HashSet<String>) -> S
 mod tests {
     use super::{RibbonVault, VaultEntry};
     use crate::error::RibbonError;
+
+    #[test]
+    fn dedup_folds_unicode_case_like_ntfs() {
+        // `\u{C9}.txt` and `\u{E9}.txt` are the same file on NTFS (audit CF-05).
+        let vault = RibbonVault {
+            entries: vec![
+                VaultEntry::from_bytes("\u{C9}.txt", b"upper".to_vec(), 0).unwrap(),
+                VaultEntry::from_bytes("\u{E9}.txt", b"lower".to_vec(), 0).unwrap(),
+                VaultEntry::from_bytes("README.md", b"a".to_vec(), 0).unwrap(),
+                VaultEntry::from_bytes("readme.MD", b"b".to_vec(), 0).unwrap(),
+            ],
+        };
+        let raw = vault.to_bytes().unwrap();
+        let decoded = RibbonVault::from_bytes(&raw, 1024).unwrap();
+        let names: Vec<&str> = decoded.entries.iter().map(|e| e.sanitized_name.as_str()).collect();
+        assert_eq!(names, ["\u{C9}.txt", "\u{E9} (2).txt", "README.md", "readme (2).MD"]);
+    }
 
     #[test]
     fn vault_roundtrip_and_collision_sanitization() {

@@ -71,3 +71,7 @@ path = "../../tests/synthetic_covers.rs"
 [[test]]
 name = "cli_negative"
 path = "../../tests/cli_negative.rs"
+
+[[test]]
+name = "input_caps"
+path = "../../tests/input_caps.rs"

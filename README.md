@@ -40,6 +40,7 @@ cargo run -p ribbon-cli -- hide --cover cover.png --payload secret1.txt --payloa
 cargo run -p ribbon-cli -- hide --cover cover.jpg --payload large_video.mp4 --out stego.jpg --allow-overflow
 cargo run -p ribbon-cli -- hide --cover cover.jpg --payload-dir .\secrets --out stego.jpg
 cargo run -p ribbon-cli -- hide-dual --cover cover.png --decoy-payload decoy.txt --hidden-payload secret.txt --out dual.png --mode png-v4
+# Existing output files are never replaced unless you pass --force (hide, hide-dual, extract); the cover itself is never replaced.
 cargo run -p ribbon-cli -- ls --stego stego.png --json
 cargo run -p ribbon-cli -- extract --stego stego.png --out-dir .\extracted --only secret1.txt
 

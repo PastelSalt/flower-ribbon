@@ -39,6 +39,9 @@ pub enum RibbonError {
     Crypto(String),
     /// Caller-supplied parameter or configuration is invalid.
     InvalidInput(String),
+    /// An output file already exists and overwriting was not requested, or the output path is
+    /// the cover image itself.
+    OutputExists(String),
     /// Underlying I/O error.
     Io(std::io::Error),
 }
@@ -71,6 +74,7 @@ impl fmt::Display for RibbonError {
             Self::Codec(msg) => write!(f, "codec error: {msg}"),
             Self::Crypto(msg) => write!(f, "cryptographic error: {msg}"),
             Self::InvalidInput(msg) => write!(f, "invalid input: {msg}"),
+            Self::OutputExists(msg) => write!(f, "refusing to overwrite: {msg}"),
             Self::Io(err) => write!(f, "I/O error: {err}"),
         }
     }

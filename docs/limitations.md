@@ -37,3 +37,9 @@ Every unsupported format is **explicitly detected and rejected** with a clear ty
    - Passing `binwalk`, `exiftool`, Chi-Square PoV, and RS checks demonstrates clean structural and first/second-order hygiene—not mathematical undetectability against modern ML steganalysis.
 6. **Zero-Install Portable Contract:**
    - Distributed as a static-CRT portable `.zip` with zero Registry/`%AppData%` writes; optional `ribbon-settings.json` lives strictly alongside the executable.
+
+## Input size and output safety (v1.1)
+
+- Carrier images larger than 100 megapixels, or wider or taller than 32,768 px, are rejected from the header before any pixel or coefficient buffer is allocated. JPEG must be 8-bit with sampling factors 1 to 4.
+- Output files are never replaced unless the caller opts in (`--force` on the CLI). The cover image is never replaced, even with `--force`.
+- The 128 MiB Argon2id working memory is wiped after key derivation. Process memory can still be captured while a key is live, and the OS may page unlocked memory to disk.

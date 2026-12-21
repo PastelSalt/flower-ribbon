@@ -86,11 +86,28 @@ pub fn parse_baseline_jpeg_meta(bytes: &[u8]) -> Result<JpegMeta> {
                 if seg.len() < 9 {
                     return Err(RibbonError::UnsupportedCarrier("truncated JPEG SOF segment".into()));
                 }
+                if seg[0] != 8 {
+                    return Err(RibbonError::UnsupportedCarrier(format!(
+                        "unsupported JPEG sample precision {} bits; only 8-bit Baseline JPEG is supported",
+                        seg[0]
+                    )));
+                }
                 height = u16::from_be_bytes([seg[1], seg[2]]);
                 width = u16::from_be_bytes([seg[3], seg[4]]);
+                // Header-only check, before any coefficient buffer exists (audit CP-04).
+                super::check_image_dimensions(u32::from(width), u32::from(height))?;
                 let num_comps = usize::from(seg[5]);
-                if num_comps == 0 || seg.len() < 6 + num_comps * 3 {
+                if !(1..=4).contains(&num_comps) || seg.len() < 6 + num_comps * 3 {
                     return Err(RibbonError::UnsupportedCarrier("invalid JPEG SOF components".into()));
+                }
+                for comp in 0..num_comps {
+                    let sampling = seg[7 + comp * 3];
+                    let (h, v) = (sampling >> 4, sampling & 0x0F);
+                    if !(1..=4).contains(&h) || !(1..=4).contains(&v) {
+                        return Err(RibbonError::UnsupportedCarrier(
+                            "invalid JPEG component sampling factors".into(),
+                        ));
+                    }
                 }
                 y_h_samp = (seg[7] >> 4).max(1);
                 y_tq = usize::from(seg[8]).min(3);

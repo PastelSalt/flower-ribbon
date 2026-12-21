@@ -138,9 +138,11 @@ fn seal_prepared_vault(
     salt: &[u8; 16],
     manifest_key: &LockedKey<32>,
     manifest_nonce: &[u8; 24],
-    options: &HideOptions,
+    _options: &HideOptions,
 ) -> Result<[u8; MANIFEST_CIPHERTEXT_LEN]> {
-    let suite = resolve_hide_suite(options)?;
+    // Must be the suite chosen in `prepare_vault` (its nonces were generated for it). Re-rolling
+    // the random cascade suite here made most experimental dual hides fail (audit CF-01).
+    let suite = suite_for_id(prep.suite_id)?;
     let manifest_pt = prep.manifest.to_bytes()?;
     let m_aad = manifest_aad(salt, CarrierTypeId::Png);
     let sealed_manifest = encrypt_manifest(manifest_key, manifest_nonce, &manifest_pt, &m_aad)?;
@@ -391,6 +393,7 @@ pub fn hide_dual_vault_to_file(
         Ok(v)
     };
 
+    crate::pipeline::ensure_output_is_not_cover(cover_path, output_path)?;
     let cover_bytes = fs::read(cover_path)?;
     let decoy_vault = read_entries(decoy_paths)?;
     let hidden_vault = read_entries(hidden_paths)?;
@@ -402,7 +405,7 @@ pub fn hide_dual_vault_to_file(
         hidden_password,
         options,
     )?;
-    write_bytes_atomic(output_path, &out.stego_png)?;
+    write_bytes_atomic(output_path, &out.stego_png, options.overwrite)?;
     Ok(out)
 }
 

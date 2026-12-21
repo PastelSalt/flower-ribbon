@@ -13,7 +13,7 @@ use ribbon_core::format::vault::RibbonVault;
 use ribbon_core::format::{CarrierTypeId, EmbeddingMode};
 use ribbon_core::pipeline::{
     ExtractOptions, HideOptions, detect_carrier_type, extract_vault_from_memory,
-    hide_dual_png_in_memory, hide_vault_in_memory, write_bytes_atomic,
+    Overwrite, hide_dual_png_in_memory, hide_vault_in_memory, write_bytes_atomic,
 };
 use ribbon_eval::report::{
     EvalReport, JpegEvalReport, evaluate_jpeg_roundtrip_with_stego,
@@ -28,6 +28,10 @@ use crate::state::{
     format_bytes, load_image_preview_from_bytes,
 };
 use crate::{AppWindow, RibbonTheme, VaultFileItem};
+
+/// Output paths come from native save dialogs, which already ask before replacing a file, so the
+/// UI keeps its v1.0 replace behaviour. Wave 4 adds an explicit in-app confirmation (audit CP-06).
+const UI_OVERWRITE: Overwrite = Overwrite::Replace;
 
 /// Source container passed to unlock worker (`FUN-6` zero-disk demo or disk file).
 pub enum ContainerSource {
@@ -188,7 +192,7 @@ pub fn spawn_hide_job(
             vault.normalize_names();
             let out = hide_vault_in_memory(&cover_bytes, &vault, password.as_bytes(), &opts)
                 .map_err(|e| e.to_string())?;
-            write_bytes_atomic(&output_path, &out.stego_bytes).map_err(|e| e.to_string())?;
+            write_bytes_atomic(&output_path, &out.stego_bytes, UI_OVERWRITE).map_err(|e| e.to_string())?;
             Ok(out)
         })();
         drop(password);
@@ -490,7 +494,7 @@ pub fn spawn_repack_vault_job(
 
             let out = hide_vault_in_memory(&cover_bytes, &vault, password.as_bytes(), &opts)
                 .map_err(|e| e.to_string())?;
-            write_bytes_atomic(&output_path, &out.stego_bytes).map_err(|e| e.to_string())?;
+            write_bytes_atomic(&output_path, &out.stego_bytes, UI_OVERWRITE).map_err(|e| e.to_string())?;
 
             let out_str = output_path.display().to_string();
             let msg = if discreet_mode {
@@ -810,7 +814,7 @@ pub fn spawn_dual_hide_job(
                 &opts,
             )
             .map_err(|e| e.to_string())?;
-            write_bytes_atomic(&output_path, &dual.stego_png).map_err(|e| e.to_string())?;
+            write_bytes_atomic(&output_path, &dual.stego_png, UI_OVERWRITE).map_err(|e| e.to_string())?;
 
             let friendly = if discreet_mode {
                 format!("Saved Dual-Container PNG ({out_display}).")
