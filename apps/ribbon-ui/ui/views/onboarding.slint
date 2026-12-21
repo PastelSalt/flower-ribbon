@@ -2,7 +2,7 @@ import { CheckBox } from "std-widgets.slint";
 import { RibbonTheme } from "../theme.slint";
 import { FlowerMark } from "../components/flower_mark.slint";
 import { RibbonIcon } from "../components/icons.slint";
-import { RibbonButton, RibbonCard } from "../components/widgets.slint";
+import { RibbonButton, RibbonCard, RibbonFocusable } from "../components/widgets.slint";
 
 export component OnboardingOverlay inherits Rectangle {
     in property <bool> busy: false;
@@ -167,6 +167,12 @@ export component OnboardingOverlay inherits Rectangle {
                             TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => { root.step = i; }
+                            }
+                            RibbonFocusable {
+                                label: "Go to step " + (i + 1) + " of 4";
+                                description: root.step == i ? "Current step" : "";
+                                ring-radius: 5px;
+                                activated => { root.step = i; }
                             }
                         }
                     }

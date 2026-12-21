@@ -629,3 +629,21 @@
   * `CREATED`: `apps/ribbon-ui/src/wordlist.rs`.
   * `MODIFIED`: `apps/ribbon-ui/{build.rs,src/{main,state,portable}.rs,ui/views/{about,onboarding,settings}.slint}`, `README.md`, `CODEMAP.md`, `LOG.md`, `docs/{limitations,threat-model}.md`, `docs/plans/v1.1-audit-fixes-and-mami-theme.md`.
 * **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+
+
+### `[2026-12-21]` — v1.1 Wave 5: accessibility primitives
+* **Author / Contributor:** Claude Code (requested by PastelSalt)
+* **Category:** `Feature`
+* **Summary:** Wave 4 was committed as `47dca98`. Wave 5 of [`docs/plans/v1.1-audit-fixes-and-mami-theme.md`](./docs/plans/v1.1-audit-fixes-and-mami-theme.md), done before the theme so the new look sits on accessible controls (`UV-01`, `UV-06`, `UV-08`, `UV-16`):
+  * `V11-40`: new `RibbonFocusable` (a `FocusScope`) in `components/widgets.slint`: Tab focus, Enter/Space activation, `accessible-role: button`, label, description and default action, and a shared 2 px focus ring (`RibbonTheme.focus-ring`, drawn 3 px outside the control).
+  * `V11-41`: migrated `RibbonButton`, `NavButton`, the Hide quality pills, accent swatches and onboarding dots. New `RibbonIconButton` (28 x 28 hit area, label "Remove <file name>") replaces the 13 px "x" text buttons in both queues.
+  * `V11-42`: Ctrl+1 to Ctrl+5 switch tabs; Esc still closes onboarding; the budget gauge exposes tier, percent and density to screen readers.
+  * `V11-43`: `StatusBanner` draws a check or exclamation glyph and is announced as "Success:" or "Problem:".
+  * Not done: a skip-to-content shortcut, `accessible-*` on the remaining `CheckBox`-adjacent text click targets, and the manual verification below.
+* **Checks & Results:**
+  * `cargo clippy --workspace --all-targets -- -D warnings`: Passed. Correction: the Wave 4 clippy result was reported from a shell whose output was swallowed; running it properly showed one real warning (the test-only `DISCREET_BANNED_TERMS` constant was compiled into the app). Fixed here.
+  * `cargo test --workspace -j 2 -- --test-threads=2`: Passed (`0` failures).
+  * Slint compiles. **Not verified:** keyboard-only walkthrough of all 5 tabs and a Windows Narrator pass on Hide and Extract (planned manual checks); nobody has seen the focus ring or the banner glyph in the running window yet.
+* **Files Changed:**
+  * `MODIFIED`: `apps/ribbon-ui/ui/{app.slint,theme.slint,components/widgets.slint,views/{hide,settings,onboarding}.slint}`, `apps/ribbon-ui/src/state.rs`, `LOG.md`, `docs/plans/v1.1-audit-fixes-and-mami-theme.md`.
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)

@@ -2,6 +2,76 @@ import { RibbonTheme } from "../theme.slint";
 import { FlowerMark } from "flower_mark.slint";
 import { RibbonIcon } from "icons.slint";
 
+/// Keyboard + screen-reader layer for any custom control (audit UV-01).
+///
+/// Place it as the last child of the control: it fills the parent, takes Tab focus, activates on
+/// Enter/Space, announces itself as a button and draws the shared 2 px focus ring.
+export component RibbonFocusable inherits FocusScope {
+    in property <string> label;
+    in property <string> description: "";
+    in property <length> ring-radius: 6px;
+    in property <bool> actionable: true;
+    callback activated();
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.description;
+    accessible-enabled: root.actionable;
+    accessible-action-default => { if (root.actionable) { root.activated(); } }
+
+    key-pressed(event) => {
+        if (root.actionable && (event.text == " " || event.text == Key.Return)) {
+            root.activated();
+            return accept;
+        }
+        reject
+    }
+
+    Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-width: root.has-focus ? 2px : 0px;
+        border-color: RibbonTheme.focus-ring;
+        border-radius: root.ring-radius + 3px;
+        background: transparent;
+    }
+}
+
+/// Small square icon-only button with a 28 x 28 hit area (audit UV-08).
+export component RibbonIconButton inherits Rectangle {
+    in property <string> glyph: "×";
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <color> glyph-color: RibbonTheme.status-red;
+    callback clicked();
+
+    width: 28px;
+    height: 28px;
+    border-radius: RibbonTheme.radius-control;
+    background: touch.has-hover && root.enabled ? RibbonTheme.accent-pink-soft : transparent;
+
+    Text {
+        text: root.glyph;
+        font-size: 16px;
+        font-weight: 700;
+        color: root.glyph-color;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    RibbonFocusable {
+        label: root.label;
+        actionable: root.enabled;
+        activated => { root.clicked(); }
+    }
+}
+
 export component RibbonCard inherits Rectangle {
     border-radius: RibbonTheme.radius-card;
     background: RibbonTheme.bg-card;
@@ -66,6 +136,11 @@ export component RibbonButton inherits Rectangle {
         mouse-cursor: root.enabled ? pointer : default;
         clicked => { root.clicked(); }
     }
+    RibbonFocusable {
+        label: root.label;
+        actionable: root.enabled;
+        activated => { root.clicked(); }
+    }
 }
 
 export component NavButton inherits Rectangle {
@@ -123,6 +198,11 @@ export component NavButton inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
+    RibbonFocusable {
+        label: root.label;
+        description: root.active ? "Current page" : "";
+        activated => { root.clicked(); }
+    }
 }
 
 export component StealthBudgetMeter inherits RibbonCard {
@@ -134,6 +214,10 @@ export component StealthBudgetMeter inherits RibbonCard {
     // bloom-state (UX-3): 0 = Idle, 1 = Blooming, 2 = Folded, 3 = Wilted
     in property <int> bloom-state: 0;
     in property <string> coaching-tip: "Pack one or more files into a PNG or Baseline JPEG to gauge embedding density.";
+
+    accessible-role: groupbox;
+    accessible-label: "Capacity check";
+    accessible-description: root.tier-label + ", " + Math.round(Math.clamp(root.fill-ratio, 0.0, 1.0) * 100) + " percent full. " + root.bpp-text;
 
     VerticalLayout {
         padding: 14px;
@@ -241,12 +325,38 @@ export component StatusBanner inherits Rectangle {
     border-width: 1px;
     border-color: root.kind == 2 ? RibbonTheme.status-red : RibbonTheme.status-green;
 
+    // Spoken prefix so state is not conveyed by colour alone (audit UV-16).
+    accessible-role: text;
+    accessible-label: (root.kind == 2 ? "Problem: " : "Success: ") + root.message;
+
     HorizontalLayout {
         padding: 12px;
+        spacing: 8px;
+        // Drawn glyph: check mark for success, exclamation mark for a problem.
+        Rectangle {
+            width: 16px;
+            height: 16px;
+            y: 0px;
+            Path {
+                visible: root.kind != 2;
+                commands: "M 2 8.5 L 6.5 13 L 14 3.5";
+                stroke: RibbonTheme.status-green;
+                stroke-width: 2px;
+                fill: transparent;
+            }
+            Path {
+                visible: root.kind == 2;
+                commands: "M 8 2 L 8 10 M 8 13 L 8 14";
+                stroke: RibbonTheme.status-red;
+                stroke-width: 2px;
+                fill: transparent;
+            }
+        }
         Text {
             text: root.message;
             font-size: 12px;
             wrap: word-wrap;
+            horizontal-stretch: 1;
             color: root.kind == 2 ? RibbonTheme.status-red : RibbonTheme.status-green;
         }
     }

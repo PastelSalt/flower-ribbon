@@ -1,7 +1,7 @@
 import { LineEdit, ScrollView, Switch, TextEdit } from "std-widgets.slint";
 import { PackFileItem, RibbonTheme } from "../theme.slint";
 import { RibbonIcon } from "../components/icons.slint";
-import { RibbonButton, RibbonCard, StatusBanner, StealthBudgetMeter } from "../components/widgets.slint";
+import { RibbonButton, RibbonCard, RibbonFocusable, RibbonIconButton, StatusBanner, StealthBudgetMeter } from "../components/widgets.slint";
 
 component QualityPill inherits Rectangle {
     in property <string> label;
@@ -45,6 +45,12 @@ component QualityPill inherits Rectangle {
         enabled: root.enabled;
         mouse-cursor: root.enabled ? pointer : default;
         clicked => { root.clicked(); }
+    }
+    RibbonFocusable {
+        label: root.label + ", " + root.sub;
+        description: root.active ? "Selected" : "";
+        actionable: root.enabled;
+        activated => { root.clicked(); }
     }
 }
 
@@ -268,17 +274,10 @@ export component HideView inherits ScrollView {
                                             color: RibbonTheme.text-secondary;
                                             vertical-alignment: center;
                                         }
-                                        Text {
-                                            text: "×";
-                                            font-size: 13px;
-                                            font-weight: 700;
-                                            color: RibbonTheme.status-red;
-                                            vertical-alignment: center;
-                                            TouchArea {
-                                                enabled: !root.busy;
-                                                mouse-cursor: pointer;
-                                                clicked => { root.remove-pack-file(idx); }
-                                            }
+                                        RibbonIconButton {
+                                            enabled: !root.busy;
+                                            label: "Remove " + item.name;
+                                            clicked => { root.remove-pack-file(idx); }
                                         }
                                     }
                                 }
@@ -617,17 +616,10 @@ export component HideView inherits ScrollView {
                                                 color: RibbonTheme.text-secondary;
                                                 vertical-alignment: center;
                                             }
-                                            Text {
-                                                text: "×";
-                                                font-size: 13px;
-                                                font-weight: 700;
-                                                color: RibbonTheme.status-red;
-                                                vertical-alignment: center;
-                                                TouchArea {
-                                                    enabled: !root.busy;
-                                                    mouse-cursor: pointer;
-                                                    clicked => { root.remove-hidden-pack-file(idx); }
-                                                }
+                                            RibbonIconButton {
+                                                enabled: !root.busy;
+                                                label: "Remove " + item.name;
+                                                clicked => { root.remove-hidden-pack-file(idx); }
                                             }
                                         }
                                     }

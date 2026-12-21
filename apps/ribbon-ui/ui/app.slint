@@ -206,6 +206,11 @@ export component AppWindow inherits Window {
                 root.dismiss-onboarding();
                 return accept;
             }
+            // Ctrl+1..5 jump straight to a tab (keyboard access, audit UV-01).
+            if (event.modifiers.control && event.text >= "1" && event.text <= "5") {
+                root.active-tab = event.text == "1" ? 0 : event.text == "2" ? 1 : event.text == "3" ? 2 : event.text == "4" ? 3 : 4;
+                return accept;
+            }
             if (event.modifiers.control && (event.text == "l" || event.text == "L") && root.vault-unlocked) {
                 root.lock-and-wipe-vault();
                 return accept;

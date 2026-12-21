@@ -2,7 +2,7 @@ import { ComboBox, ScrollView, SpinBox, Switch } from "std-widgets.slint";
 import { RibbonTheme } from "../theme.slint";
 import { BackgroundPattern } from "../components/background_pattern.slint";
 import { FlowerMark } from "../components/flower_mark.slint";
-import { RibbonButton, RibbonCard, StatusBanner } from "../components/widgets.slint";
+import { RibbonButton, RibbonCard, RibbonFocusable, StatusBanner } from "../components/widgets.slint";
 
 export component SettingsView inherits ScrollView {
     // Engine preferences
@@ -202,6 +202,12 @@ export component SettingsView inherits ScrollView {
                             TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => { RibbonTheme.accent-id = idx; }
+                            }
+                            RibbonFocusable {
+                                label: "Accent colour " + (idx + 1);
+                                description: RibbonTheme.accent-id == idx ? "Selected" : "";
+                                ring-radius: 13px;
+                                activated => { RibbonTheme.accent-id = idx; }
                             }
                         }
                     }

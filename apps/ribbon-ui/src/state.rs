@@ -379,6 +379,7 @@ pub fn generated_passphrase_strength() -> (i32, &'static str) {
 // ---------------------------------------------------------------------------------------------
 
 /// Words that must never appear in Discreet-mode text (matched case-insensitively).
+#[cfg(test)]
 pub const DISCREET_BANNED_TERMS: &[&str] = &[
     "stego", "steg", "hill", "stc", "uerd", "lsb", "blake3", "aead", "xchacha", "argon", "appended",
     "pngv", "jpegv", "secret", "hidden", "cipher", "zeroiz",
