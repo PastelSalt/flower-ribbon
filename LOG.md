@@ -590,3 +590,21 @@
   * `CREATED`: `apps/ribbon-cli/src/exit.rs`.
   * `MODIFIED`: `apps/ribbon-cli/src/{commands,main,password}.rs`, `tests/cli_negative.rs`, `README.md`, `CODEMAP.md`, `LOG.md`, `docs/plans/v1.1-audit-fixes-and-mami-theme.md`.
 * **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+
+
+### `[2026-12-21]` — v1.1 Wave 3: carrier correctness
+* **Author / Contributor:** Claude Code (requested by PastelSalt)
+* **Category:** `Fix`
+* **Summary:** Wave 2 was committed as `3deccc7`. Wave 3 of [`docs/plans/v1.1-audit-fixes-and-mami-theme.md`](./docs/plans/v1.1-audit-fixes-and-mami-theme.md). The embedder now chooses different coefficients than `v1.0.0` for the same inputs, but extraction never depends on the cost function: golden `v1.0.0` fixtures extract, and files from this build extract with the `v1.0.0` release binary (JPEG 4:2:0, 4:4:4, PNG v2 checked).
+  * `CP-02`/`CP-03` (`V11-20`): UERD costs indexed a zigzag quantization table with natural-order positions and assumed raster block order, but `dct-io` returns natural-order blocks in MCU order. Added `JpegMeta::{y_qtable_natural, y_block_raster_map}` (and `y_v_samp`, `num_components`), hand-computed unit tests for 4:2:0, 4:2:2, 4:4:4 and grayscale. Result: 3 to 8 % fewer modified coefficients ([`docs/benchmarks-v1.1.md`](./docs/benchmarks-v1.1.md)).
+  * `CP-01` (`V11-21`): wet-paper STC fills only about 40 % of the nominal dry capacity (measured 37 to 57 %). `capacity_of_jpeg` now reports `0.33 x` nominal (`JPEG_STC_PRACTICAL_FRACTION`), so the gate fails early with the real number and `--allow-overflow` falls back to `AppendedTail`. Embedding success near the gate depends on the random key (2 to 5 % of keys fail at 28 to 33 % of nominal), so `hide` retries with a fresh key up to 5 times when STC cannot place a payload that passed the gate. `inspect` shows the smaller, honest maximum. Decision `D8` applied as planned.
+  * `CP-05` (`V11-22`): PNG re-encoding dropped every ancillary chunk. `copy_colour_chunks` re-inserts `iCCP`, `sRGB`, `gAMA`, `cHRM`, `pHYs` from the cover; text, time and EXIF chunks are still dropped; `tRNS` is not copied (an LSB change could flip pixels to or from an RGB colour key). New `HideOptions::strip_metadata` and `--strip-metadata` drop the colour chunks too.
+  * `CP-07` (`V11-23`): `png-v2/v3/v4` and Dual-Ribbon refuse covers above 16 MP (`MAX_STC_PIXELS`) with a message pointing to `png-v1`; measured about 100 B/pixel and 30 to 85 s at 4 MP. The 24 MP calibration run was not done.
+  * `CE-06`, `CE-08` (`V11-24`): RS estimator uses standard 4-pixel row groups, no `.abs()` on the estimate, a no-real-root fallback, and a calibration test on a known LSB rate; chi-square degrees of freedom are pairs minus 1, sparse data reports no conclusion.
+* **Checks & Results:**
+  * `cargo clippy --workspace --all-targets -- -D warnings`: Passed (`0` warnings).
+  * `cargo test --workspace -j 2 -- --test-threads=2`: Passed (`0` failures, `1` pre-existing ignored benchmark); the JPEG capacity test passed 6 consecutive runs.
+* **Files Changed:**
+  * `CREATED`: `docs/benchmarks-v1.1.md`.
+  * `MODIFIED`: `crates/ribbon-core/src/{carrier/{mod,jpeg,png}.rs,pipeline.rs,format/dual.rs}`, `crates/ribbon-eval/src/steganalysis.rs`, `apps/ribbon-cli/src/commands.rs`, `tests/{synthetic_covers,input_caps}.rs`, `LOG.md`, `README.md`, `docs/limitations.md`, `docs/plans/v1.1-audit-fixes-and-mami-theme.md`.
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)

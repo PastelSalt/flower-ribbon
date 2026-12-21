@@ -4,7 +4,7 @@
 use dct_io::{JpegCoefficients, inspect, read_coefficients, write_coefficients};
 
 use crate::carrier::stc::{bytes_to_bits_lsb, stc_embed_h7};
-use crate::carrier::{CapacityInfo, HEADER_OVERHEAD_BITS};
+use crate::carrier::{CapacityInfo, HEADER_OVERHEAD_BITS, JPEG_STC_PRACTICAL_FRACTION};
 use crate::crypto::kdf::derive_bootstrap_key;
 use crate::crypto::scatter::{shuffle_all, shuffle_prefix};
 use crate::error::{Result, RibbonError};
@@ -23,8 +23,12 @@ pub struct JpegMeta {
     pub height: u16,
     /// Luminance (`Y`) quantization table in zigzag order (`64` entries).
     pub y_qtable: [u16; 64],
-    /// Luminance horizontal sampling factor (`1` or `2`).
+    /// Luminance horizontal sampling factor (`1` to `4`).
     pub y_h_samp: u8,
+    /// Luminance vertical sampling factor (`1` to `4`).
+    pub y_v_samp: u8,
+    /// Number of frame components (`1` for grayscale, usually `3`).
+    pub num_components: u8,
 }
 
 /// Validates Baseline JPEG markers and parses luminance quantization table & dimensions.
@@ -40,6 +44,8 @@ pub fn parse_baseline_jpeg_meta(bytes: &[u8]) -> Result<JpegMeta> {
     let mut height = 0u16;
     let mut y_tq = 0usize;
     let mut y_h_samp = 1u8;
+    let mut y_v_samp = 1u8;
+    let mut num_components = 1u8;
     let mut found_sof = false;
 
     let mut pos = 2usize;
@@ -110,6 +116,8 @@ pub fn parse_baseline_jpeg_meta(bytes: &[u8]) -> Result<JpegMeta> {
                     }
                 }
                 y_h_samp = (seg[7] >> 4).max(1);
+                y_v_samp = (seg[7] & 0x0F).max(1);
+                num_components = num_comps as u8;
                 y_tq = usize::from(seg[8]).min(3);
                 found_sof = true;
             }
@@ -178,6 +186,8 @@ pub fn parse_baseline_jpeg_meta(bytes: &[u8]) -> Result<JpegMeta> {
         height,
         y_qtable: q_tables[y_tq],
         y_h_samp,
+        y_v_samp,
+        num_components,
     })
 }
 
@@ -304,7 +314,9 @@ pub fn capacity_of_jpeg(meta: &JpegMeta, coeffs: &JpegCoefficients) -> CapacityI
         }
     }
 
-    let max_payload_cipher_bytes = dry_ac.saturating_sub(HEADER_OVERHEAD_BITS) / 8;
+    // Nominal capacity is every dry bit; wet-paper STC can only fill a fraction of it.
+    let nominal = dry_ac.saturating_sub(HEADER_OVERHEAD_BITS) / 8;
+    let max_payload_cipher_bytes = (nominal as f64 * JPEG_STC_PRACTICAL_FRACTION) as u64;
     CapacityInfo {
         carrier_type: CarrierTypeId::Jpeg,
         width: u32::from(meta.width),
@@ -415,6 +427,65 @@ pub fn build_shuffled_ac_lattice(
     lattice
 }
 
+/// Zigzag scan index `k` to natural (row-major) position, as used by JPEG and `dct-io`.
+const ZIGZAG_TO_NATURAL: [usize; 64] = [
+    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20,
+    13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59,
+    52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
+];
+
+impl JpegMeta {
+    /// Luminance quantization table in **natural** (row-major) coefficient order.
+    ///
+    /// `y_qtable` is stored as in the `DQT` segment (zigzag order), but `dct-io` returns each
+    /// block in natural order, so costs must index this table instead (audit CP-02).
+    #[must_use]
+    pub fn y_qtable_natural(&self) -> [u16; 64] {
+        let mut natural = [1u16; 64];
+        for (zz, &nat) in ZIGZAG_TO_NATURAL.iter().enumerate() {
+            natural[nat] = self.y_qtable[zz];
+        }
+        natural
+    }
+
+    /// Maps each luminance block (in `dct-io` storage order) to its raster position in the padded
+    /// block grid, returning `(grid_width, grid_height, raster_index_of_block)`.
+    ///
+    /// Baseline scans store luminance blocks MCU by MCU, `h x v` blocks per MCU, not row by row,
+    /// so 4:2:0 and 4:2:2 covers need this remap before looking at neighbours (audit CP-03).
+    /// Returns `None` if the geometry does not match `num_blocks`.
+    #[must_use]
+    pub fn y_block_raster_map(&self, num_blocks: usize) -> Option<(usize, usize, Vec<usize>)> {
+        // A single-component scan is non-interleaved: plain raster, one block per MCU.
+        let (h, v) = if self.num_components == 1 {
+            (1, 1)
+        } else {
+            (usize::from(self.y_h_samp), usize::from(self.y_v_samp))
+        };
+        if h == 0 || v == 0 {
+            return None;
+        }
+        let mcu_cols = usize::from(self.width).div_ceil(8 * h);
+        let mcu_rows = usize::from(self.height).div_ceil(8 * v);
+        let grid_w = mcu_cols * h;
+        let grid_h = mcu_rows * v;
+        if mcu_cols * mcu_rows * h * v != num_blocks {
+            return None;
+        }
+        let per_mcu = h * v;
+        let map = (0..num_blocks)
+            .map(|b| {
+                let mcu = b / per_mcu;
+                let within = b % per_mcu;
+                let bx = (mcu % mcu_cols) * h + within % h;
+                let by = (mcu / mcu_cols) * v + within / h;
+                by * grid_w + bx
+            })
+            .collect();
+        Some((grid_w, grid_h, map))
+    }
+}
+
 /// Computes UERD (Guo et al., IEEE T-IFS 2015) block-energy + `q_ij` distortion costs
 /// for each luminance AC lattice coordinate (`f64::INFINITY` for wet `|c| < 2` slots).
 #[must_use]
@@ -425,43 +496,18 @@ pub fn compute_uerd_lattice_costs(
 ) -> Vec<f64> {
     let blocks = &coeffs.components[0].blocks;
     let num_blocks = blocks.len();
+    let qnat = meta.y_qtable_natural();
 
     let mut raw_energy = vec![1.0_f64; num_blocks];
     for (b_idx, block) in blocks.iter().enumerate() {
         let mut e = 0.0_f64;
-        for zz in 1..64 {
-            e += f64::from(block[zz].abs()) * f64::from(meta.y_qtable[zz]);
+        for pos in 1..64 {
+            e += f64::from(block[pos].abs()) * f64::from(qnat[pos]);
         }
         raw_energy[b_idx] = e.max(1.0);
     }
 
-    let mcu_w = (usize::from(meta.width)).div_ceil(8 * usize::from(meta.y_h_samp))
-        * usize::from(meta.y_h_samp);
-    let smoothed: Vec<f64> = if mcu_w > 0 && num_blocks.is_multiple_of(mcu_w) {
-        let blocks_h = num_blocks / mcu_w;
-        (0..num_blocks)
-            .map(|b_idx| {
-                let bx = b_idx % mcu_w;
-                let by = b_idx / mcu_w;
-                let mut s = raw_energy[b_idx];
-                for dy in -1isize..=1 {
-                    for dx in -1isize..=1 {
-                        if dx == 0 && dy == 0 {
-                            continue;
-                        }
-                        let nx = bx as isize + dx;
-                        let ny = by as isize + dy;
-                        if nx >= 0 && ny >= 0 && (nx as usize) < mcu_w && (ny as usize) < blocks_h {
-                            s += 0.25 * raw_energy[(ny as usize) * mcu_w + (nx as usize)];
-                        }
-                    }
-                }
-                s
-            })
-            .collect()
-    } else {
-        raw_energy
-    };
+    let smoothed = smooth_block_energy(meta, &raw_energy);
 
     lattice
         .iter()
@@ -471,9 +517,41 @@ pub fn compute_uerd_lattice_costs(
                 f64::INFINITY
             } else {
                 let block_idx = coord / AC_PER_BLOCK;
-                let zz = (coord % AC_PER_BLOCK) + 1;
-                f64::from(meta.y_qtable[zz]) / smoothed[block_idx]
+                let pos = (coord % AC_PER_BLOCK) + 1;
+                f64::from(qnat[pos]) / smoothed[block_idx]
             }
+        })
+        .collect()
+}
+
+/// Adds `0.25 x` the energy of each of the (up to 8) spatially adjacent blocks to every block,
+/// using true raster adjacency. Falls back to the unsmoothed energy if the geometry is unknown.
+fn smooth_block_energy(meta: &JpegMeta, raw_energy: &[f64]) -> Vec<f64> {
+    let Some((grid_w, grid_h, raster_of)) = meta.y_block_raster_map(raw_energy.len()) else {
+        return raw_energy.to_vec();
+    };
+    let mut grid = vec![0.0_f64; grid_w * grid_h];
+    for (b, &r) in raster_of.iter().enumerate() {
+        grid[r] = raw_energy[b];
+    }
+    raster_of
+        .iter()
+        .enumerate()
+        .map(|(b, &r)| {
+            let (bx, by) = ((r % grid_w) as isize, (r / grid_w) as isize);
+            let mut s = raw_energy[b];
+            for dy in -1isize..=1 {
+                for dx in -1isize..=1 {
+                    if dx == 0 && dy == 0 {
+                        continue;
+                    }
+                    let (nx, ny) = (bx + dx, by + dy);
+                    if nx >= 0 && ny >= 0 && (nx as usize) < grid_w && (ny as usize) < grid_h {
+                        s += 0.25 * grid[(ny as usize) * grid_w + nx as usize];
+                    }
+                }
+            }
+            s
         })
         .collect()
 }
@@ -588,7 +666,70 @@ pub fn serialize_and_verify_jpeg(
 
 #[cfg(test)]
 mod tests {
-    use super::{ac_lsb, flip_ac_same_category, parse_baseline_jpeg_meta};
+    use super::{
+        JpegMeta, ac_lsb, flip_ac_same_category, parse_baseline_jpeg_meta, smooth_block_energy,
+    };
+
+    fn meta(width: u16, height: u16, h: u8, v: u8, comps: u8) -> JpegMeta {
+        JpegMeta {
+            width,
+            height,
+            y_qtable: core::array::from_fn(|i| i as u16 + 1),
+            y_h_samp: h,
+            y_v_samp: v,
+            num_components: comps,
+        }
+    }
+
+    #[test]
+    fn qtable_is_converted_from_zigzag_to_natural_order() {
+        // y_qtable[k] = k + 1 in zigzag order. Zigzag index 2 sits at natural position 8
+        // (row 1, col 0) and zigzag index 3 at natural position 16.
+        let nat = meta(8, 8, 1, 1, 3).y_qtable_natural();
+        assert_eq!(nat[0], 1);
+        assert_eq!(nat[1], 2);
+        assert_eq!(nat[8], 3);
+        assert_eq!(nat[16], 4);
+        assert_eq!(nat[63], 64);
+        let mut seen = nat.to_vec();
+        seen.sort_unstable();
+        assert_eq!(seen, (1..=64).collect::<Vec<u16>>());
+    }
+
+    #[test]
+    fn mcu_order_maps_to_raster_for_420_and_444() {
+        // 4:2:0, 32x32: 2x2 MCUs of 2x2 luminance blocks -> 4x4 block grid.
+        let (w, h, map) = meta(32, 32, 2, 2, 3).y_block_raster_map(16).unwrap();
+        assert_eq!((w, h), (4, 4));
+        // MCU 0 holds raster blocks 0,1,4,5; MCU 1 holds 2,3,6,7; MCU 2: 8,9,12,13; MCU 3: 10,11,14,15.
+        assert_eq!(map, [0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15]);
+        // 4:2:2 (h=2, v=1), 32x16: 2 MCUs of 2x1 blocks -> 4x2 grid in raster order already.
+        let (w, h, map) = meta(32, 16, 2, 1, 3).y_block_raster_map(8).unwrap();
+        assert_eq!((w, h), (4, 2));
+        assert_eq!(map, [0, 1, 2, 3, 4, 5, 6, 7]);
+        // 4:4:4 is plain raster; a grayscale scan ignores the declared sampling factors.
+        let (_, _, map) = meta(24, 16, 1, 1, 3).y_block_raster_map(6).unwrap();
+        assert_eq!(map, [0, 1, 2, 3, 4, 5]);
+        let (w, _, map) = meta(24, 16, 2, 2, 1).y_block_raster_map(6).unwrap();
+        assert_eq!(w, 3);
+        assert_eq!(map, [0, 1, 2, 3, 4, 5]);
+        // Wrong block count: geometry unknown.
+        assert!(meta(32, 32, 2, 2, 3).y_block_raster_map(15).is_none());
+    }
+
+    #[test]
+    fn smoothing_uses_true_spatial_neighbours_in_420() {
+        // 4x4 grid; storage block 0 is raster (0,0). Give the raster-adjacent block (1,0) energy 100
+        // (storage index 1) and the raster-distant block (2,0) energy 1000 (storage index 4).
+        let mut raw = vec![1.0; 16];
+        raw[1] = 100.0;
+        raw[4] = 1000.0;
+        let out = smooth_block_energy(&meta(32, 32, 2, 2, 3), &raw);
+        // Storage 0 at raster (0,0): neighbours are raster (1,0)=100, (0,1)=1, (1,1)=1 -> 1 + 0.25*102.
+        assert!((out[0] - (1.0 + 0.25 * 102.0)).abs() < 1e-9, "{}", out[0]);
+        // A raster-order assumption would have used storage 4 (energy 1000) as a neighbour instead.
+    }
+
     use crate::error::RibbonError;
 
     #[test]

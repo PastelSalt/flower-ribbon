@@ -43,3 +43,6 @@ Every unsupported format is **explicitly detected and rejected** with a clear ty
 - Carrier images larger than 100 megapixels, or wider or taller than 32,768 px, are rejected from the header before any pixel or coefficient buffer is allocated. JPEG must be 8-bit with sampling factors 1 to 4.
 - Output files are never replaced unless the caller opts in (`--force` on the CLI). The cover image is never replaced, even with `--force`.
 - The 128 MiB Argon2id working memory is wiped after key derivation. Process memory can still be captured while a key is live, and the OS may page unlocked memory to disk.
+- JPEG capacity is reported as 33 % of the nominal dry-coefficient count, because wet-paper STC cannot fill more (measured 37 to 57 %). Use `--allow-overflow` for larger payloads.
+- `png-v2`, `png-v3`, `png-v4` and Dual-Ribbon accept covers up to 16 megapixels (about 100 bytes of RAM per pixel); use `png-v1` for larger covers.
+- PNG output keeps the cover's `iCCP`, `sRGB`, `gAMA`, `cHRM` and `pHYs` chunks (`--strip-metadata` drops them) and always drops text, time, EXIF and `tRNS` chunks.

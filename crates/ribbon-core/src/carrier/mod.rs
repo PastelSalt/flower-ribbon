@@ -21,6 +21,35 @@ pub const MAX_IMAGE_PIXELS: u64 = 100_000_000;
 /// Maximum accepted width or height in pixels for PNG and JPEG carriers.
 pub const MAX_IMAGE_DIM: u32 = 32_768;
 
+/// Largest image (in pixels) the HILL + STC PNG modes (`png-v2`, `png-v3`, `png-v4`) accept.
+///
+/// Measured on a 4 MP image: peak RSS about 400 MB (roughly 100 bytes per pixel) and 30 to 85 s of
+/// encode time on a 2-core laptop CPU, growing linearly. 16 MP therefore needs about 1.6 GB and
+/// several minutes. Larger covers must use `png-v1` (plain LSB matching) or be downscaled/cropped
+/// (audit CP-07).
+pub const MAX_STC_PIXELS: u64 = 16_000_000;
+
+/// Estimated peak memory in bytes of a HILL + STC embed on a `width x height` image.
+#[must_use]
+pub const fn estimated_stc_peak_bytes(width: u32, height: u32) -> u64 {
+    (width as u64) * (height as u64) * 100
+}
+
+/// Refuses HILL + STC embedding above [`MAX_STC_PIXELS`] with an actionable message.
+pub fn check_stc_budget(width: u32, height: u32) -> crate::error::Result<()> {
+    let pixels = u64::from(width) * u64::from(height);
+    if pixels > MAX_STC_PIXELS {
+        return Err(crate::error::RibbonError::InvalidInput(format!(
+            "this {:.1} megapixel image is too large for the HILL+STC modes (limit {} MP, about {} MB of RAM \
+             and several minutes of CPU); use `png-v1` or a smaller cover",
+            pixels as f64 / 1_000_000.0,
+            MAX_STC_PIXELS / 1_000_000,
+            estimated_stc_peak_bytes(width, height) / 1_000_000,
+        )));
+    }
+    Ok(())
+}
+
 /// Rejects images whose declared dimensions are zero or exceed [`MAX_IMAGE_DIM`] /
 /// [`MAX_IMAGE_PIXELS`]. Call it on header values before allocating any image buffer.
 pub fn check_image_dimensions(width: u32, height: u32) -> crate::error::Result<()> {
@@ -38,6 +67,15 @@ pub fn check_image_dimensions(width: u32, height: u32) -> crate::error::Result<(
     }
     Ok(())
 }
+
+/// Fraction of the dry (`|AC| >= 2`) luminance coefficients that wet-paper STC (`h = 7`) can
+/// reliably fill with payload bits.
+///
+/// Wet-paper coding cannot reach the nominal dry count: measured on synthetic 4:2:0 and 4:4:4
+/// covers (about 20 k and 150 k dry bits, repeated random keys), the largest payload that embeds
+/// is 37 % to 57 % of the nominal figure. `0.33` keeps a margin below the worst measurement, so a
+/// payload the gate accepts embeds (audit CP-01). Larger payloads need `--allow-overflow`.
+pub const JPEG_STC_PRACTICAL_FRACTION: f64 = 0.33;
 
 /// PNG green-tier maximum density (`bits per eligible pixel`).
 pub const PNG_BPP_GREEN_MAX: f64 = 0.10;

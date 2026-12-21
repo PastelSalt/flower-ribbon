@@ -7,11 +7,11 @@ use ribbon_core::carrier::png::PngImage;
 pub struct ChiSquareResult {
     /// Chi-square test statistic summed over eligible `(2k, 2k+1)` pairs.
     pub chi_square: f64,
-    /// Number of histogram pairs with sufficient expected counts (`df`).
+    /// Degrees of freedom: valid `(2k, 2k+1)` pairs minus one (`0` when there is too little data).
     pub degrees_of_freedom: usize,
     /// Upper-tail p-value (`0.0..=1.0`). High p-value (~`1.0`) indicates PoV equalization
     /// typical of naive sequential/overwritten LSB embedding; natural or ±1-matched images
-    /// typically yield low p-values on structured content.
+    /// typically yield low p-values on structured content. `0.0` when `degrees_of_freedom == 0`.
     pub p_value: f64,
 }
 
@@ -51,36 +51,31 @@ pub fn compute_chi_square_pov(img: &PngImage) -> ChiSquareResult {
     }
 
     let mut chi_sq = 0.0_f64;
-    let mut df = 0usize;
+    let mut pairs = 0usize;
     for k in 0..128 {
         let a = hist[2 * k] as f64;
         let b = hist[2 * k + 1] as f64;
         let expected = (a + b) * 0.5;
+        // Classic validity rule: only pairs with an expected count of at least 5 take part.
         if expected >= 5.0 {
             let diff = a - b;
             chi_sq += (diff * diff) / (2.0 * expected);
-            df += 1;
+            pairs += 1;
         }
     }
 
-    if df == 0 {
-        for k in 0..128 {
-            let a = hist[2 * k] as f64;
-            let b = hist[2 * k + 1] as f64;
-            let expected = (a + b) * 0.5;
-            if expected > 0.0 {
-                let diff = a - b;
-                chi_sq += (diff * diff) / (2.0 * expected);
-                df += 1;
-            }
-        }
-    }
-
-    let p_value = if df == 0 {
-        1.0
+    // Westfeld & Pfitzmann use `k - 1` degrees of freedom for `k` pairs. With fewer than two valid
+    // pairs there is not enough data for any conclusion: report no evidence (`p = 0`) instead of
+    // forcing a statistic out of near-empty bins.
+    let (df, p_value) = if pairs < 2 {
+        (0, 0.0)
     } else {
-        upper_incomplete_gamma_q(df as f64 * 0.5, chi_sq * 0.5).clamp(0.0, 1.0)
+        let df = pairs - 1;
+        (df, upper_incomplete_gamma_q(df as f64 * 0.5, chi_sq * 0.5).clamp(0.0, 1.0))
     };
+    if pairs < 2 {
+        chi_sq = 0.0;
+    }
 
     ChiSquareResult {
         chi_square: chi_sq,
@@ -89,13 +84,13 @@ pub fn compute_chi_square_pov(img: &PngImage) -> ChiSquareResult {
     }
 }
 
-/// Computes RS Steganalysis over `2×2` pixel blocks across RGB channels.
+/// Computes RS Steganalysis over groups of 4 horizontally adjacent pixels per RGB channel.
 #[must_use]
 pub fn compute_rs_analysis(img: &PngImage) -> RsResult {
     let w = img.width as usize;
     let h = img.height as usize;
     let ch = img.channels();
-    if w < 2 || h < 2 || (ch != 3 && ch != 4) {
+    if w < 4 || h < 1 || (ch != 3 && ch != 4) {
         return RsResult {
             estimated_rate: 0.0,
             r_m: 0.0,
@@ -145,9 +140,8 @@ fn f_neg1(v: u8) -> u8 {
 #[inline]
 fn smoothness(g: [u8; 4]) -> i32 {
     (i32::from(g[0]) - i32::from(g[1])).abs()
-        + (i32::from(g[1]) - i32::from(g[3])).abs()
-        + (i32::from(g[3]) - i32::from(g[2])).abs()
-        + (i32::from(g[2]) - i32::from(g[0])).abs()
+        + (i32::from(g[1]) - i32::from(g[2])).abs()
+        + (i32::from(g[2]) - i32::from(g[3])).abs()
 }
 
 fn count_rs_fractions(img: &PngImage, pre_flip_lsb: bool) -> (f64, f64, f64, f64) {
@@ -163,37 +157,24 @@ fn count_rs_fractions(img: &PngImage, pre_flip_lsb: bool) -> (f64, f64, f64, f64
 
     let map_val = |v: u8| if pre_flip_lsb { f1(v) } else { v };
 
-    for by in 0..(h / 2) {
-        let y0 = by * 2;
-        let y1 = y0 + 1;
-        for bx in 0..(w / 2) {
-            let x0 = bx * 2;
-            let x1 = x0 + 1;
-            let idx00 = (y0 * w + x0) * ch;
-            let idx01 = (y0 * w + x1) * ch;
-            let idx10 = (y1 * w + x0) * ch;
-            let idx11 = (y1 * w + x1) * ch;
-
-            if ch == 4
-                && (img.pixels[idx00 + 3] == 0
-                    || img.pixels[idx01 + 3] == 0
-                    || img.pixels[idx10 + 3] == 0
-                    || img.pixels[idx11 + 3] == 0)
-            {
+    // Fridrich, Goljan & Du: non-overlapping groups of 4 horizontally adjacent pixels per
+    // channel, discrimination function = sum of absolute neighbour differences.
+    for y in 0..h {
+        for bx in 0..(w / 4) {
+            let idx = |dx: usize| (y * w + bx * 4 + dx) * ch;
+            if ch == 4 && (0..4).any(|dx| img.pixels[idx(dx) + 3] == 0) {
                 continue;
             }
-
             for c in 0..3 {
                 let g = [
-                    map_val(img.pixels[idx00 + c]),
-                    map_val(img.pixels[idx01 + c]),
-                    map_val(img.pixels[idx10 + c]),
-                    map_val(img.pixels[idx11 + c]),
+                    map_val(img.pixels[idx(0) + c]),
+                    map_val(img.pixels[idx(1) + c]),
+                    map_val(img.pixels[idx(2) + c]),
+                    map_val(img.pixels[idx(3) + c]),
                 ];
                 let base = smoothness(g);
                 // Mask M = [0, 1, 1, 0]
-                let gm = [g[0], f1(g[1]), f1(g[2]), g[3]];
-                let sm_m = smoothness(gm);
+                let sm_m = smoothness([g[0], f1(g[1]), f1(g[2]), g[3]]);
                 if sm_m > base {
                     rm += 1;
                 } else if sm_m < base {
@@ -201,8 +182,7 @@ fn count_rs_fractions(img: &PngImage, pre_flip_lsb: bool) -> (f64, f64, f64, f64
                 }
 
                 // Mask -M = [0, -1, -1, 0]
-                let g_neg = [g[0], f_neg1(g[1]), f_neg1(g[2]), g[3]];
-                let sm_neg = smoothness(g_neg);
+                let sm_neg = smoothness([g[0], f_neg1(g[1]), f_neg1(g[2]), g[3]]);
                 if sm_neg > base {
                     r_neg += 1;
                 } else if sm_neg < base {
@@ -231,7 +211,11 @@ fn solve_rs_rate(d0: f64, dm0: f64, d1: f64, dm1: f64) -> f64 {
     } else {
         let disc = b * b - 4.0 * a * c;
         if disc < 0.0 {
-            0.0
+            // No real root: happens when the LSB plane is (nearly) fully randomized, where
+            // `R_M ~ S_M` while `R_-M` and `S_-M` stay apart. Returning 0 would call a fully
+            // embedded image clean, so fall back to `1 - |d0| / |d-0|` (1 when `d0 = 0`).
+            let x_fallback = if dm0.abs() < 1e-12 { 0.0 } else { 1.0 - d0.abs() / dm0.abs() };
+            return x_fallback.clamp(0.0, 1.0);
         } else {
             let sqrt_d = disc.sqrt();
             let x1 = (-b + sqrt_d) / (2.0 * a);
@@ -244,7 +228,8 @@ fn solve_rs_rate(d0: f64, dm0: f64, d1: f64, dm1: f64) -> f64 {
     if denom.abs() < 1e-12 {
         0.0
     } else {
-        (x / denom).abs().clamp(0.0, 1.0)
+        // A negative estimate means "no embedding", not a positive rate.
+        (x / denom).clamp(0.0, 1.0)
     }
 }
 
@@ -371,5 +356,67 @@ mod tests {
         let rs = compute_rs_analysis(&img);
         assert!((0.0..=1.0).contains(&rs.estimated_rate));
         assert!(rs.estimated_rate < 0.1, "smooth gradient RS rate was {}", rs.estimated_rate);
+    }
+
+    /// A smooth, mildly noisy test image (deterministic).
+    fn textured(w: u32, h: u32) -> PngImage {
+        let mut pixels = Vec::new();
+        let mut seed = 0x1234_5678u32;
+        for y in 0..h {
+            for x in 0..w {
+                seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+                let noise = ((seed >> 16) % 5) as i32 - 2;
+                for c in 0..3i32 {
+                    let v = 100 + ((x as i32 * 3 + y as i32 * 2 + c * 20) % 90) + noise;
+                    pixels.push(v.clamp(0, 255) as u8);
+                }
+            }
+        }
+        PngImage { width: w, height: h, color_type: ColorType::Rgb, pixels }
+    }
+
+    /// Replaces the LSB of a `rate` fraction of all samples with random bits (classic LSB embedding).
+    fn lsb_embed(img: &PngImage, rate: f64) -> PngImage {
+        let mut out = img.clone();
+        let mut seed = 0xCAFE_F00Du32;
+        for v in out.pixels.iter_mut() {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let pick = f64::from(seed >> 8) / f64::from(1u32 << 24);
+            if pick < rate {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                *v = (*v & !1) | ((seed >> 20) & 1) as u8;
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn rs_estimate_tracks_a_known_lsb_embedding_rate() {
+        let clean = textured(256, 256);
+        // `lsb_embed(img, r)` randomizes the LSB of a fraction `r` of all samples, which is exactly
+        // the "message length" `p = r` that RS estimates.
+        let est = |r: f64| compute_rs_analysis(&lsb_embed(&clean, r)).estimated_rate;
+        let (e0, e25, e50, e75, e100) = (est(0.0), est(0.25), est(0.5), est(0.75), est(1.0));
+        assert!(e0 < 0.2, "clean image estimated {e0}");
+        assert!((0.1..=0.55).contains(&e25), "25 % estimated {e25}");
+        assert!((0.3..=0.7).contains(&e50), "50 % estimated {e50}");
+        assert!(e100 > 0.8, "100 % estimated {e100}");
+        assert!(e0 < e25 && e25 < e50 && e50 < e100, "{e0} {e25} {e50} {e75} {e100}");
+    }
+
+    #[test]
+    fn chi_square_uses_pairs_minus_one_and_reports_nothing_for_sparse_data() {
+        let equalized = PngImage {
+            width: 64,
+            height: 64,
+            color_type: ColorType::Rgb,
+            pixels: (0..(64 * 64 * 3)).map(|i| (i % 256) as u8).collect(),
+        };
+        // All 128 pairs are populated with equal counts: df = 127.
+        assert_eq!(compute_chi_square_pov(&equalized).degrees_of_freedom, 127);
+        // A tiny image has no pair with an expected count of 5: no conclusion rather than a fake p.
+        let tiny = PngImage { width: 2, height: 2, color_type: ColorType::Rgb, pixels: vec![10; 12] };
+        let r = compute_chi_square_pov(&tiny);
+        assert_eq!((r.degrees_of_freedom, r.p_value), (0, 0.0));
     }
 }

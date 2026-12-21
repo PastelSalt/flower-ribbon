@@ -103,6 +103,11 @@ pub struct HideArgs {
     #[arg(long, value_name = "IMAGE")]
     pub out: PathBuf,
 
+    /// PNG only: also drop the cover's colour profile and pixel-density chunks (default keeps
+    /// `iCCP`/`sRGB`/`gAMA`/`cHRM`/`pHYs`; text, time and EXIF chunks are always dropped).
+    #[arg(long)]
+    pub strip_metadata: bool,
+
     /// Replace the output file if it already exists (default: refuse). The cover is never replaced.
     #[arg(long)]
     pub force: bool,
@@ -161,6 +166,11 @@ pub struct HideDualArgs {
     /// Destination dual-vault PNG path (written atomically).
     #[arg(long, value_name = "IMAGE")]
     pub out: PathBuf,
+
+    /// PNG only: also drop the cover's colour profile and pixel-density chunks (default keeps
+    /// `iCCP`/`sRGB`/`gAMA`/`cHRM`/`pHYs`; text, time and EXIF chunks are always dropped).
+    #[arg(long)]
+    pub strip_metadata: bool,
 
     /// Replace the output file if it already exists (default: refuse). The cover is never replaced.
     #[arg(long)]
@@ -563,6 +573,7 @@ fn run_hide(args: HideArgs) -> Result<(), CliError> {
     opts.experimental_cascade = args.experimental_cascade;
     opts.allow_overflow = args.allow_overflow;
     opts.overwrite = overwrite_policy(args.force);
+    opts.strip_metadata = args.strip_metadata;
 
     let out = hide_vault_to_file(
         &args.cover,
@@ -684,6 +695,7 @@ fn run_hide_dual(args: HideDualArgs) -> Result<(), CliError> {
     opts.embedding_mode = hidden_mode;
     opts.experimental_cascade = args.experimental_cascade;
     opts.overwrite = overwrite_policy(args.force);
+    opts.strip_metadata = args.strip_metadata;
 
     let out = hide_dual_vault_to_file(
         &args.cover,

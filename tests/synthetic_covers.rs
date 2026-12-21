@@ -12,7 +12,7 @@ use ribbon_core::error::RibbonError;
 use ribbon_core::format::EmbeddingMode;
 use ribbon_core::format::vault::{RibbonVault, VaultEntry};
 use ribbon_core::pipeline::{
-    ExtractOptions, HideOptions, extract_jpeg_from_memory, extract_png_from_memory,
+    inspect_carrier_capacity, ExtractOptions, HideOptions, extract_jpeg_from_memory, extract_png_from_memory,
     extract_vault_from_memory, hide_jpeg_in_memory, hide_png_in_memory, hide_vault_in_memory,
 };
 use ribbon_eval::report::extract_app_segments;
@@ -252,4 +252,117 @@ fn production_kdf_hide_and_extract_roundtrip() {
         extract_png_from_memory(&hidden.stego_png, b"production-kdf-pw", &ExtractOptions::default()),
         Err(RibbonError::AuthenticationFailed)
     ));
+}
+
+/// `CP-01`: the capacity the gate reports must be reachable. Before the fix the gate promised every
+/// dry coefficient, but wet-paper STC fills only about 40 %, so `hide` failed late and (without
+/// `--allow-overflow`) with a confusing number.
+#[test]
+fn jpeg_payload_at_the_reported_capacity_always_embeds() {
+    for name in ["cover-420.jpg", "cover-444.jpg"] {
+        let cover = common::cover(name);
+        let cap = inspect_carrier_capacity(&cover).unwrap();
+        // Random bytes do not compress; the AEAD tag adds 16 bytes to the cipher length.
+        let n = (cap.max_payload_cipher_bytes - 16) as usize;
+        let payload = common::lcg_bytes(n, 99);
+        // Every hide draws a fresh random key and therefore a different lattice shuffle.
+        for round in 0..8 {
+            let out = hide_jpeg_in_memory(&cover, &payload, "full.bin", b"pw", &HideOptions::default())
+                .unwrap_or_else(|e| panic!("{name} round {round}: {e}"));
+            assert_eq!(out.embedding_mode, EmbeddingMode::JpegUerdStc7);
+            let back = extract_jpeg_from_memory(&out.stego_bytes, b"pw", &ExtractOptions::default()).unwrap();
+            assert_eq!(back.data.as_slice(), payload.as_slice());
+        }
+    }
+}
+
+#[test]
+fn jpeg_over_the_reported_capacity_fails_early_or_falls_back_to_the_tail() {
+    let cover = common::cover("cover-444.jpg");
+    let cap = inspect_carrier_capacity(&cover).unwrap();
+    let payload = common::lcg_bytes(cap.max_payload_cipher_bytes as usize + 200, 5);
+    match hide_jpeg_in_memory(&cover, &payload, "big.bin", b"pw", &HideOptions::default()) {
+        Err(RibbonError::InsufficientCapacity { available_bits, .. }) => {
+            assert!(available_bits > 0);
+        }
+        other => panic!("expected InsufficientCapacity, got {:?}", other.map(|o| o.embedding_mode)),
+    }
+    let mut opts = HideOptions::default();
+    opts.allow_overflow = true;
+    let out = hide_jpeg_in_memory(&cover, &payload, "big.bin", b"pw", &opts).unwrap();
+    assert_eq!(out.embedding_mode, EmbeddingMode::AppendedTail);
+    let back = extract_jpeg_from_memory(&out.stego_bytes, b"pw", &ExtractOptions::default()).unwrap();
+    assert_eq!(back.data.as_slice(), payload.as_slice());
+}
+
+fn crc32(data: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for &b in data {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+        }
+    }
+    !crc
+}
+
+fn chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut body = kind.to_vec();
+    body.extend_from_slice(data);
+    let mut out = (data.len() as u32).to_be_bytes().to_vec();
+    out.extend_from_slice(&body);
+    out.extend_from_slice(&crc32(&body).to_be_bytes());
+    out
+}
+
+/// Chunk types of a PNG in file order.
+fn chunk_types(png: &[u8]) -> Vec<String> {
+    let mut pos = 8;
+    let mut out = Vec::new();
+    while pos + 12 <= png.len() {
+        let len = u32::from_be_bytes(png[pos..pos + 4].try_into().unwrap()) as usize;
+        out.push(String::from_utf8_lossy(&png[pos + 4..pos + 8]).into_owned());
+        if &png[pos + 4..pos + 8] == b"IEND" {
+            break;
+        }
+        pos += 12 + len;
+    }
+    out
+}
+
+/// A copy of the committed RGB cover with extra ancillary chunks inserted right after `IHDR`.
+fn cover_with_metadata() -> Vec<u8> {
+    let base = common::cover("cover-rgb-224.png");
+    let ihdr_end = 8 + 12 + 13;
+    let mut out = base[..ihdr_end].to_vec();
+    out.extend(chunk(b"gAMA", &45455u32.to_be_bytes()));
+    out.extend(chunk(b"pHYs", &[0, 0, 0x0B, 0x13, 0, 0, 0x0B, 0x13, 1]));
+    out.extend(chunk(b"tEXt", b"Author\0someone@example.com"));
+    out.extend(chunk(b"tIME", &[0x07, 0xE9, 12, 21, 10, 0, 0]));
+    out.extend_from_slice(&base[ihdr_end..]);
+    out
+}
+
+/// `CP-05`: re-encoding used to drop every ancillary chunk, silently changing gamma and colour.
+#[test]
+fn png_hide_keeps_colour_chunks_and_drops_text_and_time() {
+    let cover = cover_with_metadata();
+    assert!(chunk_types(&cover).contains(&"tEXt".to_owned()));
+    let out = hide_png_in_memory(&cover, PAYLOAD, "note.txt", b"pw", &HideOptions::default()).unwrap();
+    let types = chunk_types(&out.stego_png);
+    assert_eq!(&types[..3], ["IHDR", "gAMA", "pHYs"], "{types:?}");
+    assert!(!types.contains(&"tEXt".to_owned()) && !types.contains(&"tIME".to_owned()), "{types:?}");
+    assert!(types.iter().any(|t| t == "IDAT"));
+    let back = extract_png_from_memory(&out.stego_png, b"pw", &ExtractOptions::default()).unwrap();
+    assert_eq!(back.data.as_slice(), PAYLOAD);
+}
+
+#[test]
+fn png_strip_metadata_option_drops_colour_chunks_too() {
+    let cover = cover_with_metadata();
+    let mut opts = HideOptions::default();
+    opts.strip_metadata = true;
+    let out = hide_png_in_memory(&cover, PAYLOAD, "note.txt", b"pw", &opts).unwrap();
+    let types = chunk_types(&out.stego_png);
+    assert!(!types.contains(&"gAMA".to_owned()) && !types.contains(&"pHYs".to_owned()), "{types:?}");
 }

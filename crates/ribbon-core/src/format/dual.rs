@@ -199,6 +199,7 @@ pub fn hide_dual_png_in_memory(
     };
 
     let mut img: PngImage = decode_validated_png(cover_png)?;
+    crate::carrier::check_stc_budget(img.width, img.height)?;
     let cap = capacity_of_image(&img);
 
     let mut decoy_prep = prepare_vault(decoy_vault, EmbeddingMode::PngV1Lsb, options)?;
@@ -304,7 +305,10 @@ pub fn hide_dual_png_in_memory(
         hidden_mode,
     )?;
 
-    let (stego_png, pre_oxipng_bytes) = encode_and_optimize_png(&img, options.oxipng_preset)?;
+    let (mut stego_png, pre_oxipng_bytes) = encode_and_optimize_png(&img, options.oxipng_preset)?;
+    if !options.strip_metadata {
+        stego_png = crate::carrier::png::copy_colour_chunks(cover_png, stego_png);
+    }
     let post_oxipng_bytes = stego_png.len();
     let total_cipher_bytes = MANIFEST_CIPHERTEXT_LEN as u64 + decoy_prep.cipher_len + hidden_prep.cipher_len;
     let (combined_bpp, combined_tier) = cap.evaluate_png_budget(total_cipher_bytes);

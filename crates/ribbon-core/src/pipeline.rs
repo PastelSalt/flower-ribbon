@@ -18,7 +18,7 @@ use crate::carrier::jpeg::{
 use crate::carrier::png::{
     PngImage, capacity_of_image, decode_validated_png, embed_bytes_hill_stc_h10_u32,
     embed_bytes_hill_stc_ternary_u32, embed_bytes_hill_stc_u32, embed_bytes_pm1_u32,
-    encode_and_optimize_png, extract_bytes_lsb_u32, extract_bytes_stc_ternary_u32,
+    copy_colour_chunks, encode_and_optimize_png, extract_bytes_lsb_u32, extract_bytes_stc_ternary_u32,
     inspect_png_capacity, partition_bootstrap_and_remaining_u32, png_iend_end_offset,
 };
 use crate::carrier::stc::{bits_to_bytes_lsb, stc_extract_h10, stc_extract_h7};
@@ -59,6 +59,10 @@ pub struct HideOptions {
     pub compression_level: i32,
     /// `oxipng` lossless filter/DEFLATE optimization preset (`0..=6`, default `2`).
     pub oxipng_preset: u8,
+    /// Drop the cover's colour profile and pixel-density chunks from PNG output (default `false`:
+    /// keep `iCCP`/`sRGB`/`gAMA`/`cHRM`/`pHYs` so the stego image looks like the cover). Text,
+    /// time and EXIF chunks are always dropped.
+    pub strip_metadata: bool,
     /// Embedding mode for PNG carriers (`PngV1Lsb` default, `PngV2HillStc7`, or `PngV3HillStc10`).
     /// Ignored for JPEG carriers (which always use `JpegUerdStc7`).
     pub embedding_mode: EmbeddingMode,
@@ -79,6 +83,7 @@ impl Default for HideOptions {
         Self {
             compression_level: DEFAULT_ZSTD_LEVEL,
             oxipng_preset: 2,
+            strip_metadata: false,
             embedding_mode: EmbeddingMode::PngV1Lsb,
             experimental_cascade: false,
             cipher_suite_override: None,
@@ -309,6 +314,9 @@ fn hide_png_with_kind(
     }
 
     let mut img: PngImage = decode_validated_png(cover_png)?;
+    if options.embedding_mode != EmbeddingMode::PngV1Lsb {
+        crate::carrier::check_stc_budget(img.width, img.height)?;
+    }
     let suite = resolve_hide_suite(options)?;
     let (compression, compressed_payload) = compress_adaptive(payload, options.compression_level)?;
 
@@ -422,6 +430,9 @@ fn hide_png_with_kind(
     }
 
     let (mut stego_png, pre_oxipng_bytes) = encode_and_optimize_png(&img, options.oxipng_preset)?;
+    if !options.strip_metadata {
+        stego_png = copy_colour_chunks(cover_png, stego_png);
+    }
     if effective_mode == EmbeddingMode::AppendedTail {
         stego_png.extend_from_slice(&payload_ciphertext);
     }
@@ -647,6 +658,11 @@ pub fn hide_jpeg_in_memory(
     )
 }
 
+/// How many fresh keys `hide` tries when wet-paper STC cannot place a payload that passed the
+/// capacity gate. Each key gives a different coefficient shuffle; a payload near the gate fails on
+/// roughly 2 to 5 % of keys, so five attempts make a failure vanishingly rare.
+const JPEG_STC_ATTEMPTS: usize = 5;
+
 fn hide_jpeg_with_kind(
     cover_jpeg: &[u8],
     payload: &[u8],
@@ -654,6 +670,36 @@ fn hide_jpeg_with_kind(
     password: &[u8],
     options: &HideOptions,
     payload_kind: PayloadKind,
+) -> Result<HideAnyOutput> {
+    let mut stc_failed = false;
+    let mut last = None;
+    for _ in 0..JPEG_STC_ATTEMPTS {
+        stc_failed = false;
+        match hide_jpeg_attempt(
+            cover_jpeg,
+            payload,
+            filename,
+            password,
+            options,
+            payload_kind,
+            &mut stc_failed,
+        ) {
+            Err(err) if stc_failed => last = Some(err),
+            other => return other,
+        }
+    }
+    debug_assert!(stc_failed);
+    Err(last.unwrap_or_else(|| RibbonError::InvalidInput("JPEG embedding failed".into())))
+}
+
+fn hide_jpeg_attempt(
+    cover_jpeg: &[u8],
+    payload: &[u8],
+    filename: &str,
+    password: &[u8],
+    options: &HideOptions,
+    payload_kind: PayloadKind,
+    stc_failed: &mut bool,
 ) -> Result<HideAnyOutput> {
     let (meta, mut coeffs) = decode_validated_jpeg(cover_jpeg)?;
     let suite = resolve_hide_suite(options)?;
@@ -673,7 +719,9 @@ fn hide_jpeg_with_kind(
         if !options.allow_overflow || cap.eligible_bits < HEADER_OVERHEAD_BITS {
             return Err(RibbonError::InsufficientCapacity {
                 required_bits,
-                available_bits: cap.eligible_bits,
+                // The figure STC can actually fill, not the nominal dry-coefficient count.
+                available_bits: HEADER_OVERHEAD_BITS
+                    .saturating_add(cap.max_payload_cipher_bytes.saturating_mul(8)),
             });
         }
         effective_mode = EmbeddingMode::AppendedTail;
@@ -735,8 +783,11 @@ fn hide_jpeg_with_kind(
         let y_blocks = coeffs.components[0].blocks.len();
         let lattice =
             build_shuffled_ac_lattice(y_blocks, k_scatter.as_bytes(), &boot_coords, &manifest_coords);
-        modified_ac +=
-            embed_jpeg_payload_uerd_stc(&meta, &mut coeffs, &lattice, &payload_ciphertext)?;
+        modified_ac += embed_jpeg_payload_uerd_stc(&meta, &mut coeffs, &lattice, &payload_ciphertext)
+            .inspect_err(|err| {
+                // Only a placement failure is worth another key; the capacity gate already passed.
+                *stc_failed = matches!(err, RibbonError::InsufficientCapacity { .. });
+            })?;
     }
 
     let mut stego_jpeg = serialize_and_verify_jpeg(cover_jpeg, &coeffs)?;

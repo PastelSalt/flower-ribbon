@@ -674,6 +674,69 @@ pub fn encode_and_optimize_png(img: &PngImage, oxipng_preset: u8) -> Result<(Vec
     Ok((optimized, pre_oxipng_bytes))
 }
 
+/// Ancillary chunks that change how a decoder displays the pixels, so re-encoding must keep them.
+///
+/// `tRNS` is deliberately not copied: for RGB covers it holds a colour key, and an LSB change can
+/// turn a pixel into (or out of) a match, which would make it transparent. Text, time and
+/// `eXIf` chunks are dropped because they can carry personal metadata.
+const COLOUR_CHUNKS: [&[u8; 4]; 5] = [b"iCCP", b"sRGB", b"gAMA", b"cHRM", b"pHYs"];
+
+/// Copies the colour and physical-size chunks of `cover_png` into `stego_png` (right after `IHDR`).
+///
+/// `encode_and_optimize_png` rebuilds the file from raw pixels, which would otherwise silently
+/// drop the cover's colour profile and change how the stego image looks (audit CP-05). Chunks the
+/// stego already has are not duplicated. If the cover cannot be parsed, `stego_png` is returned
+/// unchanged.
+#[must_use]
+pub fn copy_colour_chunks(cover_png: &[u8], stego_png: Vec<u8>) -> Vec<u8> {
+    const SIG: usize = 8;
+    const IHDR_END: usize = SIG + 4 + 4 + 13 + 4;
+    let mut keep: Vec<&[u8]> = Vec::new();
+    let mut pos = SIG;
+    while pos + 12 <= cover_png.len() {
+        let len = u32::from_be_bytes([cover_png[pos], cover_png[pos + 1], cover_png[pos + 2], cover_png[pos + 3]]) as usize;
+        let end = pos.saturating_add(12).saturating_add(len);
+        if end > cover_png.len() {
+            break;
+        }
+        let kind: &[u8] = &cover_png[pos + 4..pos + 8];
+        if kind == b"IDAT" || kind == b"IEND" {
+            break;
+        }
+        if COLOUR_CHUNKS.iter().any(|k| k.as_slice() == kind) && !has_chunk(stego_png.as_slice(), kind) {
+            keep.push(&cover_png[pos..end]);
+        }
+        pos = end;
+    }
+    if keep.is_empty() || stego_png.len() < IHDR_END {
+        return stego_png;
+    }
+    let mut out = Vec::with_capacity(stego_png.len() + keep.iter().map(|c| c.len()).sum::<usize>());
+    out.extend_from_slice(&stego_png[..IHDR_END]);
+    for chunk in keep {
+        out.extend_from_slice(chunk);
+    }
+    out.extend_from_slice(&stego_png[IHDR_END..]);
+    out
+}
+
+/// Returns `true` if `png` contains a chunk of type `kind` before its first `IDAT`.
+fn has_chunk(png: &[u8], kind: &[u8]) -> bool {
+    let mut pos = 8;
+    while pos + 12 <= png.len() {
+        let len = u32::from_be_bytes([png[pos], png[pos + 1], png[pos + 2], png[pos + 3]]) as usize;
+        let t = &png[pos + 4..pos + 8];
+        if t == kind {
+            return true;
+        }
+        if t == b"IDAT" || t == b"IEND" {
+            return false;
+        }
+        pos = pos.saturating_add(12).saturating_add(len);
+    }
+    false
+}
+
 #[cfg(test)]
 pub(crate) mod test_helpers {
     use oxipng::{Options as OxiOptions, optimize_from_memory};

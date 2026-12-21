@@ -114,3 +114,29 @@ fn normal_jpegs_are_still_accepted() {
         assert!(parse_baseline_jpeg_meta(&common::cover(name)).is_ok(), "{name}");
     }
 }
+
+/// `CP-07`: HILL+STC needs about 100 bytes per pixel and minutes of CPU, so very large covers are
+/// refused up front with a message that names the way out.
+#[test]
+fn huge_cover_is_refused_by_stc_modes_with_a_helpful_message() {
+    use png::{BitDepth, ColorType, Encoder};
+    use ribbon_core::format::EmbeddingMode;
+    let (w, h) = (4100u32, 4100u32); // 16.8 MP, solid colour so the file stays tiny
+    let mut png_bytes = Vec::new();
+    {
+        let mut enc = Encoder::new(&mut png_bytes, w, h);
+        enc.set_color(ColorType::Rgb);
+        enc.set_depth(BitDepth::Eight);
+        enc.set_compression(png::Compression::Fast);
+        let mut writer = enc.write_header().unwrap();
+        writer.write_image_data(&vec![120u8; (w * h * 3) as usize]).unwrap();
+    }
+    for mode in [EmbeddingMode::PngV2HillStc7, EmbeddingMode::PngV3HillStc10, EmbeddingMode::PngV4TernaryStc] {
+        let mut opts = HideOptions::default();
+        opts.embedding_mode = mode;
+        match hide_png_in_memory(&png_bytes, b"x", "x.txt", b"pw", &opts) {
+            Err(RibbonError::InvalidInput(m)) => assert!(m.contains("png-v1"), "{m}"),
+            other => panic!("{mode:?}: expected InvalidInput, got {:?}", other.map(|o| o.embedding_mode)),
+        }
+    }
+}

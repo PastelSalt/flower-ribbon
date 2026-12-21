@@ -57,6 +57,8 @@ cargo test -p ribbon-core --all-features
 
 Tests use the weak `test-fast-kdf` Argon2id feature (a dev-dependency only; `scripts/check.ps1` verifies it never reaches a shipped binary). Compatibility with real `v1.0.0` files is checked by `tests/golden_v1_0_0.rs` against committed fixtures with production parameters.
 
+**Metadata and size limits:** PNG output keeps the cover's colour chunks (`--strip-metadata` drops them). JPEG capacity is what wet-paper STC can really fill (about a third of the nominal figure). `png-v2/v3/v4` accept covers up to 16 megapixels.
+
 **CLI exit codes:** `0` success, `2` usage error or bad/missing passphrase, `3` wrong passphrase or corrupted data (one code on purpose, so it is not an oracle), `4` unsupported carrier, `5` payload does not fit, `6` file read/write failure, `7` refused to overwrite (use `--force`), `1` anything else.
 
 **Passphrases:** every command reads `--password-env` or `--password-file` the same way: the whole value minus one trailing newline, no other trimming. `hide-dual` no longer stops at the first line of a file. `--allow-overflow` is rejected by `hide-dual` and `eval`.
