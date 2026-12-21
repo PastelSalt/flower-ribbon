@@ -1,5 +1,7 @@
 # Codebase Map
 
+> **Maintenance mode:** feature-complete, no active development (fixes only).
+>
 > Describes the **current** repository contents (**Release `v1.2.0`** — Tauri 2 desktop app (`Flower Ribbon.exe`) with Home, Help, Looks and Technical details, plus the same portable Windows steganography engine, `FORMAT_VERSION = 1`, `RibbonVault` v1, `PNG v1–v4`, Baseline JPEG `UERD + Wet-Paper STC`, opt-in `Dual-Ribbon`, unlimited `AppendedTail = 0x20` overflow mode, streaming preview prefix loading, UTF-8 BOM `ribbon-settings.json` support, and 5-tab `Discreet Viewer Mode`).
 
 ## Repository Structure

@@ -848,3 +848,6 @@ Found and fixed: (1) dropping a photo on Home was ignored, now starts Hide; (2) 
 - About: links to https://flower-ribbon.vercel.app/ and https://moekoworks.vercel.app/ (logo and buttons; the Home footer logo too; all hidden in Discreet mode). Links open in the default browser through `open_url`, which accepts only those two exact addresses (unit test added); other anchors never navigate the window. The sites were not contacted.
 - About: new Technical details section (`ui/js/about-tech.js`), written from `PROJECT-SPECS.md` and the core crates (Argon2id 128 MiB/3/4, BLAKE3 contexts, XChaCha20-Poly1305, 40-byte bootstrap, 272-byte manifest, ChaCha20 Fisher-Yates scatter, PNG v1-v4 / HILL / STC, JPEG UERD, Zstd rules, RVLT, fit meter thresholds, Overflow, runtime protections). Passes the Discreet wording filter.
 - Checked: clippy clean, 26 tests pass, contrast scripts pass, About renders 14 sections, no horizontal scroll, no Discreet leaks. Release not rebuilt yet.
+
+## 2026-12-22 - Project status: maintenance mode
+Declared maintenance mode (feature-complete, fixes only). Recorded in README, CHANGELOG, CODEMAP and a new project `CLAUDE.md`.
