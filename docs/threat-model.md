@@ -32,3 +32,12 @@
 - **Known-Original Cover Comparison:** If an adversary holds the exact original cover image, pixel/coefficient differencing trivially reveals modified coordinates. Never reuse published/public cover images.
 - **Modern Deep-Learning Steganalysis:** Resistance to classical PoV/RS checks does not prove undetectability against trained CNN/SRM ML detectors, especially at high embedding rates.
 - **Compromised Endpoint / OS Forensics:** Keyloggers, active screen capture, Windows crash dumps, hibernation files (`hiberfil.sys`), and third-party GUI/input-method text buffers remain outside application control (`zeroize` + `VirtualLock` only reduce application-owned RAM exposure).
+
+## Windows recent-file records (v1.1)
+
+The app itself writes nothing to the Registry or `%AppData%`. The Windows common file dialogs it
+opens, however, can record the folders and file names a user picks (the "Recent" list and the
+`ComDlg32` most-recently-used keys under `HKCU`). An examiner of the host could therefore see which
+cover images and containers were chosen, and the default save names. Discreet mode uses neutral
+default names but cannot stop the operating system recording a picked file. Treat the host account
+as part of the trust boundary, and clear Recent items yourself when that matters.

@@ -128,7 +128,7 @@ export component OnboardingOverlay inherits Rectangle {
                         text: RibbonTheme.discreet-mode
                             ? (root.step == 0 ? "Attach files or notes alongside 8-bit PNG or Baseline JPEG images under your own passphrase."
                                 : root.step == 1 ? "Inspect image containers cleanly in memory without writing temporary unlocked files to disk."
-                                : root.step == 2 ? "Runs portably from any folder or USB drive with zero Windows Registry entries."
+                                : root.step == 2 ? "Runs portably from any folder or USB drive without installing anything or writing its own Registry entries."
                                 : "Share exported images as unmodified files or documents to preserve all embedded data.")
                             : RibbonTheme.simple-mode
                                 ? (root.step == 0 ? "Hide one or more notes, pictures, or files inside an ordinary PNG or JPEG photo. Everything stays locked behind your own secret passphrase. Oversized files automatically switch to encrypted Overflow Mode with an explicit size warning."

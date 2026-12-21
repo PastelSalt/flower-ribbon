@@ -608,3 +608,24 @@
   * `CREATED`: `docs/benchmarks-v1.1.md`.
   * `MODIFIED`: `crates/ribbon-core/src/{carrier/{mod,jpeg,png}.rs,pipeline.rs,format/dual.rs}`, `crates/ribbon-eval/src/steganalysis.rs`, `apps/ribbon-cli/src/commands.rs`, `tests/{synthetic_covers,input_caps}.rs`, `LOG.md`, `README.md`, `docs/limitations.md`, `docs/plans/v1.1-audit-fixes-and-mami-theme.md`.
 * **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+
+
+### `[2026-12-21]` — v1.1 Wave 4: UI logic (partial)
+* **Author / Contributor:** Claude Code (requested by PastelSalt)
+* **Category:** `Fix`
+* **Summary:** Wave 3 was committed as `1b740a5`. Wave 4 of [`docs/plans/v1.1-audit-fixes-and-mami-theme.md`](./docs/plans/v1.1-audit-fixes-and-mami-theme.md), the parts that can be unit-tested without driving the window:
+  * `UL-01` (P1, `V11-30`): the Hide cover picker, Analyze cover picker and Extract container loader now read and decode on a worker thread (`run_off_thread`) and build the Slint image on the UI thread (`PreviewPixels` is `Send`). The JPEG preview path (zune) now checks the header against `MAX_IMAGE_PIXELS`/`MAX_IMAGE_DIM` before decoding; PNG already did via Wave 1.
+  * `UL-02` (P1, `V11-31`, decision `D5` applied): generated passphrases are 6 words from a new 256-word list plus 4 digits (about 61.3 bits, rejection-sampled, no modulo bias; was about 34 bits). The meter is bit-based with no dictionary credit and only says "Strong" at 60 bits or more; generated passphrases show their real entropy. Generator returns an error instead of panicking (`UL-16`).
+  * `UL-06`, `UL-15` (`V11-35`): Lock & Wipe now also drops unsent Quick Notes from both Hide queues, a poisoned vault mutex is wiped through `into_inner()`, and the wording says what is actually cleared (Slint copies are cleared, not zeroized).
+  * `UL-07` (`V11-36`): vault summaries, default save name and the fresh-cover prompt have Discreet variants; Debug names (`PngV2HillStc7`) are gone; a unit test scans every Discreet string against a banned-term list.
+  * `UL-08` (`V11-37`): README, About, onboarding, `limitations.md` and `threat-model.md` now say the app writes no Registry/`%AppData%` entries itself but Windows file dialogs may record recent files.
+  * `UL-09` (part of `V11-38`): Hide refuses a save location that is the cover. `UL-10` (`V11-39`): Explorer is launched from `%SystemRoot%`. `UL-13` (`V11-3A`): settings parse field by field, are size-bounded and are written through a temp file. `UL-14` (part): the file picker no longer holds a `RefCell` borrow across the dialog. `UL-19`: `build.rs` uses `CARGO_CFG_TARGET_OS` and `rerun-if-changed`.
+  * Deferred (need Slint changes that cannot be verified headlessly): `V11-32` cancel/per-job state/bounded budget job, `V11-33` wall-clock idle lock and lock on suspend, `V11-34` clipboard history exclusion, extract-collision prompt, window-parented dialogs.
+* **Checks & Results:**
+  * `cargo clippy --workspace --all-targets -- -D warnings`: Passed (`0` warnings).
+  * `cargo test --workspace -j 2 -- --test-threads=2`: Passed (`0` failures); `ribbon-ui` 21 tests (was 11), including passphrase bit math, the Discreet string scan, partial settings parse, Explorer argument and same-file guard.
+  * Not verified: the changed Slint callbacks were compiled but not exercised by hand in the running window.
+* **Files Changed:**
+  * `CREATED`: `apps/ribbon-ui/src/wordlist.rs`.
+  * `MODIFIED`: `apps/ribbon-ui/{build.rs,src/{main,state,portable}.rs,ui/views/{about,onboarding,settings}.slint}`, `README.md`, `CODEMAP.md`, `LOG.md`, `docs/{limitations,threat-model}.md`, `docs/plans/v1.1-audit-fixes-and-mami-theme.md`.
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)

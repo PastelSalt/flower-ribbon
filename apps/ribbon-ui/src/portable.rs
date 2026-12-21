@@ -1,6 +1,7 @@
 //! Strictly portable local-folder settings storage (`ribbon-settings.json`).
 //!
-//! Never writes to the Windows Registry or `%AppData%` / `%LocalAppData%`.
+//! The app itself never writes to the Windows Registry or `%AppData%` / `%LocalAppData%`.
+//! (Windows file dialogs may record recent files; that is operating-system behaviour.)
 //! Settings live in RAM by default and only persist beside the executable
 //! when the user explicitly clicks **Save Portable Settings**.
 
@@ -90,11 +91,31 @@ pub fn settings_file_exists() -> bool {
     portable_settings_path().is_some_and(|p| p.is_file())
 }
 
+/// Largest settings file that is read; real files are well under 1 KiB (audit UL-17).
+const MAX_SETTINGS_BYTES: u64 = 64 * 1024;
+
 /// Parses and clamps portable settings JSON, tolerating a leading UTF-8 BOM from Windows editors.
+///
+/// Parsing is field by field: a field with a wrong type or a value that does not fit is ignored
+/// and keeps its default, so one bad or newer field no longer resets every other setting.
+/// Returns `None` only when the text is not a JSON object at all.
 #[must_use]
 pub fn parse_portable_settings(raw: &str) -> Option<PortableSettings> {
     let trimmed = raw.trim_start_matches('\u{feff}');
-    serde_json::from_str::<PortableSettings>(trimmed)
+    let serde_json::Value::Object(input) = serde_json::from_str(trimmed).ok()? else {
+        return None;
+    };
+    let mut merged = serde_json::to_value(PortableSettings::default()).ok()?;
+    for (key, value) in input {
+        let Some(slot) = merged.get_mut(&key) else {
+            continue; // unknown field (for example from a newer version): ignore
+        };
+        let previous = std::mem::replace(slot, value);
+        if serde_json::from_value::<PortableSettings>(merged.clone()).is_err() {
+            merged[&key] = previous;
+        }
+    }
+    serde_json::from_value::<PortableSettings>(merged)
         .ok()
         .map(PortableSettings::clamped)
 }
@@ -103,6 +124,9 @@ pub fn parse_portable_settings(raw: &str) -> Option<PortableSettings> {
 #[must_use]
 pub fn load_portable_settings() -> Option<PortableSettings> {
     let path = portable_settings_path()?;
+    if fs::metadata(&path).ok()?.len() > MAX_SETTINGS_BYTES {
+        return None;
+    }
     let raw = fs::read_to_string(path).ok()?;
     parse_portable_settings(&raw)
 }
@@ -165,5 +189,27 @@ mod tests {
         assert!(parsed.discreet_mode);
         assert!(!parsed.show_onboarding_on_startup);
         assert_eq!(parsed.max_decompressed_mb, 4096);
+    }
+
+    #[test]
+    fn one_bad_field_does_not_reset_the_others() {
+        use super::parse_portable_settings;
+        let raw = r#"{ "theme_id": 2, "idle_lock_minutes": "soon", "discreet_mode": true,
+                      "compression_level": 5000, "future_option": [1,2,3] }"#;
+        let s = parse_portable_settings(raw).unwrap();
+        assert_eq!(s.theme_id, 2);
+        assert!(s.discreet_mode);
+        // Wrong type: keeps the default. Out of range: clamped. Unknown field: ignored.
+        assert_eq!(s.idle_lock_minutes, PortableSettings::default().idle_lock_minutes);
+        assert_eq!(s.compression_level, 19);
+    }
+
+    #[test]
+    fn non_object_or_garbage_settings_are_rejected_and_bom_is_tolerated() {
+        use super::parse_portable_settings;
+        assert!(parse_portable_settings("[1,2]").is_none());
+        assert!(parse_portable_settings("not json").is_none());
+        assert_eq!(parse_portable_settings("\u{feff}{\"theme_id\":1}").unwrap().theme_id, 1);
+        assert_eq!(parse_portable_settings("{}").unwrap(), PortableSettings::default());
     }
 }

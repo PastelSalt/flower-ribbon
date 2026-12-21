@@ -5,7 +5,9 @@ use std::fs;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
+use crate::wordlist;
 use ribbon_core::carrier::jpeg::jpeg_eoi_end_offset;
+use ribbon_core::carrier::jpeg::parse_baseline_jpeg_meta;
 use ribbon_core::carrier::png::{PngImage, decode_validated_png, encode_and_optimize_png};
 use ribbon_core::carrier::{CapacityInfo, HEADER_OVERHEAD_BITS, StealthBudgetTier};
 use ribbon_core::codec::{compress_adaptive, is_sample_incompressible};
@@ -260,70 +262,176 @@ pub fn build_ram_preview(entry: &VaultEntry) -> RamPreviewContent {
     }
 }
 
-/// Estimates passphrase strength on a `0..=4` scale for the UI indicator.
-/// Offline curated Word-Ribbon passphrase dictionary (128 memorable, distinct botanical/stationery words).
-const WORD_RIBBON_WORDS: [&str; 128] = [
-    "acacia", "almond", "amber", "anemone", "apricot", "ash", "aster", "azalea",
-    "bamboo", "banyan", "barley", "basil", "begonia", "berry", "birch", "blossom",
-    "borage", "boulder", "briar", "brook", "buttercup", "camellia", "candle", "canyon",
-    "cardamom", "cedar", "chamomile", "cherry", "chestnut", "clover", "cobalt", "comfrey",
-    "coral", "coriander", "cosmos", "cottage", "cotton", "cowslip", "crocus", "cypress",
-    "dahlia", "daisy", "dandelion", "daphne", "dewdrop", "dove", "elder", "elm",
-    "ember", "emerald", "fennel", "fern", "fig", "finch", "flax", "flora",
-    "forest", "foxglove", "freesia", "gardenia", "garland", "gentian", "ginger", "gingko",
-    "glade", "glacier", "hazel", "heather", "hemlock", "hibiscus", "hickory", "holly",
-    "honey", "hyacinth", "indigo", "iris", "ivory", "ivy", "jasmine", "juniper",
-    "kestrel", "lantern", "larch", "larkspur", "laurel", "lavender", "lemon", "lilac",
-    "lily", "linden", "linen", "lotus", "lupine", "magnolia", "maple", "marigold",
-    "meadow", "mint", "mist", "moss", "mulberry", "myrtle", "nectar", "nutmeg",
-    "oak", "olive", "orchid", "orris", "pansy", "papyrus", "parchment", "peach",
-    "pebble", "peony", "petal", "pine", "plum", "poppy", "primrose", "quill",
-    "reed", "ribbon", "rose", "rosemary", "rowan", "saffron", "sage", "sakura",
-];
+/// Number of dictionary words in a generated Word-Ribbon passphrase.
+pub const GENERATED_WORDS: usize = 6;
+/// Number of decimal digits appended to a generated passphrase.
+pub const GENERATED_DIGITS: usize = 4;
 
-/// Generates an offline memorable passphrase (`word1-word2-word3-word4-NN`) via OS CSPRNG (`UX-8`).
+/// Entropy in bits of a generated passphrase: `6 x log2(256)` for the words plus `log2(10^4)`.
+///
+/// Words and digits are drawn uniformly and independently (words may repeat), so this is exact.
 #[must_use]
-pub fn generate_word_ribbon_passphrase() -> String {
-    let mut entropy = [0u8; 6];
-    fill_random(&mut entropy).expect("OS CSPRNG unavailable");
-    let mut picked = [usize::MAX; 4];
-    let mut words = Vec::with_capacity(4);
-    for i in 0..4 {
-        let mut idx = (entropy[i] as usize) & 0x7F;
-        while picked[..i].contains(&idx) {
-            idx = (idx + 17) & 0x7F;
-        }
-        picked[i] = idx;
-        words.push(WORD_RIBBON_WORDS[idx]);
-    }
-    let suffix = (u16::from_le_bytes([entropy[4], entropy[5]]) % 90) + 10;
-    format!("{}-{}-{}-{}-{suffix}", words[0], words[1], words[2], words[3])
+pub fn generated_passphrase_bits() -> f64 {
+    GENERATED_WORDS as f64 * 8.0 + GENERATED_DIGITS as f64 * 10f64.log2()
 }
 
+/// Generates an offline memorable passphrase (`w1-w2-w3-w4-w5-w6-NNNN`, about 61 bits) via the OS CSPRNG.
+///
+/// Each word is one uniform random byte indexing [`wordlist::WORDS`] (256 words, no modulo bias);
+/// the four digits come from a rejection-sampled uniform value in `0..10_000`.
+///
+/// # Errors
+/// Returns a user-facing message if the operating system random source fails.
+pub fn generate_word_ribbon_passphrase() -> Result<String, String> {
+    const MSG: &str = "Could not read secure random numbers from Windows. Try again.";
+    let mut word_bytes = [0u8; GENERATED_WORDS];
+    fill_random(&mut word_bytes).map_err(|_| MSG.to_owned())?;
+    let words: Vec<&str> = word_bytes.iter().map(|&b| wordlist::WORDS[usize::from(b)]).collect();
+
+    // 60_000 = 6 x 10_000 is the largest multiple of 10_000 below 65_536: reject the rest.
+    let number = loop {
+        let mut two = [0u8; 2];
+        fill_random(&mut two).map_err(|_| MSG.to_owned())?;
+        let v = u16::from_le_bytes(two);
+        if v < 60_000 {
+            break v % 10_000;
+        }
+    };
+    Ok(format!("{}-{number:04}", words.join("-")))
+}
+
+/// Returns `true` if both paths exist and name the same file (or are textually identical).
 #[must_use]
-pub fn estimate_password_strength(pw: &str) -> (i32, &'static str) {
-    if pw.is_empty() {
-        return (0, "Enter passphrase");
+pub fn same_file(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
     }
-    let len = pw.chars().count();
-    let has_lower = pw.chars().any(|c| c.is_ascii_lowercase());
-    let has_upper = pw.chars().any(|c| c.is_ascii_uppercase());
-    let has_digit = pw.chars().any(|c| c.is_ascii_digit());
-    let has_symbol = pw.chars().any(|c| !c.is_ascii_alphanumeric());
+    matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(x), Ok(y)) if x == y)
+}
 
-    let classes = usize::from(has_lower)
-        + usize::from(has_upper)
-        + usize::from(has_digit)
-        + usize::from(has_symbol);
+/// Conservative entropy estimate in bits for a passphrase the user typed or pasted.
+///
+/// Humans choose predictably, so this deliberately gives no credit for dictionary words or
+/// clever substitutions: lowercase-only text counts 1.6 bits per distinct character, mixed letters
+/// or letters plus digits 2.4, and three or more character classes 3.2; a repeated character is
+/// worth half a bit. It under-rates strong random passphrases rather than over-rating weak ones.
+#[must_use]
+pub fn estimate_password_bits(pw: &str) -> f64 {
+    let (mut lower, mut upper, mut digit, mut symbol) = (false, false, false, false);
+    for c in pw.chars() {
+        if c.is_ascii_lowercase() {
+            lower = true;
+        } else if c.is_ascii_uppercase() {
+            upper = true;
+        } else if c.is_ascii_digit() {
+            digit = true;
+        } else {
+            symbol = true;
+        }
+    }
+    let classes =
+        usize::from(lower) + usize::from(upper) + usize::from(digit) + usize::from(symbol);
+    let per_char = match classes {
+        0 => return 0.0,
+        1 if lower && !upper && !digit && !symbol => 1.6,
+        1 | 2 => 2.4,
+        _ => 3.2,
+    };
+    let mut seen = std::collections::HashSet::new();
+    let mut bits = 0.0;
+    for c in pw.chars() {
+        bits += if seen.insert(c) { per_char } else { 0.5 };
+    }
+    bits
+}
 
-    if len < 8 {
-        (1, "Weak (< 8 chars)")
-    } else if len < 12 || classes < 2 {
+/// Maps an entropy estimate to the UI score (`0..=4`) and label. Only `>= 60` bits is "Strong".
+#[must_use]
+pub fn strength_from_bits(bits: f64) -> (i32, &'static str) {
+    if bits <= 0.0 {
+        (0, "Enter passphrase")
+    } else if bits < 28.0 {
+        (1, "Weak")
+    } else if bits < 45.0 {
         (2, "Fair")
-    } else if len < 16 || classes < 3 {
+    } else if bits < 60.0 {
         (3, "Good")
     } else {
         (4, "Strong")
+    }
+}
+
+/// Estimates passphrase strength on a `0..=4` scale for the UI indicator (typed passphrases).
+#[must_use]
+pub fn estimate_password_strength(pw: &str) -> (i32, &'static str) {
+    strength_from_bits(estimate_password_bits(pw))
+}
+
+/// Strength shown right after the generator filled the field: its real entropy, not a guess.
+#[must_use]
+pub fn generated_passphrase_strength() -> (i32, &'static str) {
+    strength_from_bits(generated_passphrase_bits())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Copy that has an explicit Discreet-mode variant (audit UL-07). Keeping these as plain functions
+// lets a unit test scan every Discreet string for banned vocabulary.
+// ---------------------------------------------------------------------------------------------
+
+/// Words that must never appear in Discreet-mode text (matched case-insensitively).
+pub const DISCREET_BANNED_TERMS: &[&str] = &[
+    "stego", "steg", "hill", "stc", "uerd", "lsb", "blake3", "aead", "xchacha", "argon", "appended",
+    "pngv", "jpegv", "secret", "hidden", "cipher", "zeroiz",
+];
+
+/// Human-readable embedding mode name (never the Rust `Debug` name such as `PngV2HillStc7`).
+#[must_use]
+pub const fn embedding_mode_label(mode: EmbeddingMode) -> &'static str {
+    match mode {
+        EmbeddingMode::PngV1Lsb => "PNG v1",
+        EmbeddingMode::PngV2HillStc7 => "PNG v2",
+        EmbeddingMode::PngV3HillStc10 => "PNG v3",
+        EmbeddingMode::PngV4TernaryStc => "PNG v4",
+        EmbeddingMode::JpegUerdStc7 => "JPEG",
+        EmbeddingMode::AppendedTail => "Overflow",
+    }
+}
+
+/// Summary line shown above the unlocked-vault list after the in-RAM contents were modified.
+#[must_use]
+pub fn vault_modified_summary(mode: EmbeddingMode, count: usize, discreet: bool, repack: bool) -> String {
+    let save = if repack { "Re-pack Fresh Cover to save" } else { "Save onto Fresh Photo" };
+    if discreet {
+        format!("{count} item(s) in memory (modified)")
+    } else {
+        format!("{} • {count} item(s) in RAM (Modified — {save})", embedding_mode_label(mode))
+    }
+}
+
+/// Default file name offered by the Save dialog for the finished image.
+#[must_use]
+pub const fn default_output_name(is_jpeg: bool, discreet: bool) -> &'static str {
+    match (is_jpeg, discreet) {
+        (true, true) => "export.jpg",
+        (false, true) => "export.png",
+        (true, false) => "stego.jpg",
+        (false, false) => "stego.png",
+    }
+}
+
+/// `(dialog title, same-file warning)` for choosing a fresh cover when re-packing a vault.
+#[must_use]
+pub const fn fresh_cover_prompt(discreet: bool) -> (&'static str, &'static str) {
+    if discreet {
+        (
+            "Choose a different image",
+            "Select a different image — do not overwrite the original.",
+        )
+    } else {
+        (
+            "Choose a FRESH Clean Cover Image (Never Reuse Stego)",
+            "Select a NEW clean cover image — never overwrite the same stego image.",
+        )
     }
 }
 
@@ -933,38 +1041,77 @@ pub fn downscale_pixels(
     (out, new_w, new_h)
 }
 
-/// Converts a validated [`PngImage`] into a UI-bounded (`<=640px`) Slint [`Image`].
-#[must_use]
-pub fn png_to_slint_image(img: &PngImage) -> Option<Image> {
+/// A UI-bounded (`<= MAX_PREVIEW_EDGE`) preview as plain pixels, so it can be built on a worker
+/// thread (`slint::Image` is not `Send`) and turned into an image on the UI thread.
+#[derive(Debug, Clone)]
+pub struct PreviewPixels {
+    /// `true` for RGBA data, `false` for RGB.
+    pub rgba: bool,
+    /// Thumbnail width in pixels.
+    pub width: u32,
+    /// Thumbnail height in pixels.
+    pub height: u32,
+    /// Interleaved thumbnail pixels.
+    pub data: Zeroizing<Vec<u8>>,
+    /// Width of the full image.
+    pub orig_width: u32,
+    /// Height of the full image.
+    pub orig_height: u32,
+}
+
+impl PreviewPixels {
+    /// Builds the Slint image. Cheap; call on the UI thread.
+    #[must_use]
+    pub fn into_image(self) -> Image {
+        if self.rgba {
+            Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+                &self.data,
+                self.width,
+                self.height,
+            ))
+        } else {
+            Image::from_rgb8(SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(
+                &self.data,
+                self.width,
+                self.height,
+            ))
+        }
+    }
+}
+
+fn png_to_preview_pixels(img: &PngImage) -> Option<PreviewPixels> {
     let ch = img.channels();
     if ch != 3 && ch != 4 {
         return None;
     }
-    let (scaled, sw, sh) = downscale_pixels(&img.pixels, img.width, img.height, ch, MAX_PREVIEW_EDGE);
-    let scaled = Zeroizing::new(scaled);
-    match ch {
-        3 => {
-            let buf = SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(&scaled, sw, sh);
-            Some(Image::from_rgb8(buf))
-        }
-        4 => {
-            let buf = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&scaled, sw, sh);
-            Some(Image::from_rgba8(buf))
-        }
-        _ => None,
-    }
+    let (scaled, sw, sh) =
+        downscale_pixels(&img.pixels, img.width, img.height, ch, MAX_PREVIEW_EDGE);
+    Some(PreviewPixels {
+        rgba: ch == 4,
+        width: sw,
+        height: sh,
+        data: Zeroizing::new(scaled),
+        orig_width: img.width,
+        orig_height: img.height,
+    })
 }
 
-/// Decodes validated PNG or JPEG bytes purely in RAM into a bounded Slint thumbnail [`Image`] + full dimensions.
+/// Decodes validated PNG or JPEG bytes purely in RAM into bounded preview pixels.
+///
+/// Image dimensions are checked from the header **before** any decoder allocates (audit UL-01):
+/// the PNG path goes through `decode_validated_png`, the JPEG path through
+/// `parse_baseline_jpeg_meta`, both of which enforce `MAX_IMAGE_PIXELS` / `MAX_IMAGE_DIM`.
+/// This is `Send` and safe to call on a worker thread.
 #[must_use]
-pub fn load_image_preview_and_dims(bytes: &[u8]) -> Option<(Image, u32, u32)> {
+pub fn decode_preview_pixels(bytes: &[u8]) -> Option<PreviewPixels> {
     if let Ok(img) = decode_validated_png(bytes) {
-        let slint_img = png_to_slint_image(&img)?;
-        return Some((slint_img, img.width, img.height));
+        return png_to_preview_pixels(&img);
     }
 
     if bytes.len() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8 {
         let clean = jpeg_eoi_end_offset(bytes).map_or(bytes, |end| &bytes[..end]);
+        // Rejects oversized or malformed headers before zune allocates its output buffer.
+        parse_baseline_jpeg_meta(clean).ok()?;
         let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGB);
         let mut decoder = JpegDecoder::new_with_options(ZCursor::new(clean), options);
         let pixels = Zeroizing::new(decoder.decode().ok()?);
@@ -977,12 +1124,25 @@ pub fn load_image_preview_and_dims(bytes: &[u8]) -> Option<(Image, u32, u32)> {
         }
         let (scaled, sw, sh) =
             downscale_pixels(&pixels[..expected], width, height, 3, MAX_PREVIEW_EDGE);
-        let scaled = Zeroizing::new(scaled);
-        let buf = SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(&scaled, sw, sh);
-        return Some((Image::from_rgb8(buf), width, height));
+        return Some(PreviewPixels {
+            rgba: false,
+            width: sw,
+            height: sh,
+            data: Zeroizing::new(scaled),
+            orig_width: width,
+            orig_height: height,
+        });
     }
 
     None
+}
+
+/// Decodes validated PNG or JPEG bytes purely in RAM into a bounded Slint thumbnail [`Image`] + full dimensions.
+#[must_use]
+pub fn load_image_preview_and_dims(bytes: &[u8]) -> Option<(Image, u32, u32)> {
+    let p = decode_preview_pixels(bytes)?;
+    let (w, h) = (p.orig_width, p.orig_height);
+    Some((p.into_image(), w, h))
 }
 
 /// Decodes raw PNG or JPEG bytes in RAM into a Slint thumbnail [`Image`].
@@ -1212,9 +1372,44 @@ mod tests {
     fn password_strength_levels_behave_expectedly() {
         assert_eq!(estimate_password_strength("").0, 0);
         assert_eq!(estimate_password_strength("abc").0, 1);
-        assert_eq!(estimate_password_strength("abcdefgh").0, 2);
-        assert_eq!(estimate_password_strength("Abcdefgh1234").0, 3);
-        assert_eq!(estimate_password_strength("Flower!Ribbon#2026").0, 4);
+        assert_eq!(estimate_password_strength("abcdefgh").0, 1);
+        // Audit UL-02: a 34-bit dictionary-style passphrase must never be labelled "Strong".
+        assert!(estimate_password_strength("sakura-iris-mint-oak-42").0 < 4);
+        // No dictionary credit: 12 distinct lowercase letters are about 26 bits, so "Weak".
+        assert_eq!(estimate_password_strength("correcthorsebatterystaple").0, 1);
+        // 18 distinct characters from three classes is about 58 bits: "Good", not "Strong".
+        assert_eq!(estimate_password_strength("Flower!Ribbon#2026").0, 3);
+        assert_eq!(estimate_password_strength("Tq7!vK2#mZ9@pL4$xW8%cR").0, 4);
+    }
+
+    #[test]
+    fn strength_labels_follow_the_bit_thresholds() {
+        use super::strength_from_bits as s;
+        assert_eq!(s(0.0).0, 0);
+        assert_eq!(s(27.9).0, 1);
+        assert_eq!(s(28.0).0, 2);
+        assert_eq!(s(44.9).0, 2);
+        assert_eq!(s(45.0).0, 3);
+        assert_eq!(s(59.9).0, 3);
+        assert_eq!(s(60.0).1, "Strong");
+    }
+
+    #[test]
+    fn repeated_characters_and_classes_are_priced_conservatively() {
+        use super::estimate_password_bits as b;
+        assert!(b("aaaaaaaaaaaaaaaaaaaa") < 15.0);
+        assert!(b("password") < b("Password1!"));
+        assert!((b("abcd") - 6.4).abs() < 1e-9);
+        // 4 distinct chars once (3.2 each), then 6 repeats at 0.5.
+        assert!((b("aB3!aB3!aB") - (4.0 * 3.2 + 6.0 * 0.5)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn generated_passphrase_is_at_least_sixty_bits_and_labelled_strong() {
+        let bits = super::generated_passphrase_bits();
+        assert!((bits - (48.0 + 4.0 * 10f64.log2())).abs() < 1e-9);
+        assert!(bits >= 60.0, "{bits}");
+        assert_eq!(super::generated_passphrase_strength(), (4, "Strong"));
     }
 
     #[test]
@@ -1328,13 +1523,18 @@ mod tests {
 
     #[test]
     fn word_ribbon_passphrase_is_well_formed_and_random() {
-        let p1 = super::generate_word_ribbon_passphrase();
-        let p2 = super::generate_word_ribbon_passphrase();
+        let p1 = super::generate_word_ribbon_passphrase().unwrap();
+        let p2 = super::generate_word_ribbon_passphrase().unwrap();
         let parts: Vec<&str> = p1.split('-').collect();
-        assert_eq!(parts.len(), 5);
-        assert!(parts[..4].iter().all(|w| super::WORD_RIBBON_WORDS.contains(w)));
-        let num: u16 = parts[4].parse().expect("2-digit suffix");
-        assert!((10..=99).contains(&num));
+        assert_eq!(parts.len(), super::GENERATED_WORDS + 1);
+        assert!(
+            parts[..super::GENERATED_WORDS]
+                .iter()
+                .all(|w| crate::wordlist::WORDS.contains(w))
+        );
+        let digits = parts[super::GENERATED_WORDS];
+        assert_eq!(digits.len(), super::GENERATED_DIGITS);
+        assert!(digits.bytes().all(|b| b.is_ascii_digit()));
         assert_ne!(p1, p2);
     }
 
@@ -1452,5 +1652,51 @@ mod tests {
             super::compute_dual_hide_budget_cached(&cap, &decoy, &rand_q, 9, true, false, false)
                 .unwrap();
         assert_eq!(dual_over.tier_code, 4);
+    }
+
+    #[test]
+    fn discreet_copy_contains_no_banned_vocabulary() {
+        use super::{
+            DISCREET_BANNED_TERMS, default_output_name, fresh_cover_prompt, vault_modified_summary,
+        };
+        use ribbon_core::format::EmbeddingMode as M;
+        let mut strings = Vec::new();
+        for mode in [M::PngV1Lsb, M::PngV2HillStc7, M::PngV3HillStc10, M::PngV4TernaryStc, M::JpegUerdStc7, M::AppendedTail] {
+            for repack in [false, true] {
+                strings.push(vault_modified_summary(mode, 3, true, repack));
+            }
+        }
+        for jpeg in [false, true] {
+            strings.push(default_output_name(jpeg, true).to_owned());
+        }
+        let (title, warn) = fresh_cover_prompt(true);
+        strings.push(title.to_owned());
+        strings.push(warn.to_owned());
+        for text in &strings {
+            let lower = text.to_ascii_lowercase();
+            for term in DISCREET_BANNED_TERMS {
+                assert!(!lower.contains(term), "discreet string {text:?} contains {term:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn normal_copy_uses_friendly_mode_names_not_debug_names() {
+        use ribbon_core::format::EmbeddingMode as M;
+        let text = super::vault_modified_summary(M::PngV2HillStc7, 2, false, false);
+        assert!(text.starts_with("PNG v2 •"), "{text}");
+        assert!(!text.contains("HillStc"));
+        assert_eq!(super::default_output_name(true, false), "stego.jpg");
+    }
+
+    #[test]
+    fn same_file_detects_the_cover_even_through_a_different_spelling() {
+        let dir = tempdir().unwrap();
+        let cover = dir.path().join("cover.png");
+        std::fs::write(&cover, b"x").unwrap();
+        let roundabout = dir.path().join(".").join("cover.png");
+        assert!(super::same_file(&cover, &roundabout));
+        assert!(super::same_file(&cover, &cover));
+        assert!(!super::same_file(&cover, &dir.path().join("other.png")));
     }
 }

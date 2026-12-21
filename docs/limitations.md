@@ -36,7 +36,7 @@ Every unsupported format is **explicitly detected and rejected** with a clear ty
 5. **Empirical Stealth Only:**
    - Passing `binwalk`, `exiftool`, Chi-Square PoV, and RS checks demonstrates clean structural and first/second-order hygiene—not mathematical undetectability against modern ML steganalysis.
 6. **Zero-Install Portable Contract:**
-   - Distributed as a static-CRT portable `.zip` with zero Registry/`%AppData%` writes; optional `ribbon-settings.json` lives strictly alongside the executable.
+   - Distributed as a static-CRT portable `.zip` with no Registry or `%AppData%` writes of its own (Windows file dialogs may still record recent folders and files); optional `ribbon-settings.json` lives strictly alongside the executable.
 
 ## Input size and output safety (v1.1)
 

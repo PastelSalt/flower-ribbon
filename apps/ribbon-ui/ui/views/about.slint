@@ -78,7 +78,7 @@ export component AboutView inherits ScrollView {
                 }
                 Text {
                     text: RibbonTheme.discreet-mode
-                        ? "Zero-install portable Windows x86_64 image viewer and container inspection tool by PastelSalt. Runs locally without modifying the Windows Registry or %AppData%."
+                        ? "Zero-install portable Windows x86_64 image viewer and container inspection tool by PastelSalt. Runs locally; the app itself does not write to the Windows Registry or %AppData%."
                         : "A native portable Windows x86_64 steganography utility, multi-file keepsake vault, and empirical evaluation workbench written in Rust (Edition 2024) by PastelSalt. Licensed under MIT OR Apache-2.0.";
                     font-size: 12px;
                     wrap: word-wrap;
@@ -99,7 +99,7 @@ export component AboutView inherits ScrollView {
                     color: RibbonTheme.text-primary;
                 }
                 Text {
-                    text: "• Lossy platform re-encoding (WhatsApp, Messenger, Discord, X/Instagram) destroys embedded payloads. Always transfer stego images as unmodified files/documents.\n• Overflow Tail Mode (AppendedTail): allows unlimited payload sizes after IEND/EOI with zero plaintext headers and full AEAD passphrase protection, but visibly increases output file size (not covert against file-size checks).\n• Known-original diffing reveals every modified pixel immediately—never reuse public cover images.\n• Passing Chi-Square/RS or metadata checks proves resistance to classical/shallow inspection, not mathematical undetectability against modern ML steganalysis.\n• Zero-install portable execution writes zero Windows Registry or %AppData% entries; zeroize + best-effort Win32 VirtualLock reduce RAM residue, not OS hibernation or crash dumps.";
+                    text: "• Lossy platform re-encoding (WhatsApp, Messenger, Discord, X/Instagram) destroys embedded payloads. Always transfer stego images as unmodified files/documents.\n• Overflow Tail Mode (AppendedTail): allows unlimited payload sizes after IEND/EOI with zero plaintext headers and full AEAD passphrase protection, but visibly increases output file size (not covert against file-size checks).\n• Known-original diffing reveals every modified pixel immediately—never reuse public cover images.\n• Passing Chi-Square/RS or metadata checks proves resistance to classical/shallow inspection, not mathematical undetectability against modern ML steganalysis.\n• The app itself writes no Windows Registry or %AppData% entries (Windows file dialogs may record recently used files and folders); zeroize + best-effort Win32 VirtualLock reduce RAM residue, not OS hibernation or crash dumps.";
                     font-size: 12px;
                     wrap: word-wrap;
                     color: RibbonTheme.text-secondary;

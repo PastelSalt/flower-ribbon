@@ -3,6 +3,7 @@
 
 mod portable;
 mod state;
+mod wordlist;
 mod worker;
 
 use std::cell::RefCell;
@@ -30,9 +31,10 @@ use crate::portable::{
     settings_file_exists,
 };
 use crate::state::{
-    PackSource, RamPreviewContent, UnlockedVaultState, build_ram_preview, build_vault_rows,
-    estimate_password_strength, format_bytes, generate_word_ribbon_passphrase,
-    load_image_preview_from_bytes, read_image_prefix_for_preview,
+    PackSource, PreviewPixels, RamPreviewContent, UnlockedVaultState, build_ram_preview,
+    build_vault_rows, decode_preview_pixels, default_output_name, estimate_password_strength,
+    format_bytes, fresh_cover_prompt, generate_word_ribbon_passphrase, same_file,
+    generated_passphrase_strength, read_image_prefix_for_preview, vault_modified_summary,
 };
 use crate::worker::ContainerSource;
 
@@ -179,10 +181,15 @@ fn sync_hidden_pack_queue_ui(
     update_hide_budget_ui(app, queue, hidden_queue, cached_cap, budget_req_id);
 }
 
-fn push_picked_files_to_queue(queue: &mut Vec<PackSource>) -> bool {
+/// Lets the user pick files, then adds them to `queue`.
+///
+/// The queue is borrowed only after the modal dialog has closed: a timer or callback that ran
+/// during the dialog would otherwise find it already borrowed and abort (audit UL-14).
+fn push_picked_files_to_queue(queue: &RefCell<Vec<PackSource>>) -> bool {
     let Some(paths) = FileDialog::new().pick_files() else {
         return false;
     };
+    let mut queue = queue.borrow_mut();
     for p in paths {
         let already = queue
             .iter()
@@ -355,9 +362,10 @@ fn lock_and_wipe_vault_state(
     shared_vault: &Arc<Mutex<Option<UnlockedVaultState>>>,
     copied_guard: &Rc<RefCell<Option<Zeroizing<String>>>>,
 ) {
-    if let Ok(mut guard) = shared_vault.lock() {
-        *guard = None;
-    }
+    // A poisoned mutex must still be wiped: take the inner guard instead of skipping (audit UL-15).
+    let mut guard = shared_vault.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    *guard = None;
+    drop(guard);
     clear_clipboard_if_matched(copied_guard);
     app.set_clipboard_clear_secs(0);
     app.set_vault_unlocked(false);
@@ -383,18 +391,100 @@ fn lock_and_wipe_vault_state(
     app.set_vault_note_body("".into());
 }
 
-fn arm_vault_container_path(app: &AppWindow, path: &Path) -> Result<(), String> {
-    let bytes = read_image_prefix_for_preview(path)?;
-    if let Some(img) = load_image_preview_from_bytes(&bytes) {
-        app.set_extract_stego_preview(img);
-        app.set_extract_has_stego_preview(true);
-    } else {
-        app.set_extract_has_stego_preview(false);
+/// `%SystemRoot%\explorer.exe` (falls back to `C:\Windows`).
+fn explorer_exe_path() -> PathBuf {
+    let root = std::env::var_os("SystemRoot")
+        .or_else(|| std::env::var_os("windir"))
+        .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+    root.join("explorer.exe")
+}
+
+/// The single `/select,"<path>"` argument for Explorer, built from the `OsStr` path so non-UTF-8
+/// names are not mangled.
+fn explorer_select_arg(path: &Path) -> std::ffi::OsString {
+    let mut arg = std::ffi::OsString::from("/select,\"");
+    arg.push(path);
+    arg.push("\"");
+    arg
+}
+
+/// Removes in-RAM Quick Notes from both Hide queues and clears the note editor (audit UL-06).
+///
+/// Returns `true` if a queued note was dropped. Files queued from disk are left alone: they hold
+/// no secret that only exists in memory.
+fn wipe_hide_notes(
+    app: &AppWindow,
+    queue: &Rc<RefCell<Vec<PackSource>>>,
+    hidden: &Rc<RefCell<Vec<PackSource>>>,
+    cap: &Rc<RefCell<Option<CapacityInfo>>>,
+    req: &Arc<AtomicU64>,
+) -> bool {
+    app.set_hide_note_body("".into());
+    app.set_hide_note_open(false);
+    let mut removed = false;
+    for q in [queue, hidden] {
+        let mut q = q.borrow_mut();
+        let before = q.len();
+        q.retain(|s| !matches!(s, PackSource::MemoryNote { .. }));
+        removed |= q.len() != before;
     }
+    if removed {
+        sync_pack_queue_ui(app, &queue.borrow(), &hidden.borrow(), cap, req);
+    }
+    removed
+}
+
+/// Runs `work` on a background thread and calls `done` with its result on the UI thread.
+///
+/// Used for file reads and image decodes so a big cover never freezes the window (audit UL-01,
+/// UL-03). `done` need not be `Send`; it runs from a Slint timer on the thread that called this.
+fn run_off_thread<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+    done: impl FnOnce(T) + 'static,
+) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(work());
+    });
+    poll_job(rx, Box::new(done));
+}
+
+fn poll_job<T: 'static>(rx: std::sync::mpsc::Receiver<T>, done: Box<dyn FnOnce(T)>) {
+    Timer::single_shot(Duration::from_millis(25), move || match rx.try_recv() {
+        Ok(value) => done(value),
+        Err(std::sync::mpsc::TryRecvError::Empty) => poll_job(rx, done),
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+    });
+}
+
+/// Arms the Extract tab with `path`: the path is shown at once, the file is read and the preview
+/// decoded on a worker thread.
+fn arm_vault_container_path(app: &AppWindow, path: &Path) {
     app.set_extract_stego_path(path.display().to_string().into());
+    app.set_extract_has_stego_preview(false);
     app.set_extract_status_kind(0);
-    app.set_extract_status_message("".into());
-    Ok(())
+    app.set_extract_status_message("Reading image…".into());
+    let weak = app.as_weak();
+    let path = path.to_path_buf();
+    run_off_thread(
+        move || read_image_prefix_for_preview(&path).map(|bytes| decode_preview_pixels(&bytes)),
+        move |res| {
+            let Some(app) = weak.upgrade() else { return };
+            match res {
+                Ok(preview) => {
+                    if let Some(p) = preview {
+                        app.set_extract_stego_preview(p.into_image());
+                        app.set_extract_has_stego_preview(true);
+                    }
+                    app.set_extract_status_message("".into());
+                }
+                Err(err) => {
+                    app.set_extract_status_kind(2);
+                    app.set_extract_status_message(err.into());
+                }
+            }
+        },
+    );
 }
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -420,10 +510,7 @@ fn main() -> Result<(), slint::PlatformError> {
         if p.is_file() {
             app.set_show_onboarding(false);
             app.set_active_tab(1);
-            if let Err(err) = arm_vault_container_path(&app, &p) {
-                app.set_extract_status_kind(2);
-                app.set_extract_status_message(err.into());
-            }
+            arm_vault_container_path(&app, &p);
         }
     }
 
@@ -472,93 +559,109 @@ fn main() -> Result<(), slint::PlatformError> {
             else {
                 return;
             };
-            match read_image_prefix_for_preview(&path) {
-                Ok(bytes) => match inspect_carrier_capacity(&bytes) {
-                    Ok(cap) => {
-                        if let Some(img) = load_image_preview_from_bytes(&bytes) {
-                            app.set_hide_cover_preview(img);
-                            app.set_hide_has_cover_preview(true);
-                        } else {
-                            app.set_hide_has_cover_preview(false);
-                        }
-                        app.set_hide_cover_path(path.display().to_string().into());
-                        let is_jpeg = cap.carrier_type == CarrierTypeId::Jpeg;
-                        app.set_hide_cover_is_jpeg(is_jpeg);
-                        if is_jpeg && app.get_hide_dual_enabled() {
-                            app.set_hide_dual_enabled(false);
-                            clear_hidden_dual_state(&app, &hidden_rc);
-                        }
-                        let discreet_mode = app.global::<RibbonTheme>().get_discreet_mode();
-                        let simple_mode = app.global::<RibbonTheme>().get_simple_mode() && !discreet_mode;
-                        let desc = if discreet_mode {
-                            format!(
-                                "{} {}×{} • Ready",
-                                match cap.carrier_type {
-                                    CarrierTypeId::Png => "PNG",
-                                    CarrierTypeId::Jpeg => "JPEG",
-                                },
-                                cap.width,
-                                cap.height,
-                            )
-                        } else if simple_mode {
-                            format!(
-                                "{} {}×{} • Ready for keepsakes (~{} limit)",
-                                match cap.carrier_type {
-                                    CarrierTypeId::Png => "PNG",
-                                    CarrierTypeId::Jpeg => "JPEG",
-                                },
-                                cap.width,
-                                cap.height,
-                                format_bytes(cap.max_payload_cipher_bytes as usize),
-                            )
-                        } else {
-                            match cap.carrier_type {
-                                CarrierTypeId::Png => format!(
-                                    "PNG {}x{} • {} eligible px • max {} cipher B",
-                                    cap.width,
-                                    cap.height,
-                                    cap.eligible_units,
-                                    cap.max_payload_cipher_bytes
-                                ),
-                                CarrierTypeId::Jpeg => format!(
-                                    "JPEG {}x{} • {} nzAC • max {} dry cipher B",
-                                    cap.width,
-                                    cap.height,
-                                    cap.eligible_units,
-                                    cap.max_payload_cipher_bytes
-                                ),
+            let (weak, queue_rc, hidden_rc, cap_rc, req_arc) = (
+                weak.clone(),
+                queue_rc.clone(),
+                hidden_rc.clone(),
+                cap_rc.clone(),
+                req_arc.clone(),
+            );
+            app.set_hide_status_kind(0);
+            app.set_hide_status_message("Reading cover…".into());
+            let path_for_worker = path.clone();
+            run_off_thread(
+                move || -> Result<(CapacityInfo, Option<PreviewPixels>), String> {
+                    let bytes = read_image_prefix_for_preview(&path_for_worker)?;
+                    let cap = inspect_carrier_capacity(&bytes).map_err(|e| e.to_string())?;
+                    Ok((cap, decode_preview_pixels(&bytes)))
+                },
+                move |res| {
+                    let Some(app) = weak.upgrade() else { return };
+                    match res {
+                        Ok((cap, preview)) => {
+                            if let Some(p) = preview {
+                                app.set_hide_cover_preview(p.into_image());
+                                app.set_hide_has_cover_preview(true);
+                            } else {
+                                app.set_hide_has_cover_preview(false);
                             }
-                        };
-                        app.set_hide_cover_info(desc.into());
-                        *cap_rc.borrow_mut() = Some(cap);
-                        let existing_out = app.get_hide_output_path().to_string();
-                        if !existing_out.is_empty() {
-                            let synced = enforce_extension(
-                                PathBuf::from(existing_out),
-                                cap.carrier_type == CarrierTypeId::Jpeg,
+                            app.set_hide_cover_path(path.display().to_string().into());
+                            let is_jpeg = cap.carrier_type == CarrierTypeId::Jpeg;
+                            app.set_hide_cover_is_jpeg(is_jpeg);
+                            if is_jpeg && app.get_hide_dual_enabled() {
+                                app.set_hide_dual_enabled(false);
+                                clear_hidden_dual_state(&app, &hidden_rc);
+                            }
+                            let discreet_mode = app.global::<RibbonTheme>().get_discreet_mode();
+                            let simple_mode =
+                                app.global::<RibbonTheme>().get_simple_mode() && !discreet_mode;
+                            let desc = if discreet_mode {
+                                format!(
+                                    "{} {}×{} • Ready",
+                                    match cap.carrier_type {
+                                        CarrierTypeId::Png => "PNG",
+                                        CarrierTypeId::Jpeg => "JPEG",
+                                    },
+                                    cap.width,
+                                    cap.height,
+                                )
+                            } else if simple_mode {
+                                format!(
+                                    "{} {}×{} • Ready for keepsakes (~{} limit)",
+                                    match cap.carrier_type {
+                                        CarrierTypeId::Png => "PNG",
+                                        CarrierTypeId::Jpeg => "JPEG",
+                                    },
+                                    cap.width,
+                                    cap.height,
+                                    format_bytes(cap.max_payload_cipher_bytes as usize),
+                                )
+                            } else {
+                                match cap.carrier_type {
+                                    CarrierTypeId::Png => format!(
+                                        "PNG {}x{} • {} eligible px • max {} cipher B",
+                                        cap.width,
+                                        cap.height,
+                                        cap.eligible_units,
+                                        cap.max_payload_cipher_bytes
+                                    ),
+                                    CarrierTypeId::Jpeg => format!(
+                                        "JPEG {}x{} • {} nzAC • max {} dry cipher B",
+                                        cap.width,
+                                        cap.height,
+                                        cap.eligible_units,
+                                        cap.max_payload_cipher_bytes
+                                    ),
+                                }
+                            };
+                            app.set_hide_cover_info(desc.into());
+                            *cap_rc.borrow_mut() = Some(cap);
+                            let existing_out = app.get_hide_output_path().to_string();
+                            if !existing_out.is_empty() {
+                                let synced = enforce_extension(
+                                    PathBuf::from(existing_out),
+                                    cap.carrier_type == CarrierTypeId::Jpeg,
+                                );
+                                app.set_hide_output_path(synced.display().to_string().into());
+                            }
+                            app.set_hide_last_output_path("".into());
+                            app.set_hide_status_kind(0);
+                            update_hide_budget_ui(
+                                &app,
+                                &queue_rc.borrow(),
+                                &hidden_rc.borrow(),
+                                &cap_rc,
+                                &req_arc,
                             );
-                            app.set_hide_output_path(synced.display().to_string().into());
+                            app.set_hide_status_message("".into());
                         }
-                        app.set_hide_last_output_path("".into());
-                        app.set_hide_status_kind(0);
-                        update_hide_budget_ui(
-                            &app,
-                            &queue_rc.borrow(),
-                            &hidden_rc.borrow(),
-                            &cap_rc,
-                            &req_arc,
-                        );
-                    }
-                    Err(err) => {
-                        app.set_hide_status_kind(2);
-                        app.set_hide_status_message(err.to_string().into());
+                        Err(err) => {
+                            app.set_hide_status_kind(2);
+                            app.set_hide_status_message(err.into());
+                        }
                     }
                 },
-                Err(err) => {
-                    app.set_hide_status_kind(2);
-                    app.set_hide_status_message(err.into());
-                }
-            }
+            );
         });
     }
 
@@ -570,7 +673,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let req_arc = budget_req_id.clone();
         app.on_add_hide_pack_files(move || {
             let Some(app) = weak.upgrade() else { return };
-            if !push_picked_files_to_queue(&mut queue_rc.borrow_mut()) {
+            if !push_picked_files_to_queue(&queue_rc) {
                 return;
             }
             app.set_hide_status_kind(0);
@@ -662,7 +765,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let req_arc = budget_req_id.clone();
         app.on_add_hidden_pack_files(move || {
             let Some(app) = weak.upgrade() else { return };
-            if !push_picked_files_to_queue(&mut hidden_rc.borrow_mut()) {
+            if !push_picked_files_to_queue(&hidden_rc) {
                 return;
             }
             app.set_hide_status_kind(0);
@@ -725,7 +828,10 @@ fn main() -> Result<(), slint::PlatformError> {
             let Some(app) = weak.upgrade() else { return };
             let cover = PathBuf::from(app.get_hide_cover_path().to_string());
             let is_jpg = is_jpeg_carrier(&cover);
-            let default_name = if is_jpg { "stego.jpg" } else { "stego.png" };
+            let default_name = default_output_name(
+                is_jpg,
+                app.global::<RibbonTheme>().get_discreet_mode(),
+            );
             let mut dlg = FileDialog::new().set_file_name(default_name);
             dlg = if is_jpg {
                 dlg.add_filter("Baseline JPEG", &["jpg", "jpeg"])
@@ -754,8 +860,15 @@ fn main() -> Result<(), slint::PlatformError> {
         let weak = app.as_weak();
         app.on_generate_hide_password(move || {
             let Some(app) = weak.upgrade() else { return };
-            let generated = Zeroizing::new(generate_word_ribbon_passphrase());
-            let (score, label) = estimate_password_strength(&generated);
+            let generated = match generate_word_ribbon_passphrase() {
+                Ok(p) => Zeroizing::new(p),
+                Err(err) => {
+                    app.set_hide_status_kind(2);
+                    app.set_hide_status_message(err.into());
+                    return;
+                }
+            };
+            let (score, label) = generated_passphrase_strength();
             app.set_hide_password(generated.as_str().into());
             app.set_hide_password_visible(true);
             app.set_hide_password_strength(score);
@@ -778,11 +891,20 @@ fn main() -> Result<(), slint::PlatformError> {
         app.on_generate_hidden_password(move || {
             let Some(app) = weak.upgrade() else { return };
             let pw_a = Zeroizing::new(app.get_hide_password().to_string());
-            let mut generated = Zeroizing::new(generate_word_ribbon_passphrase());
-            if *generated == *pw_a {
-                generated = Zeroizing::new(generate_word_ribbon_passphrase());
+            let mut generated = match generate_word_ribbon_passphrase() {
+                Ok(p) => Zeroizing::new(p),
+                Err(err) => {
+                    app.set_hide_status_kind(2);
+                    app.set_hide_status_message(err.into());
+                    return;
+                }
+            };
+            if *generated == *pw_a
+                && let Ok(p) = generate_word_ribbon_passphrase()
+            {
+                generated = Zeroizing::new(p);
             }
-            let (score, label) = estimate_password_strength(&generated);
+            let (score, label) = generated_passphrase_strength();
             app.set_hide_hidden_password(generated.as_str().into());
             app.set_hide_hidden_password_visible(true);
             app.set_hide_hidden_password_strength(score);
@@ -843,6 +965,13 @@ fn main() -> Result<(), slint::PlatformError> {
                 app.set_hide_status_kind(2);
                 app.set_hide_status_message(
                     "Select a cover photo, queue secret file(s) or a Quick Note, and pick a save location first.".into(),
+                );
+                return;
+            }
+            if same_file(Path::new(&cover_str), Path::new(&out_str)) {
+                app.set_hide_status_kind(2);
+                app.set_hide_status_message(
+                    "The save location is the original image itself. Choose a different file name so the original is kept.".into(),
                 );
                 return;
             }
@@ -956,10 +1085,7 @@ fn main() -> Result<(), slint::PlatformError> {
             }
             app.set_repack_last_output_path("".into());
             lock_and_wipe_vault_state(&app, &vault_arc, &clip_rc);
-            if let Err(err) = arm_vault_container_path(&app, &path) {
-                app.set_extract_status_kind(2);
-                app.set_extract_status_message(err.into());
-            }
+            arm_vault_container_path(&app, &path);
         });
     }
 
@@ -1031,12 +1157,17 @@ fn main() -> Result<(), slint::PlatformError> {
         let weak = app.as_weak();
         let vault_arc = shared_vault.clone();
         let clip_rc = copied_secret_text.clone();
+        let (queue_rc, hidden_rc) = (pack_queue.clone(), hidden_pack_queue.clone());
+        let (cap_rc, req_arc) = (cached_hide_capacity.clone(), budget_req_id.clone());
         app.on_lock_and_wipe_vault(move || {
             if let Some(app) = weak.upgrade() {
                 lock_and_wipe_vault_state(&app, &vault_arc, &clip_rc);
+                wipe_hide_notes(&app, &queue_rc, &hidden_rc, &cap_rc, &req_arc);
                 app.invoke_focus_shortcuts();
                 app.set_extract_status_kind(1);
-                app.set_extract_status_message("Vault locked — unlocked RAM & preview buffers zeroized.".into());
+                app.set_extract_status_message(
+                    "Locked — unlocked files, previews, copied text and unsent Quick Notes were cleared from memory (best effort).".into(),
+                );
             }
         });
     }
@@ -1132,7 +1263,13 @@ fn main() -> Result<(), slint::PlatformError> {
                 app.set_vault_files(ModelRc::new(VecModel::from(rows)));
                 app.set_vault_dirty(true);
                 app.set_vault_summary_text(
-                    format!("{mode:?} • {count} item(s) in RAM (Modified — Save onto Fresh Photo)").into(),
+                    vault_modified_summary(
+                        mode,
+                        count,
+                        app.global::<RibbonTheme>().get_discreet_mode(),
+                        false,
+                    )
+                    .into(),
                 );
                 app.set_extract_status_kind(1);
                 app.set_extract_status_message(
@@ -1203,7 +1340,13 @@ fn main() -> Result<(), slint::PlatformError> {
                 app.set_vault_files(ModelRc::new(VecModel::from(rows)));
                 app.set_vault_dirty(true);
                 app.set_vault_summary_text(
-                    format!("{mode:?} • {count} item(s) in RAM (Modified — Save onto Fresh Photo)").into(),
+                    vault_modified_summary(
+                        mode,
+                        count,
+                        app.global::<RibbonTheme>().get_discreet_mode(),
+                        false,
+                    )
+                    .into(),
                 );
                 app.set_extract_status_kind(1);
                 app.set_extract_status_message(
@@ -1252,7 +1395,13 @@ fn main() -> Result<(), slint::PlatformError> {
             app.set_vault_files(ModelRc::new(VecModel::from(rows)));
             app.set_vault_dirty(true);
             app.set_vault_summary_text(
-                format!("{mode:?} • {count} file(s) in RAM (Modified — Re-pack Fresh Cover to save)").into(),
+                vault_modified_summary(
+                    mode,
+                    count,
+                    app.global::<RibbonTheme>().get_discreet_mode(),
+                    true,
+                )
+                .into(),
             );
             app.set_extract_status_kind(1);
             app.set_extract_status_message(
@@ -1419,8 +1568,10 @@ fn main() -> Result<(), slint::PlatformError> {
                 .lock()
                 .ok()
                 .and_then(|g| g.as_ref().map(|s| s.stego_path.clone()));
+            let (fresh_title, fresh_warning) =
+                fresh_cover_prompt(app.global::<RibbonTheme>().get_discreet_mode());
             let Some(fresh_cover) = FileDialog::new()
-                .set_title("Choose a FRESH Clean Cover Image (Never Reuse Stego)")
+                .set_title(fresh_title)
                 .add_filter("Supported Images (PNG, JPEG)", &["png", "jpg", "jpeg"])
                 .pick_file()
             else {
@@ -1428,9 +1579,7 @@ fn main() -> Result<(), slint::PlatformError> {
             };
             if old_stego.as_ref().is_some_and(|p| p == &fresh_cover) {
                 app.set_extract_status_kind(2);
-                app.set_extract_status_message(
-                    "Select a NEW clean cover image — never overwrite the same stego image.".into(),
-                );
+                app.set_extract_status_message(fresh_warning.into());
                 return;
             }
             let is_jpg = is_jpeg_carrier(&fresh_cover);
@@ -1482,18 +1631,26 @@ fn main() -> Result<(), slint::PlatformError> {
             else {
                 return;
             };
-            if let Ok(bytes) = fs::read(&path)
-                && let Some(img) = load_image_preview_from_bytes(&bytes)
-            {
-                app.set_analyze_cover_preview(img);
-                app.set_analyze_has_cover_preview(true);
-            } else {
-                app.set_analyze_has_cover_preview(false);
-            }
+            app.set_analyze_has_cover_preview(false);
             app.set_analyze_cover_path(path.display().to_string().into());
             app.set_analyze_has_stego_preview(false);
             app.set_analyze_has_diff_preview(false);
             app.set_analyze_status_kind(0);
+            let weak = weak.clone();
+            run_off_thread(
+                move || {
+                    read_image_prefix_for_preview(&path)
+                        .ok()
+                        .and_then(|b| decode_preview_pixels(&b))
+                },
+                move |preview| {
+                    let Some(app) = weak.upgrade() else { return };
+                    if let Some(p) = preview {
+                        app.set_analyze_cover_preview(p.into_image());
+                        app.set_analyze_has_cover_preview(true);
+                    }
+                },
+            );
         });
     }
 
@@ -1590,15 +1747,17 @@ fn main() -> Result<(), slint::PlatformError> {
             if !p.is_file() {
                 return;
             }
-            let mut cmd = std::process::Command::new("explorer.exe");
+            // Absolute path under %SystemRoot%: a bare "explorer.exe" would run a copy planted
+            // beside the portable exe first (audit UL-10).
+            let mut cmd = std::process::Command::new(explorer_exe_path());
             #[cfg(windows)]
             {
                 use std::os::windows::process::CommandExt;
-                cmd.raw_arg(format!("/select,\"{}\"", p.display()));
+                cmd.raw_arg(explorer_select_arg(&p));
             }
             #[cfg(not(windows))]
             {
-                cmd.arg(format!("/select,{}", p.display()));
+                cmd.arg(explorer_select_arg(&p));
             }
             if let Err(err) = cmd.spawn()
                 && let Some(app) = weak.upgrade()
@@ -1712,7 +1871,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     lock_and_wipe_vault_state(&app, &vault_arc, &clip_rc);
                     app.set_extract_status_kind(1);
                     app.set_extract_status_message(
-                        "Auto-locked on window minimize — unlocked RAM zeroized.".into(),
+                        "Auto-locked on window minimize — unlocked files and previews cleared from memory.".into(),
                     );
                     return;
                 }
@@ -1726,7 +1885,7 @@ fn main() -> Result<(), slint::PlatformError> {
                         lock_and_wipe_vault_state(&app, &vault_arc, &clip_rc);
                         app.set_extract_status_kind(1);
                         app.set_extract_status_message(
-                            "Auto-locked after inactivity — unlocked RAM zeroized.".into(),
+                            "Auto-locked after inactivity — unlocked files and previews cleared from memory.".into(),
                         );
                     }
                 }
@@ -1742,5 +1901,14 @@ mod tests {
     #[test]
     fn ui_links_core_and_eval() {
         assert_eq!(ribbon_core::FORMAT_VERSION, ribbon_eval::core_format_version());
+    }
+
+    #[test]
+    fn explorer_is_an_absolute_system_path_and_select_arg_is_one_quoted_string() {
+        let exe = super::explorer_exe_path();
+        assert!(exe.is_absolute(), "{exe:?}");
+        assert!(exe.ends_with("explorer.exe"));
+        let arg = super::explorer_select_arg(std::path::Path::new(r"C:\My Files\a b.png"));
+        assert_eq!(arg.to_str().unwrap(), r#"/select,"C:\My Files\a b.png""#);
     }
 }

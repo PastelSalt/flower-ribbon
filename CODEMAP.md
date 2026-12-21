@@ -35,8 +35,9 @@ flower-ribbon/
 │       │   └── flower_ribbon_64.png # Runtime Win32 titlebar/taskbar PNG emblem (`VIS-5`)
 │       ├── src/
 │       │   ├── main.rs        # Win32 GUI entrypoint, `Opt-1` routing, async budget, Explorer reveal, Surprise Me, callbacks
-│       │   ├── portable.rs    # Adjacent `ribbon-settings.json` I/O (zero Registry/`%AppData%`), Cozy/Playful/Discreet prefs
-│       │   ├── state.rs       # Strength meter, `PackSource`, cached Bloom budget, `640px` RAM previews & Demo Keepsake
+│       │   ├── portable.rs    # Adjacent `ribbon-settings.json` I/O (field-by-field parse, atomic write; no Registry/`%AppData%` writes of its own), Cozy/Playful/Discreet prefs
+│       │   ├── state.rs       # Bit-based strength meter + 61-bit passphrase generator, `PackSource`, cached Bloom budget, `Send` preview pixels (header-capped), Discreet-safe copy helpers, Demo Keepsake
+│       │   ├── wordlist.rs    # 256-word Word-Ribbon dictionary (8 bits per word)
 │       │   └── worker.rs      # Non-blocking budget/hide/unlock/demo/repack/eval workers (`invoke_from_event_loop`)
 │       └── ui/
 │           ├── app.slint      # Root `AppWindow`, `Ctrl+L` lock, Cozy/Discreet/Pro nav, onboarding overlay, portable pill
