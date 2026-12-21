@@ -666,3 +666,14 @@
   * `CREATED`: `scripts/contrast-check.py`.
   * `MODIFIED`: `apps/ribbon-ui/ui/{theme.slint,components/widgets.slint,views/{hide,settings,onboarding}.slint}`, `apps/ribbon-ui/src/{main,portable}.rs`, `scripts/check.ps1`, `LOG.md`, `docs/plans/v1.1-audit-fixes-and-mami-theme.md`.
 * **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)
+
+
+### `[2026-12-21]` — v1.2 Phase 0: double-click and overflow button
+* **Author / Contributor:** Claude Code (requested by PastelSalt)
+* **Category:** `Fix`
+* **Summary:** Plan in [`docs/plans/v1.2-ui-redesign.md`](./docs/plans/v1.2-ui-redesign.md). Wave 6 was committed as `041e62e`.
+  * Double click (Wave 5 regression): `RibbonFocusable` now has `focus-on-click: false`, so the focus layer no longer swallows the first mouse press. Verified with a real single mouse click on an onboarding step dot (it changed step at once). Tab focus is unchanged.
+  * Overflow: the engine was fine (CLI overflow into PNG and JPEG covers worked) and a new unit test shows oversized payloads give tier 5 for PNG and JPEG covers. The app, however, disabled "Create" whenever the size check ended in tier 4 (any measuring error) and showed the reason only below the fold. The button is no longer tied to the gauge; the hide job reports the exact error. **The reporter's exact failure was not reproduced**, so this is a fix for the most likely cause, not a confirmed one.
+* **Checks & Results:** clippy `-D warnings` passed; `ribbon-ui` 23 tests passed. Only one control type was clicked by hand.
+* **Files Changed:** `MODIFIED`: `apps/ribbon-ui/ui/{components/widgets.slint,views/hide.slint}`, `apps/ribbon-ui/src/state.rs`, `LOG.md`.
+* **Branch / Commit Ref:** `feat/v1.1-audit-theme` (uncommitted)

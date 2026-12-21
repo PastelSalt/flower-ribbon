@@ -1655,6 +1655,39 @@ mod tests {
         assert_eq!(dual_over.tier_code, 4);
     }
 
+    /// Phase 0 (v1.2): a file far bigger than any cover must always produce the Overflow tier (5),
+    /// never the "cannot check" tier (4) that disables the Create button.
+    #[test]
+    fn oversized_payload_gives_overflow_tier_for_every_cover_kind() {
+        let covers = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/covers");
+        let dir = tempdir().unwrap();
+        let mut s = 0x9E37_79B9_7F4A_7C15u64;
+        let mut random = |n: usize| -> Vec<u8> {
+            (0..n)
+                .map(|_| {
+                    s ^= s << 13;
+                    s ^= s >> 7;
+                    s ^= s << 17;
+                    (s >> 24) as u8
+                })
+                .collect()
+        };
+        for size in [300 * 1024usize, 5 * 1024 * 1024] {
+            let p = dir.path().join(format!("big-{size}.bin"));
+            std::fs::write(&p, random(size)).unwrap();
+            let q = vec![super::PackSource::DiskFile(p)];
+            for name in ["cover-rgb-224.png", "cover-tiny-48.png", "cover-420.jpg", "cover-444.jpg"] {
+                let bytes = std::fs::read(covers.join(name)).unwrap();
+                let cap = ribbon_core::pipeline::inspect_carrier_capacity(&bytes).unwrap();
+                for (simple, discreet) in [(false, false), (true, false), (true, true)] {
+                    let b = super::compute_hide_budget_cached(&cap, &q, 9, true, false, simple, discreet)
+                        .unwrap_or_else(|e| panic!("{name} {size}: budget failed: {e}"));
+                    assert_eq!(b.tier_code, 5, "{name} {size} simple={simple} discreet={discreet}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn discreet_copy_contains_no_banned_vocabulary() {
         use super::{

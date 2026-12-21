@@ -860,8 +860,10 @@ export component HideView inherits ScrollView {
                     && root.output-path != ""
                     && root.password != ""
                     && (!root.dual-enabled || root.cover-is-jpeg || RibbonTheme.discreet-mode
-                        || (root.hidden-pack-files.length > 0 && root.hidden-password != "" && root.hidden-password != root.password))
-                    && root.budget-tier != 4;
+                        || (root.hidden-pack-files.length > 0 && root.hidden-password != "" && root.hidden-password != root.password));
+                // The budget gauge is advice only. It used to disable this button whenever the
+                // size check failed (tier 4), with the reason hidden below the fold. The hide job
+                // itself reports the precise error, so the button stays available (v1.2 Phase 0).
                 clicked => { root.run-hide(); }
             }
         }

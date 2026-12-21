@@ -13,6 +13,10 @@ export component RibbonFocusable inherits FocusScope {
     in property <bool> actionable: true;
     callback activated();
 
+    // Pointer clicks belong to the TouchArea underneath. A FocusScope that grabs focus on click
+    // swallows the first press, which made every control need a double click.
+    focus-on-click: false;
+
     accessible-role: button;
     accessible-label: root.label;
     accessible-description: root.description;
