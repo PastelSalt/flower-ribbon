@@ -851,3 +851,9 @@ Found and fixed: (1) dropping a photo on Home was ignored, now starts Hide; (2) 
 
 ## 2026-12-22 - Project status: maintenance mode
 Declared maintenance mode (feature-complete, fixes only). Recorded in README, CHANGELOG, CODEMAP and a new project `CLAUDE.md`.
+
+## 2026-12-22 - v1.2.0 released on GitHub
+Ran `scripts\check.ps1` (all passed), rebuilt the portable zip from commit `27b06d7` and published release `v1.2.0` with `SHA256SUMS.txt`. The website's download buttons now fetch the zip directly.
+- `Flower Ribbon.exe`: `1f119eaaeb1c2c6f40c440f77786285b486d9ed102ab6c6167935d37a27c50f5`
+- `ribbon-cli.exe`: `e92efcf7ab8055c70134d3f5b2568cc2985818740aa65c37efb89fc4a8418282`
+- `flower-ribbon-v1.2.0-win64-portable.zip`: `30531b3d91b0740af75a8e669e5efbee8e3a2096dcad332f5472656c8dc56b33`
