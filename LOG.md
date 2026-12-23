@@ -857,3 +857,13 @@ Ran `scripts\check.ps1` (all passed), rebuilt the portable zip from commit `27b0
 - `Flower Ribbon.exe`: `1f119eaaeb1c2c6f40c440f77786285b486d9ed102ab6c6167935d37a27c50f5`
 - `ribbon-cli.exe`: `e92efcf7ab8055c70134d3f5b2568cc2985818740aa65c37efb89fc4a8418282`
 - `flower-ribbon-v1.2.0-win64-portable.zip`: `30531b3d91b0740af75a8e669e5efbee8e3a2096dcad332f5472656c8dc56b33`
+
+### `[2026-12-23 PHT]` — README redesign
+* **Author / Contributor:** PastelSalt
+* **Category:** `Docs`
+* **Summary:** Rewrote the README around users (download, screenshots, features, limits), keeping the command-line and build notes. Release history now lives only in `CHANGELOG.md`.
+* **Files Changed:**
+  * `MODIFIED`: `/README.md` — new layout.
+  * `ADDED`: `/docs/images/` — banner and app screenshots used by the README.
+  * `MODIFIED`: `/CODEMAP.md` — listed `docs/images/`.
+* **Validation:** Documentation only; no build or test run.

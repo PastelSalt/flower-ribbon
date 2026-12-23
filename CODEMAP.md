@@ -76,6 +76,7 @@ flower-ribbon/
 │           ├── ssim.rs        # 11×11 Gaussian luminance SSIM metric
 │           └── steganalysis.rs# Chi-Square PoV and RS Steganalysis checks
 ├── docs/                      # Technical documentation & modular plans
+│   ├── images/                # Banner and screenshots used by README.md
 │   ├── RESEARCH.md            # Deep technical audit + comparative app UX research & brand proposals
 │   ├── architecture.md        # System crate boundaries, pipeline data flow, key hierarchy
 │   ├── benchmarks-phase6.md   # Phase 6 empirical benchmarks (v1/v2/v3/ternary, cascade, Ascon, Zstd/OpenZL)
